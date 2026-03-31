@@ -1,0 +1,490 @@
+section,key,label,in_checkbox_ui
+ANCIENT & CLASSICAL,ancient_egypt,Ancient Egyptian,yes
+ANCIENT & CLASSICAL,ancient_greek,Greek & Hellenistic,yes
+ANCIENT & CLASSICAL,ancient_roman,Roman Classical,yes
+ANCIENT & CLASSICAL,celtic,Celtic & Gaulish,yes
+ANCIENT & CLASSICAL,etruscan,Etruscan & Italic,yes
+ANCIENT & CLASSICAL,eurasian_steppe,Eurasian Steppe Cultures,yes
+ANCIENT & CLASSICAL,golden_horde,Golden Horde,no
+ANCIENT & CLASSICAL,greco_bactrian,Greco-Bactrian,yes
+ANCIENT & CLASSICAL,hunnic,Hunnic Empire,yes
+ANCIENT & CLASSICAL,indo_greek,Indo-Greek,no
+ANCIENT & CLASSICAL,khazar,Khazar Khanate,no
+ANCIENT & CLASSICAL,kushan,Kushan Empire,yes
+ANCIENT & CLASSICAL,lydian,Lydian,no
+ANCIENT & CLASSICAL,mesopotamian,Mesopotamian & Near Eastern,yes
+ANCIENT & CLASSICAL,minoan,Minoan & Mycenaean,yes
+ANCIENT & CLASSICAL,nabataean,Nabataean,yes
+ANCIENT & CLASSICAL,norse,Norse & Viking,yes
+ANCIENT & CLASSICAL,parthian,Parthian,no
+ANCIENT & CLASSICAL,pecheneg,Pecheneg & Cuman,no
+ANCIENT & CLASSICAL,persian,Persian & Zoroastrian,yes
+ANCIENT & CLASSICAL,phrygian,Phrygian,no
+ANCIENT & CLASSICAL,sabean,Sabean & Himyarite,no
+ANCIENT & CLASSICAL,sarmatian,Sarmatian,no
+ANCIENT & CLASSICAL,scythian,Scythian & Sarmatian,yes
+ANCIENT & CLASSICAL,siberian,Siberian Nomad,no
+ANCIENT & CLASSICAL,slavic,Slavic Pre-Christian,yes
+ANCIENT & CLASSICAL,urartian,Urartian,yes
+ANCIENT & CLASSICAL,xiongnu,Xiongnu & Steppe Nomads,no
+ASIAN CIVILISATIONS,asuka,Asuka,no
+ASIAN CIVILISATIONS,bactrian,Bactrian,no
+ASIAN CIVILISATIONS,baekje,Baekje,no
+ASIAN CIVILISATIONS,central_asian,Central Asian & Gandharan,yes
+ASIAN CIVILISATIONS,champa,Champa Kingdom,no
+ASIAN CIVILISATIONS,chinese,Chinese Sacred & Taoist,yes
+ASIAN CIVILISATIONS,dai_viet,Dai Viet & Vietnam,no
+ASIAN CIVILISATIONS,early_japanese,Early Japanese Art (Kofun–Nara),yes
+ASIAN CIVILISATIONS,edo,Edo,yes
+ASIAN CIVILISATIONS,gaya,Gaya Confederacy,no
+ASIAN CIVILISATIONS,goguryeo,Goguryeo,no
+ASIAN CIVILISATIONS,heian,Heian,yes
+ASIAN CIVILISATIONS,himalayan,Himalayan & Tibetan Buddhist,yes
+ASIAN CIVILISATIONS,japanese,Japanese Woodblock & Art,yes
+ASIAN CIVILISATIONS,javanese,Javanese Classical,no
+ASIAN CIVILISATIONS,jurchen,Jurchen Jin,no
+ASIAN CIVILISATIONS,kamakura,Kamakura,yes
+ASIAN CIVILISATIONS,khitai,Khitai Liao,no
+ASIAN CIVILISATIONS,khmer,Khmer,no
+ASIAN CIVILISATIONS,khotanese,Khotanese,no
+ASIAN CIVILISATIONS,kofun,Kofun,no
+ASIAN CIVILISATIONS,korean,Korean Art & Buddhism,yes
+ASIAN CIVILISATIONS,lao,Lao Manuscript Art,no
+ASIAN CIVILISATIONS,momoyama,Momoyama,yes
+ASIAN CIVILISATIONS,mughal,Mughal & Indian Miniature,yes
+ASIAN CIVILISATIONS,muromachi,Muromachi,no
+ASIAN CIVILISATIONS,nanzhao,Nanzhao & Dali,no
+ASIAN CIVILISATIONS,nara,Nara,no
+ASIAN CIVILISATIONS,shinto,Shinto & Japanese Sacred,yes
+ASIAN CIVILISATIONS,silla,Silla,no
+ASIAN CIVILISATIONS,sogdian,Sogdian,yes
+ASIAN CIVILISATIONS,southeast_asian,Southeast Asian Sacred,yes
+ASIAN CIVILISATIONS,tamna,Tamna,no
+ASIAN CIVILISATIONS,tangut,Tangut Xixia,no
+ASIAN CIVILISATIONS,three_kingdoms_korea,Three Kingdoms Korea,yes
+ASIAN CIVILISATIONS,tokharian,Tokharian,no
+ASIAN CIVILISATIONS,uyghur,Uyghur,no
+AFRICAN & DIASPORIC,abakua,Abakuá Secret Society,no
+AFRICAN & DIASPORIC,afam_vernacular,African American Vernacular,yes
+AFRICAN & DIASPORIC,arara,Arará Tradition,no
+AFRICAN & DIASPORIC,asante_akan,Asante & Akan Art,yes
+AFRICAN & DIASPORIC,bangwa,Bangwa,no
+AFRICAN & DIASPORIC,batuque,Batuque Brazil,no
+AFRICAN & DIASPORIC,benin_kingdom,Benin Kingdom Art,yes
+AFRICAN & DIASPORIC,bura,Bura Culture,no
+AFRICAN & DIASPORIC,central_african,Central & Southern African,yes
+AFRICAN & DIASPORIC,central_african_expanded,Central African,no
+AFRICAN & DIASPORIC,diaspora,African Diaspora & Vodou,yes
+AFRICAN & DIASPORIC,djenne,Djenne-Djenno,no
+AFRICAN & DIASPORIC,gaga,Gaga Dominican,no
+AFRICAN & DIASPORIC,igbo_ukwu,Igbo-Ukwu,no
+AFRICAN & DIASPORIC,kish,Kish Civilization,no
+AFRICAN & DIASPORIC,koma,Koma Culture,no
+AFRICAN & DIASPORIC,kongo_kingdom,Kongo Kingdom Art,yes
+AFRICAN & DIASPORIC,lydenburg,Lydenburg,no
+AFRICAN & DIASPORIC,mapungubwe,Mapungubwe,no
+AFRICAN & DIASPORIC,mina,Tambor de Mina,no
+AFRICAN & DIASPORIC,nubian,Nubian & Ethiopian,yes
+AFRICAN & DIASPORIC,omoloko,Omoloko Brazil,no
+AFRICAN & DIASPORIC,palo,Palo Mayombe,yes
+AFRICAN & DIASPORIC,sao,Sao Civilization,no
+AFRICAN & DIASPORIC,sokoto,Sokoto Nok,no
+AFRICAN & DIASPORIC,tellem,Tellem,no
+AFRICAN & DIASPORIC,west_african,West African Art,yes
+AFRICAN & DIASPORIC,west_african_expanded,West African,no
+AFRICAN & DIASPORIC,winti,Winti Suriname,no
+AFRICAN & DIASPORIC,xango,Xangô Brazil,no
+AFRICAN & DIASPORIC,yoruba_art,Yoruba Sacred Art,yes
+AFRICAN & DIASPORIC,zimbabwe,Great Zimbabwe,no
+INDIGENOUS AMERICAS,amazonian,Amazonian & Tropical Forest,yes
+INDIGENOUS AMERICAS,amazonian_expanded,Amazonian,no
+INDIGENOUS AMERICAS,ancestral_pueblo,Ancestral Pueblo,yes
+INDIGENOUS AMERICAS,andean,Andean Civilisations,yes
+INDIGENOUS AMERICAS,andean_expanded,Andean,no
+INDIGENOUS AMERICAS,calima,Calima,no
+INDIGENOUS AMERICAS,chancay,Chancay,no
+INDIGENOUS AMERICAS,chinchorro,Chinchorro,no
+INDIGENOUS AMERICAS,chorrera,Chorrera,no
+INDIGENOUS AMERICAS,ciboney,Ciboney,no
+INDIGENOUS AMERICAS,diaguita,Diaguita,no
+INDIGENOUS AMERICAS,fremont,Fremont,no
+INDIGENOUS AMERICAS,guarani,Guarani,yes
+INDIGENOUS AMERICAS,hohokam,Hohokam,no
+INDIGENOUS AMERICAS,machalilla,Machalilla,no
+INDIGENOUS AMERICAS,mapuche,Mapuche,yes
+INDIGENOUS AMERICAS,mesoamerican,Mesoamerican Civilisations,yes
+INDIGENOUS AMERICAS,mesoamerican_expanded,Mesoamerican,no
+INDIGENOUS AMERICAS,mogollon,Mogollon,no
+INDIGENOUS AMERICAS,north_american,North American Indigenous,yes
+INDIGENOUS AMERICAS,north_american_expanded,North American,no
+INDIGENOUS AMERICAS,patayan,Patayan,no
+INDIGENOUS AMERICAS,quimbaya,Quimbaya,no
+INDIGENOUS AMERICAS,san_agustin,San Agustin,no
+INDIGENOUS AMERICAS,taino,Taino,yes
+INDIGENOUS AMERICAS,tairona,Tairona,no
+INDIGENOUS AMERICAS,tumaco,Tumaco La Tolita,no
+INDIGENOUS AMERICAS,valdivia,Valdivia,yes
+PACIFIC & OCEANIA,aboriginal,Aboriginal & Pacific Islander,yes
+PACIFIC & OCEANIA,aboriginal_expanded,Aboriginal,no
+PACIFIC & OCEANIA,austral_islands,Austral Islands,no
+PACIFIC & OCEANIA,caroline_islands,Caroline Islands,no
+PACIFIC & OCEANIA,chamorro_expanded,Chamorro,no
+PACIFIC & OCEANIA,cook_islands,Cook Islands,no
+PACIFIC & OCEANIA,fijian,Fijian Art,no
+PACIFIC & OCEANIA,gambier_islands,Gambier Islands,no
+PACIFIC & OCEANIA,hawaiian_expanded,Hawaiian,yes
+PACIFIC & OCEANIA,kiribati,Kiribati,no
+PACIFIC & OCEANIA,kosrae,Kosrae,no
+PACIFIC & OCEANIA,lapita,Lapita,no
+PACIFIC & OCEANIA,maori_expanded,Maori,yes
+PACIFIC & OCEANIA,marquesas_expanded,Marquesas,yes
+PACIFIC & OCEANIA,marshall_islands,Marshall Islands,no
+PACIFIC & OCEANIA,melanesian,Melanesian Art,yes
+PACIFIC & OCEANIA,melanesian_expanded,Melanesian,no
+PACIFIC & OCEANIA,micronesian,Micronesian Art,yes
+PACIFIC & OCEANIA,moriori,Moriori,no
+PACIFIC & OCEANIA,niue,Niue Art,no
+PACIFIC & OCEANIA,palauan_expanded,Palauan,no
+PACIFIC & OCEANIA,pohnpei,Pohnpei,no
+PACIFIC & OCEANIA,polynesian,Polynesian & Pacific,yes
+PACIFIC & OCEANIA,polynesian_expanded,Polynesian,no
+PACIFIC & OCEANIA,rapa_nui_expanded,Rapa Nui,yes
+PACIFIC & OCEANIA,tokelau,Tokelau Art,no
+PACIFIC & OCEANIA,tuvalu,Tuvalu,no
+PACIFIC & OCEANIA,yapese,Yapese,no
+ABRAHAMIC RELIGIONS,armenian_expanded,Armenian Art,yes
+ABRAHAMIC RELIGIONS,byzantine,Byzantine & Orthodox Sacred,yes
+ABRAHAMIC RELIGIONS,coptic_expanded,Coptic Art,yes
+ABRAHAMIC RELIGIONS,ethiopian_expanded,Ethiopian Art,yes
+ABRAHAMIC RELIGIONS,gothic_expanded,Gothic,yes
+ABRAHAMIC RELIGIONS,insular,Insular Art,yes
+ABRAHAMIC RELIGIONS,international_gothic,International Gothic,yes
+ABRAHAMIC RELIGIONS,jewish,Jewish & Hebrew Manuscripts,yes
+ABRAHAMIC RELIGIONS,kabbalah,Kabbalah & Jewish Mysticism,yes
+ABRAHAMIC RELIGIONS,mandaean,Mandaean Art,no
+ABRAHAMIC RELIGIONS,medieval,Western Medieval & Gothic,yes
+ABRAHAMIC RELIGIONS,migration_period,Migration Period Art,yes
+ABRAHAMIC RELIGIONS,ottonian,Ottonian Art,yes
+ABRAHAMIC RELIGIONS,romanesque_expanded,Romanesque,yes
+ABRAHAMIC RELIGIONS,samaritan,Samaritan Art,no
+ABRAHAMIC RELIGIONS,syriac_expanded,Syriac Art,yes
+ABRAHAMIC RELIGIONS,viking_expanded,Viking Art,yes
+ABRAHAMIC RELIGIONS,yazidi,Yazidi Sacred Art,no
+EASTERN RELIGIONS,alevi,Alevi & Bektashi Art,no
+EASTERN RELIGIONS,bon_expanded,Bon,no
+EASTERN RELIGIONS,buddhist,Buddhist Art & Manuscript,yes
+EASTERN RELIGIONS,buddhist_expanded,Buddhist Art,no
+EASTERN RELIGIONS,cao_dai,Cao Dai,no
+EASTERN RELIGIONS,druze,Druze,no
+EASTERN RELIGIONS,hindu,Hindu Art & Iconography,yes
+EASTERN RELIGIONS,hindu_expanded,Hindu Art,no
+EASTERN RELIGIONS,islamic,Islamic Art & Manuscript,yes
+EASTERN RELIGIONS,islamic_expanded,Islamic Art,no
+EASTERN RELIGIONS,jain,Jain Art & Manuscripts,yes
+EASTERN RELIGIONS,jain_expanded,Jain Art,no
+EASTERN RELIGIONS,manichaean_expanded,Manichaean,no
+EASTERN RELIGIONS,mormon,Mormon Art,yes
+EASTERN RELIGIONS,rastafari,Rastafarian Art,no
+EASTERN RELIGIONS,sikh,Sikh Art & Heritage,yes
+EASTERN RELIGIONS,sufi,Sufi & Islamic Mystical,yes
+EASTERN RELIGIONS,tenrikyo,Tenrikyo,no
+EASTERN RELIGIONS,zoroastrian_expanded,Zoroastrian,no
+ESOTERIC & OCCULT,ad_reinhardt,Ad Reinhardt,no
+ESOTERIC & OCCULT,agnes_martin_spiritual,Agnes Martin Spiritual,no
+ESOTERIC & OCCULT,alchemy,Alchemy,yes
+ESOTERIC & OCCULT,alchemy_byzantine,Byzantine Alchemy,no
+ESOTERIC & OCCULT,alchemy_chinese,Chinese Alchemy,no
+ESOTERIC & OCCULT,alchemy_indian,Indian Alchemy,no
+ESOTERIC & OCCULT,alchemy_islamic,Islamic Alchemy,no
+ESOTERIC & OCCULT,alchemy_women,Women Alchemists,no
+ESOTERIC & OCCULT,andean_folk_catholicism,Andean Folk Catholicism,no
+ESOTERIC & OCCULT,anthroposophy,Anthroposophy,yes
+ESOTERIC & OCCULT,anthroposophy_expanded,Anthroposophy,no
+ESOTERIC & OCCULT,appalachian_folk,Appalachian Folk Magic,no
+ESOTERIC & OCCULT,astrology,Astrology & Astronomical Art,yes
+ESOTERIC & OCCULT,astrology_electional,Electional Astrology,no
+ESOTERIC & OCCULT,astrology_horary,Horary Astrology,no
+ESOTERIC & OCCULT,astrology_indian,Indian Astrology Jyotisha,no
+ESOTERIC & OCCULT,astrology_medical,Medical Astrology,no
+ESOTERIC & OCCULT,astrology_mundane,Mundane Astrology,no
+ESOTERIC & OCCULT,astrology_tibetan,Tibetan Astrology,no
+ESOTERIC & OCCULT,balkan_folk_magic,Balkan Folk Magic,no
+ESOTERIC & OCCULT,barnett_newman,Barnett Newman Spiritual,no
+ESOTERIC & OCCULT,brazilian_candomble_expanded,Brazilian Candomblé,no
+ESOTERIC & OCCULT,brazilian_quimbanda,Brazilian Quimbanda,no
+ESOTERIC & OCCULT,brazilian_umbanda,Brazilian Umbanda,no
+ESOTERIC & OCCULT,canseliet,Canseliet,no
+ESOTERIC & OCCULT,ceremonial,Ceremonial Magic & Grimoires,yes
+ESOTERIC & OCCULT,ceremonial_expanded,Ceremonial Magic,no
+ESOTERIC & OCCULT,chaos_magic,Chaos Magic,no
+ESOTERIC & OCCULT,church_of_satan,Church of Satan,yes
+ESOTERIC & OCCULT,cuban_santeria_expanded,Cuban Santería,no
+ESOTERIC & OCCULT,demonology,Demonology & Angelology,no
+ESOTERIC & OCCULT,demonology_black_pullet,Black Pullet,no
+ESOTERIC & OCCULT,demonology_grand_grimoire,Grand Grimoire,no
+ESOTERIC & OCCULT,demonology_grimorium_verum,Grimorium Verum,no
+ESOTERIC & OCCULT,demonology_red_dragon,Red Dragon,no
+ESOTERIC & OCCULT,demonology_san_cipriano,San Cipriano Grimoire,no
+ESOTERIC & OCCULT,discordian,Discordianism,no
+ESOTERIC & OCCULT,divination,Divination & Tarot,yes
+ESOTERIC & OCCULT,eliphas_levi_expanded,Eliphas Levi,no
+ESOTERIC & OCCULT,emma_kunz,Emma Kunz,no
+ESOTERIC & OCCULT,enochian,Enochian Magic,no
+ESOTERIC & OCCULT,evola,Evola,no
+ESOTERIC & OCCULT,filipino_folk_catholicism,Filipino Folk Catholicism,no
+ESOTERIC & OCCULT,finnish_folk_magic_expanded,Finnish Folk Magic,no
+ESOTERIC & OCCULT,freemasonry,Freemasonry & Fraternal Orders,yes
+ESOTERIC & OCCULT,fulcanelli,Fulcanelli,no
+ESOTERIC & OCCULT,gnostic,Gnosticism & Mystery Cults,yes
+ESOTERIC & OCCULT,golden_dawn_expanded,Golden Dawn,no
+ESOTERIC & OCCULT,greek_folk_magic,Greek Folk Magic,no
+ESOTERIC & OCCULT,grimoires,Grimoires & Magical Texts,yes
+ESOTERIC & OCCULT,guatemalan_costumbre,Guatemalan Costumbre,no
+ESOTERIC & OCCULT,guenon,Guénon,no
+ESOTERIC & OCCULT,gullah_gullah,Gullah Geechee,no
+ESOTERIC & OCCULT,haitian_vodou_expanded,Haitian Vodou,no
+ESOTERIC & OCCULT,hermetic,Hermeticism,yes
+ESOTERIC & OCCULT,hilma_af_klint,Hilma af Klint,no
+ESOTERIC & OCCULT,hungarian_folk_magic,Hungarian Folk Magic,no
+ESOTERIC & OCCULT,louisiana_voodoo_expanded,Louisiana Voodoo,no
+ESOTERIC & OCCULT,mark_rothko_spiritual,Mark Rothko Spiritual,no
+ESOTERIC & OCCULT,martinism,Martinism,yes
+ESOTERIC & OCCULT,mexican_curanderismo,Mexican Curanderismo,no
+ESOTERIC & OCCULT,mongolian_shamanism,Mongolian Shamanism,no
+ESOTERIC & OCCULT,natural_magic,Natural Magic & Paracelsian,no
+ESOTERIC & OCCULT,oto,Ordo Templi Orientis,no
+ESOTERIC & OCCULT,ozark_folk,Ozark Folk Magic,no
+ESOTERIC & OCCULT,papus_expanded,Papus,no
+ESOTERIC & OCCULT,pennsylvania_dutch,Pennsylvania Dutch Folk Magic,no
+ESOTERIC & OCCULT,peruvian_curanderismo,Peruvian Curanderismo,no
+ESOTERIC & OCCULT,romanian_folk_magic,Romanian Folk Magic,no
+ESOTERIC & OCCULT,rosicrucian,Rosicrucian,yes
+ESOTERIC & OCCULT,saami_shamanism_expanded,Saami Shamanism,no
+ESOTERIC & OCCULT,siberian_shamanism_expanded,Siberian Shamanism,yes
+ESOTERIC & OCCULT,spagyric,Spagyric Art,no
+ESOTERIC & OCCULT,temple_of_set,Temple of Set,no
+ESOTERIC & OCCULT,thelema_expanded,Thelema,no
+ESOTERIC & OCCULT,theosophy,Theosophy & Occult Revival,yes
+ESOTERIC & OCCULT,theosophy_expanded,Theosophy,no
+ESOTERIC & OCCULT,tungusic_shamanism,Tungusic Shamanism,no
+ESOTERIC & OCCULT,witchcraft,Witchcraft & Folk Magic,yes
+ESOTERIC & OCCULT,witchcraft_celtic,Celtic Traditional Witchcraft,no
+ESOTERIC & OCCULT,witchcraft_finnish,Finnish Noita,no
+ESOTERIC & OCCULT,witchcraft_italian,Italian Stregheria,no
+ESOTERIC & OCCULT,witchcraft_portuguese,Portuguese Bruxaria,no
+ESOTERIC & OCCULT,witchcraft_scandinavian,Scandinavian Trolldom,no
+ESOTERIC & OCCULT,witchcraft_slavic,Slavic Witchcraft,no
+ESOTERIC & OCCULT,witchcraft_spanish,Spanish Brujería,no
+ART HISTORICAL,abstract_expressionism,Abstract Expressionism,yes
+ART HISTORICAL,academic,Academic Art,yes
+ART HISTORICAL,art_deco,Art Deco,yes
+ART HISTORICAL,art_nouveau,Art Nouveau & Jugendstil,yes
+ART HISTORICAL,arte_povera,Arte Povera,yes
+ART HISTORICAL,baroque_expanded,Baroque,yes
+ART HISTORICAL,bauhaus,Bauhaus,yes
+ART HISTORICAL,brazilian_modernism,Brazilian Modernism,yes
+ART HISTORICAL,color_field,Color Field Art,yes
+ART HISTORICAL,conceptual_art,Conceptual Art,yes
+ART HISTORICAL,constructivism,Constructivism,yes
+ART HISTORICAL,cubism,Cubism,yes
+ART HISTORICAL,czech_symbolism,Czech Symbolism,yes
+ART HISTORICAL,dada,Dada Art,yes
+ART HISTORICAL,de_stijl,De Stijl,yes
+ART HISTORICAL,digital_art,Digital Art,yes
+ART HISTORICAL,early_renaissance,Early Renaissance,yes
+ART HISTORICAL,expressionism,Expressionist Art,yes
+ART HISTORICAL,fauvism,Fauvism,yes
+ART HISTORICAL,fluxus,Fluxus Art,yes
+ART HISTORICAL,futurism,Futurism,yes
+ART HISTORICAL,group_of_seven,Group of Seven,yes
+ART HISTORICAL,heidelberg,Heidelberg School,yes
+ART HISTORICAL,high_renaissance,High Renaissance,yes
+ART HISTORICAL,hungarian_symbolism,Hungarian Symbolism,yes
+ART HISTORICAL,installation_art,Installation Art,yes
+ART HISTORICAL,land_art,Land Art,yes
+ART HISTORICAL,mannerism,Mannerism,yes
+ART HISTORICAL,mexican_muralism,Mexican Muralism,yes
+ART HISTORICAL,minimalism,Minimalist Art,yes
+ART HISTORICAL,neoclassicism,Neoclassical Art,yes
+ART HISTORICAL,orientalism,Orientalist Art,yes
+ART HISTORICAL,performance_art,Performance Art,yes
+ART HISTORICAL,polish_symbolism,Polish Symbolism,yes
+ART HISTORICAL,pop_art,Pop Art,yes
+ART HISTORICAL,postmodernism,Postmodernism,yes
+ART HISTORICAL,prehistoric,Prehistoric & Cave Art,yes
+ART HISTORICAL,realism,Realist Art,yes
+ART HISTORICAL,rococo,Rococo Art,yes
+ART HISTORICAL,romanian_modernism,Romanian Modernism,yes
+ART HISTORICAL,romantic,Romantic & Sublime,yes
+ART HISTORICAL,scandinavian_symbolism,Scandinavian Symbolism,yes
+ART HISTORICAL,socialist_realism,Socialist Realism,yes
+ART HISTORICAL,surrealism_expanded,Surrealism,yes
+ART HISTORICAL,symbolism,Symbolism & Pre-Raphaelite,yes
+ART HISTORICAL,video_art,Video Art,yes
+ART HISTORICAL,visionary,Visionary & Surrealist,yes
+MANUSCRIPTS & BOOKS,apocalypse,Apocalypse & Prophecy,yes
+MANUSCRIPTS & BOOKS,aztec_codices_expanded,Aztec Codices,no
+MANUSCRIPTS & BOOKS,balinese_lontar,Balinese Lontar,no
+MANUSCRIPTS & BOOKS,bestiaries,Bestiaries & Herbals,yes
+MANUSCRIPTS & BOOKS,burmese_parabaik_expanded,Burmese Parabaik,no
+MANUSCRIPTS & BOOKS,cambodian_palm_leaf,Cambodian Palm Leaf Manuscripts,no
+MANUSCRIPTS & BOOKS,chinese_buddhist,Chinese Buddhist Manuscripts,no
+MANUSCRIPTS & BOOKS,chivalric,Chivalric Romance & Arthurian,yes
+MANUSCRIPTS & BOOKS,filipino_baybayin,Filipino Baybayin Manuscripts,no
+MANUSCRIPTS & BOOKS,haggadah,Haggadah Traditions,yes
+MANUSCRIPTS & BOOKS,hebrew_manuscripts,Hebrew Sacred Manuscripts,yes
+MANUSCRIPTS & BOOKS,japanese_nara_ehon,Japanese Nara Ehon,no
+MANUSCRIPTS & BOOKS,javanese_lontar,Javanese Lontar,no
+MANUSCRIPTS & BOOKS,ketubah,Ketubah Traditions,yes
+MANUSCRIPTS & BOOKS,korean_buddhist_expanded,Korean Buddhist Manuscripts,no
+MANUSCRIPTS & BOOKS,lao_manuscript_expanded,Lao Manuscript,no
+MANUSCRIPTS & BOOKS,manuscripts,Illuminated Manuscripts,yes
+MANUSCRIPTS & BOOKS,maya_codices_expanded,Maya Codices,no
+MANUSCRIPTS & BOOKS,megillah,Megillah Manuscripts,no
+MANUSCRIPTS & BOOKS,mesoamerican_codices_expanded,Mesoamerican Codices,yes
+MANUSCRIPTS & BOOKS,mishneh_torah,Mishneh Torah Manuscripts,no
+MANUSCRIPTS & BOOKS,mixtec_codices_expanded,Mixtec Codices,no
+MANUSCRIPTS & BOOKS,mongolian_buddhist,Mongolian Buddhist Manuscripts,no
+MANUSCRIPTS & BOOKS,sefer_raziel,Sefer Raziel,no
+MANUSCRIPTS & BOOKS,sefer_yetzirah,Sefer Yetzirah,no
+MANUSCRIPTS & BOOKS,siddur,Siddur & Machzor,no
+MANUSCRIPTS & BOOKS,thai_khoi,Thai Khoi Manuscripts,no
+MANUSCRIPTS & BOOKS,tibetan_pecha_expanded,Tibetan Pecha,no
+MANUSCRIPTS & BOOKS,zohar,Zohar Manuscripts,no
+PRINTS & GRAPHICS,aquatint_expanded,Aquatint,no
+PRINTS & GRAPHICS,blake_series,Blake Print Series,no
+PRINTS & GRAPHICS,callot_series,Callot Print Series,no
+PRINTS & GRAPHICS,collotype,Collotype,no
+PRINTS & GRAPHICS,durer_passion,Dürer Passion Series,no
+PRINTS & GRAPHICS,emblem,Emblem Books & Devices,no
+PRINTS & GRAPHICS,engraving,Master Prints & Engravings,yes
+PRINTS & GRAPHICS,ensor_series,Ensor Print Series,no
+PRINTS & GRAPHICS,etching_revival,Etching Revival,no
+PRINTS & GRAPHICS,flaxman_series,Flaxman Outline Series,no
+PRINTS & GRAPHICS,goya_series_expanded,Goya Print Series,no
+PRINTS & GRAPHICS,hogarth_series,Hogarth Print Series,no
+PRINTS & GRAPHICS,klinger_series,Klinger Print Series,no
+PRINTS & GRAPHICS,kollwitz_series,Kollwitz Print Series,no
+PRINTS & GRAPHICS,linocut,Linocut,no
+PRINTS & GRAPHICS,lithography,Lithography & Chromolithography,no
+PRINTS & GRAPHICS,mezzotint_expanded,Mezzotint,no
+PRINTS & GRAPHICS,monotype,Monotype,no
+PRINTS & GRAPHICS,munch_series,Munch Print Series,no
+PRINTS & GRAPHICS,photo_etching,Photo-Etching,no
+PRINTS & GRAPHICS,piranesi_series,Piranesi Print Series,no
+PRINTS & GRAPHICS,printmaking_techniques,Historic Printmaking Techniques,yes
+PRINTS & GRAPHICS,rembrandt_series,Rembrandt Print Series,no
+PRINTS & GRAPHICS,screen_printing,Screen Printing,no
+PRINTS & GRAPHICS,soft_ground_etching,Soft-Ground Etching,no
+PRINTS & GRAPHICS,steel_engraving,Steel Engraving,no
+PRINTS & GRAPHICS,stipple_engraving,Stipple Engraving,no
+PRINTS & GRAPHICS,wood_engraving,Wood Engraving,no
+PRINTS & GRAPHICS,woodburytype,Woodburytype,no
+NATURAL & SCIENTIFIC,anatomy,Anatomical & Medical,yes
+NATURAL & SCIENTIFIC,botanical,Botanical Illustration,yes
+NATURAL & SCIENTIFIC,dental_illustration,Dental Illustration,no
+NATURAL & SCIENTIFIC,entomology_expanded,Entomology,no
+NATURAL & SCIENTIFIC,epidemiological_illustration,Epidemiological Illustration,no
+NATURAL & SCIENTIFIC,forensic_illustration,Forensic Illustration,no
+NATURAL & SCIENTIFIC,herpetology,Reptile & Amphibian Illustration,no
+NATURAL & SCIENTIFIC,ichthyology,Fish Illustration,no
+NATURAL & SCIENTIFIC,maps,Antique Maps & Cartography,yes
+NATURAL & SCIENTIFIC,marine_biology,Marine Biology Illustration,no
+NATURAL & SCIENTIFIC,ornithology_expanded,Ornithology,no
+NATURAL & SCIENTIFIC,paleontology_expanded,Paleontology,yes
+NATURAL & SCIENTIFIC,pharmaceutical_illustration,Pharmaceutical Illustration,no
+NATURAL & SCIENTIFIC,psychiatric_illustration,Psychiatric Illustration,no
+NATURAL & SCIENTIFIC,veterinary_illustration,Veterinary Illustration,no
+NATURAL & SCIENTIFIC,zoological,Zoological & Natural History,yes
+MYTHOLOGY & SYMBOLISM,african_mythology,African Mythology & Cosmology,yes
+MYTHOLOGY & SYMBOLISM,allegory,Allegory & Personification,yes
+MYTHOLOGY & SYMBOLISM,celtic_mythology,Celtic & Arthurian Legend,yes
+MYTHOLOGY & SYMBOLISM,chinese_mythology,Chinese Mythology & Legend,yes
+MYTHOLOGY & SYMBOLISM,cosmological_diagrams,Cosmological Diagrams & World Maps,yes
+MYTHOLOGY & SYMBOLISM,dragon_serpent,"Dragons, Serpents & Beasts",yes
+MYTHOLOGY & SYMBOLISM,egyptian_mythology,Egyptian Mythology,yes
+MYTHOLOGY & SYMBOLISM,faerie_art,Fairy & Faerie Art,yes
+MYTHOLOGY & SYMBOLISM,great_goddess,Great Goddess & Mother Deity,yes
+MYTHOLOGY & SYMBOLISM,heraldry,Heraldry & Armorial,yes
+MYTHOLOGY & SYMBOLISM,hero_journey,Hero Myths & Heroic Labours,yes
+MYTHOLOGY & SYMBOLISM,hindu_mythology,Hindu Mythology & Epic,yes
+MYTHOLOGY & SYMBOLISM,iconography,Iconography & Symbolic Imagery,yes
+MYTHOLOGY & SYMBOLISM,japanese_mythology,Japanese Mythology & Yōkai,yes
+MYTHOLOGY & SYMBOLISM,mesoamerican_mythology,Mesoamerican Mythology,yes
+MYTHOLOGY & SYMBOLISM,mesopotamian_mythology,Mesopotamian Mythology,yes
+MYTHOLOGY & SYMBOLISM,monsters,"Monsters, Mythical Beasts & Creatures",yes
+MYTHOLOGY & SYMBOLISM,mythology,Classical Mythology,yes
+MYTHOLOGY & SYMBOLISM,norse_mythology,Norse & Germanic Mythology,yes
+MYTHOLOGY & SYMBOLISM,paradise_garden,Gardens of Paradise & Eden,yes
+MYTHOLOGY & SYMBOLISM,sacred_geometry,Sacred Geometry & Number,yes
+MYTHOLOGY & SYMBOLISM,saints,"Saints, Angels & Martyrs",yes
+MYTHOLOGY & SYMBOLISM,slavic_mythology,Slavic & Folklore Mythology,yes
+MYTHOLOGY & SYMBOLISM,sun_moon_art,"Sun, Moon & Celestial Deities",yes
+MYTHOLOGY & SYMBOLISM,tree_of_life,Tree of Life & World Tree,yes
+MYTHOLOGY & SYMBOLISM,underworld_mythology,Underworld & Death Journey,yes
+MYTHOLOGY & SYMBOLISM,vanitas,Vanitas & Memento Mori,yes
+RITUAL & EPHEMERA,animation,Animation Art,no
+RITUAL & EPHEMERA,ballet_design,Ballet Design,yes
+RITUAL & EPHEMERA,coronation_ceremony,Coronation Ceremony,yes
+RITUAL & EPHEMERA,early_cinema,Early Cinema & Silent Film,yes
+RITUAL & EPHEMERA,ephemera,"Broadsides, Almanacs & Ephemera",yes
+RITUAL & EPHEMERA,experimental_film,Experimental Film,no
+RITUAL & EPHEMERA,festival_design,Festival Design,yes
+RITUAL & EPHEMERA,fireworks_display,Fireworks Display,yes
+RITUAL & EPHEMERA,funeral_decoration,Funeral Decoration,yes
+RITUAL & EPHEMERA,funerary,Funerary & Death Ritual Art,yes
+RITUAL & EPHEMERA,opera_design,Opera Design,yes
+RITUAL & EPHEMERA,performance_documentation,Performance & Ritual Documentation,yes
+RITUAL & EPHEMERA,processional_arts,Processional Arts,yes
+RITUAL & EPHEMERA,ritual,"Ritual, Sacrifice & Ceremony",yes
+RITUAL & EPHEMERA,sound_art,Sound Art,no
+RITUAL & EPHEMERA,surrealist_film,Surrealist Film,no
+RITUAL & EPHEMERA,textile,"Tapestry, Embroidery & Textile",yes
+RITUAL & EPHEMERA,theatre_design,Theatre Design,yes
+RITUAL & EPHEMERA,video_art_expanded,Video Art,no
+RITUAL & EPHEMERA,wedding_celebration,Wedding Celebration,yes
+FOLK MAGIC & SHAMANISM,afro_brazilian,Afro-Brazilian Traditions,yes
+FOLK MAGIC & SHAMANISM,caribbean_spirit,Caribbean & Diaspora Spirit Traditions,yes
+FOLK MAGIC & SHAMANISM,european_folk_magic,European Folk Magic & Witchcraft,yes
+FOLK MAGIC & SHAMANISM,latin_american_folk_magic,Latin American Folk Magic,yes
+FOLK MAGIC & SHAMANISM,north_american_folk_magic,North American Folk Magic,yes
+PHOTOGRAPHY,daguerreotype,Daguerreotype & Early Photography,yes
+PHOTOGRAPHY,documentary_photography,Documentary Photography,yes
+"PORTRAITURE, LANDSCAPE & GENRE",dutch_golden_age,Dutch Golden Age Painting,yes
+"PORTRAITURE, LANDSCAPE & GENRE",flemish_baroque,Flemish Baroque Painting,yes
+"PORTRAITURE, LANDSCAPE & GENRE",historical_portraiture,Historical Portraiture,yes
+"PORTRAITURE, LANDSCAPE & GENRE",landscape_painting,Landscape Painting,yes
+"PORTRAITURE, LANDSCAPE & GENRE",miniature_portrait,Portrait Miniature,yes
+ARCHITECTURE & DECORATIVE ARTS,architectural_drawing,Architectural Drawing & Design,yes
+ARCHITECTURE & DECORATIVE ARTS,ceramics_pottery,"Ceramics, Pottery & Earthenware",yes
+ARCHITECTURE & DECORATIVE ARTS,islamic_architecture,Islamic Architecture,yes
+ARCHITECTURE & DECORATIVE ARTS,metalwork_goldsmithing,Metalwork & Goldsmithing,yes
+"CARICATURE, SATIRE & ILLUSTRATION",childrens_book_illustration,Victorian & Edwardian Children's Books,yes
+"CARICATURE, SATIRE & ILLUSTRATION",fairy_tale_illustration,Fairy Tale & Folk Tale Illustration,yes
+"CARICATURE, SATIRE & ILLUSTRATION",political_caricature,Political Caricature & Satire,yes
+FASHION & COSTUME,historical_fashion,Historical Fashion Plates,yes
+FASHION & COSTUME,traditional_dress,Traditional & Ceremonial Dress,yes
+WAR & MILITARY ART,medieval_military,Medieval Military & Tournament,yes
+WAR & MILITARY ART,napoleonic_art,Napoleonic & 18th Century Warfare,yes
+WAR & MILITARY ART,war_propaganda,WWI & WWII Poster & Propaganda,yes
+,alchemy_world,Alchemy World,no
+,andalusian_moorish,Andalusian Moorish,no
+,apocalypse_eschatology,Apocalypse Eschatology,no
+,art_nouveau_architecture,Art Nouveau Architecture,no
+,colonial_imagery,Colonial Imagery,no
+,ethnographic_illustration,Ethnographic Illustration,no
+,ethnographic_photography,Ethnographic Photography,no
+,garden_illustration,Garden Illustration,no
+,labyrinth_symbolism,Labyrinth Symbolism,no
+,mamluk_art,Mamluk Art,no
+,orientalist_art,Orientalist Art,no
+,ottoman_art,Ottoman Art,no
+,photomontage,Photomontage,no
+,pictorialist_photography,Pictorialist Photography,no
+,royal_portraiture,Royal Portraiture,no
+,safavid_art,Safavid Art,no
+,seven_deadly_sins,Seven Deadly Sins,no
+,social_caricature,Social Caricature,no
+,theatrical_costume,Theatrical Costume,no
+,veduta,Veduta,no
+,voyage_illustration,Voyage Illustration,no

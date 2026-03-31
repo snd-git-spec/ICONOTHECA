@@ -1,0 +1,587 @@
+'use strict';
+/**
+ * Extracted from build-themes.js — edit here or re-run scripts/extract-build-themes-parts.js
+ */
+// ── Inject new consolidated + new theme rows ──────────────────────────────────
+// These rows don't exist in the CSV — they're new umbrellas or entirely new themes.
+const NEW_ROWS = [
+  // ── Consolidated folk magic umbrellas ────────────────────────────────────
+  { section:'FOLK MAGIC & SHAMANISM', key:'european_folk_magic', label:'European Folk Magic & Witchcraft', terms:[
+    'cunning folk','wise woman healer','witch trial','sabbath witches','stregheria','benandanti',
+    'streghe Italian witch','brujería European','slavic witch','celtic witchcraft','trolldom',
+    'Finnish noita','Hungarian táltos','balkan folk charm','Greek evil eye amulet','Romanian strigoi',
+    'hex sign','powwow folk magic','Basque witchcraft','Catalan witchcraft','Portuguese bruxaria',
+    'Scottish folk magic','Irish folk magic','Welsh folk magic','Norse völva','seidr magic',
+    'rune magic','sorcery trial medieval','witchfinder general','Malleus Maleficarum','witch bottle',
+    'witch ladder','witch charm','folk healer','village witch','sorcerer illustration',
+    'witch sabbath Goya','witch brewing cauldron','magic circle',
+  ]},
+  { section:'FOLK MAGIC & SHAMANISM', key:'north_american_folk_magic', label:'North American Folk Magic', terms:[
+    'Pennsylvania Dutch hex','pow-wow folk magic','Appalachian granny witch','Ozark folk magic',
+    'Gullah Geechee root work','hoodoo rootwork','conjure folk magic','mojo bag',
+    'root doctor south','folk charm American','Kentucky folk magic','Southern folk healing',
+    'mountain folk magic','charm bag','American witchcraft','colonial witch trial',
+    'Salem witchcraft','New England witch','folk medicine American',
+  ]},
+  { section:'FOLK MAGIC & SHAMANISM', key:'latin_american_folk_magic', label:'Latin American Folk Magic', terms:[
+    'curanderismo healing ritual','brujería Latin American','santero folk ritual',
+    'folk catholicism altar','retablo votive offering','ex-voto folk art',
+    'Guatemalan costumbre ritual','Andean folk ritual','Mexican folk magic',
+    'mal de ojo','limpias ritual','susto healing',
+    'bruja Latin America','espiritismo folk','Mexican retablo','Peruvian curandero',
+    'Bolivian folk art','Andean ceremony',
+  ]},
+  { section:'FOLK MAGIC & SHAMANISM', key:'afro_brazilian', label:'Afro-Brazilian Traditions', terms:[
+    'candomblé orixá','umbanda spirit ritual','quimbanda exu','batuque ceremony',
+    'xangô ritual','afro-brasileiro ritual','terreiro ceremony','candomblé axé',
+    'umbanda altar','mina ceremony maranhão','afro-Brazilian sacred art',
+    'orixá Yoruba Brazil','Iemanjá goddess','Oxalá deity','Exu spirit',
+    'pomba gira spirit','preto velho spirit','caboclo spirit umbanda',
+    'macumba Brazil','candomblé jeje','angola candomblé',
+  ]},
+  { section:'FOLK MAGIC & SHAMANISM', key:'caribbean_spirit', label:'Caribbean & Diaspora Spirit Traditions', terms:[
+    'haitian vodou ceremony','vodou lwa spirit','vodou vévé symbol','vodou ritual art',
+    'santería orisha altar','Cuban lucumí ceremony','Louisiana voodoo ritual',
+    'abakuá ñáñigo ceremony','winti Suriname ceremony','Gaga Dominican ritual',
+    'arará ceremony Cuba','diaspora spirit traditions','Haitian voodoo flag',
+    'Erzulie lwa','Baron Samedi spirit','Legba voodoo','rada lwa',
+    'petro lwa','vodou sequin flag','bòkò sorcerer Haiti',
+  ]},
+
+  // ── Consolidated alchemy / grimoires ────────────────────────────────────
+  { section:'ESOTERIC & OCCULT', key:'alchemy_world', label:'Alchemy Across Cultures', terms:[
+    'Chinese alchemy neidan','Daoist inner alchemy','Indian alchemy rasayana',
+    'Islamic alchemy Jabir','Byzantine alchemy','Arabic alchemical manuscript',
+    'spagyric art Paracelsus','rasa shastra India','Sufi alchemy','Taoist outer alchemy waidan',
+    'Chinese alchemical text','Persian alchemy','Egyptian alchemy','Greek alchemy',
+    'Zosimos alchemy','Maria Prophetissa','alchemical furnace','alchemical distillation',
+    'elixir of life','philosopher stone East','cinnabar alchemy',
+  ]},
+  { section:'ESOTERIC & OCCULT', key:'grimoires', label:'Grimoires & Magical Texts', terms:[
+    'grimoire magical text','Grand Grimoire ritual','Grimorium Verum',
+    'Black Pullet talisman','Red Dragon grimoire','Key of Solomon manuscript',
+    'Lesser Key of Solomon','Sworn Book of Honorius','Picatrix manuscript',
+    'magical book illustration','Book of Shadows','magical cipher manuscript',
+    'Book of Abramelin','Munich Manual','Heptameron magic','Liber Juratus',
+    'Clavicula Salomonis','Lemegeton','Ars Notoria','Liber Vaccae',
+    'magic seal pentagram','magical talisman','sigil magic','goetic demon seal',
+    'conjuration circle','necromantic text','sorcery manual',
+  ]},
+
+  // ── Consolidated Asian periods ───────────────────────────────────────────
+  { section:'ASIAN CIVILISATIONS', key:'early_japanese', label:'Early Japanese Art (Kofun–Nara)', terms:[
+    'kofun period Japan','haniwa figure','kofun burial mound','asuka period Japan',
+    'asuka Buddhist sculpture','Horyuji temple art','Tori Busshi sculpture',
+    'nara period Japan','Tenpyo sculpture','Nara Buddhist art','Shoso-in treasure nara',
+    'nara emaki scroll','nara lacquer','Todaiji nara','Yakushiji temple art',
+    'Kasuga shrine nara','nara painting','haniwa warrior figure',
+  ]},
+  { section:'ASIAN CIVILISATIONS', key:'three_kingdoms_korea', label:'Three Kingdoms Korea', terms:[
+    'Three Kingdoms Korea','Baekje bronze art','Goguryeo tomb painting',
+    'Gaya pottery culture','Baekje gilt bronze','Goguryeo mural fresco',
+    'Koguryo ancient art','Paekche kingdom','Gaya iron culture',
+    'Baekje jewelry','Goguryeo warrior','Silla Baekje artifact',
+    'Korean three kingdoms','ancient Korean bronze','Korean gold crown',
+  ]},
+
+  // ── Consolidated steppe ──────────────────────────────────────────────────
+  { section:'ANCIENT & CLASSICAL', key:'eurasian_steppe', label:'Eurasian Steppe Cultures', terms:[
+    'Khazar khanate art','Pecheneg culture','Cuman steppe culture',
+    'Siberian nomad art','Eurasian nomadic art','steppe khanate jewelry',
+    'Khazar silver jewelry','nomadic belt ornament','steppe animal art',
+    'Türkic steppe art','Central Asian nomad','Hunnic steppe culture',
+    'Avar khanate art','nomadic horseman art','steppe burial kurgan',
+  ]},
+
+  // ── Hebrew manuscripts ───────────────────────────────────────────────────
+  { section:'MANUSCRIPTS & BOOKS', key:'hebrew_manuscripts', label:'Hebrew Sacred Manuscripts', terms:[
+    'Hebrew manuscript illuminated','Jewish prayer book manuscript',
+    'Siddur illuminated','Machzor manuscript','Mishneh Torah illuminated Maimonides',
+    'Zohar kabbalistic text','Sefer Raziel manuscript','Sefer Yetzirah diagram',
+    'Megillah scroll illustrated','Jewish illustrated book',
+    'Hebrew Bible manuscript','Torah scroll decoration',
+    'Ashkenazi Hebrew manuscript','Sephardi Hebrew manuscript',
+    'Haggadah Passover','Hebrew amulet scroll','mezuzah scroll art',
+    'Jewish parchment manuscript','Piyyut manuscript','Midrash manuscript',
+  ]},
+
+  // ── Printmaking techniques ───────────────────────────────────────────────
+  { section:'PRINTS & GRAPHICS', key:'printmaking_techniques', label:'Historic Printmaking Techniques', terms:[
+    'stipple engraving print','soft-ground etching print','photo-etching historic',
+    'woodburytype photograph','collotype print process','monotype print unique',
+    'photogravure historic print','photomechanical print','mezzotint technique',
+    'sugar-lift aquatint','drypoint etching','intaglio print',
+    'relief printing technique','planographic print','cliché verre',
+    'anastatic print','gum print process','platinum palladium print',
+  ]},
+
+  // ── African Kingdoms ─────────────────────────────────────────────────────
+  { section:'AFRICAN & DIASPORIC', key:'benin_kingdom', label:'Benin Kingdom Art', terms:[
+    'Benin bronze plaque','Benin Kingdom art Nigeria','Oba Benin bronze head',
+    'Benin court art ivory','Benin brass casting','Bini art Benin',
+    'Benin royal altar','Benin warrior plaque','Benin queen mother head',
+    'Iyoba Benin bronze','Benin leopard figure','Benin cock altar',
+    'Benin craftsmen guild','Igunnegungun Benin','Benin memorial head',
+  ]},
+  { section:'AFRICAN & DIASPORIC', key:'yoruba_art', label:'Yoruba Sacred Art', terms:[
+    'Yoruba sculpture Nigeria','Yoruba sacred art','Ifá divination board opón',
+    'gelede mask Yoruba','Yoruba bronze casting','Epa headdress Yoruba',
+    'Yoruba shrine figure','Ogún Yoruba deity','Oshun Yoruba goddess',
+    'Shango thunder god Yoruba','Obatala Yoruba','Oya Yoruba deity',
+    'Yoruba Ere Ibeji twins','ìbejì twin figure','Yoruba beaded crown',
+    'àṣẹ power Yoruba','Yoruba divination tray','Eshu Elegba figure',
+    'Yoruba masquerade costume','egungun masquerade Yoruba',
+  ]},
+  { section:'AFRICAN & DIASPORIC', key:'kongo_kingdom', label:'Kongo Kingdom Art', terms:[
+    'Kongo nkisi figure','minkisi Kongo art','Kongo Kingdom sculpture',
+    'Kongo power object','nkisi nkondi nail figure','Kongo textile art',
+    'Loango coast art','Kongo sacred figure','Kongo cosmogram',
+    'simbi spirit Kongo','Kongo lemba ritual','Kongo ivory carving',
+    'Kongo mpemba cosmology','Christian Kongo art','Kongo crucifix',
+    'Yombe sculpture','Woyo pottery lid','Kongo throne','Kongo staff',
+  ]},
+  { section:'AFRICAN & DIASPORIC', key:'asante_akan', label:'Asante & Akan Art', terms:[
+    'Asante gold weight','Akan goldweight bronze','Asante kente cloth',
+    'Akan goldwork jewelry','Asante royal stool','Asante umbrella finial',
+    'Ashanti goldweight brass','Akan bronze casting','Asante sword ornament',
+    'Asante linguist staff','Akan pectoral ornament','Asante fertility doll akua ba',
+    'Asante adinkra symbol','Akan terracotta head','Asante silk kente',
+    'Ghana gold ornament','Asante royal regalia','Akan drum',
+  ]},
+
+  // ── Islamic sub-traditions ───────────────────────────────────────────────
+  { section:'WORLD RELIGIONS & SPIRITUAL TRADITIONS', key:'ottoman_art', label:'Ottoman Art & Architecture', terms:[
+    'Ottoman miniature painting','Ottoman calligraphy','Iznik pottery tile',
+    'Ottoman manuscript illumination','Ottoman textile brocade',
+    'Topkapi palace art','Ottoman binding decoration','Ottoman saz style leaf',
+    'Ottoman tughra calligraphy','Süleymaniye mosque','Ottoman helmet armor',
+    'Ottoman ceramic tile','Iznik tile pattern','Ottoman lacquer binding',
+    'Istanbul Ottoman art','Ottoman velvet textile','Kütahya pottery',
+    'Ottoman imperial album','Nakkaşhane workshop','Ottoman parade armor',
+  ]},
+  { section:'WORLD RELIGIONS & SPIRITUAL TRADITIONS', key:'safavid_art', label:'Safavid & Persian Miniature', terms:[
+    'Safavid miniature painting','Persian miniature painting history',
+    'Safavid manuscript illuminated','Persian court painting','Safavid carpet design',
+    'Tabriz school painting','Behzad miniature','Isfahan painting Safavid',
+    'Persian book painting','Safavid lacquer binding','Riza Abbasi painting',
+    'Shahnama Safavid','Persian hunting scene painting','Safavid tile panel',
+    'Herat school painting','Turkman manuscript painting','Timurid miniature',
+    'Persian battle painting','Safavid garden carpet','Persian silk textile',
+  ]},
+  { section:'WORLD RELIGIONS & SPIRITUAL TRADITIONS', key:'andalusian_moorish', label:'Andalusian & Moorish Art', terms:[
+    'Alhambra ornament','Moorish architecture decoration','Al-Andalus art',
+    'Mudéjar ornament Spain','Nasrid art Granada','Andalusian geometric tile',
+    'Islamic Spain art','arabesque Andalusian','Córdoba mosque','Medina Azahara',
+    'Umayyad Iberian art','taifa period art','almoravid art','almohad art',
+    'Moorish palace decoration','Hispano-Moresque pottery','lustre ware Spain',
+    'Toledo Islamic art','Seville alcázar','Granada ivory carving',
+  ]},
+  { section:'WORLD RELIGIONS & SPIRITUAL TRADITIONS', key:'mamluk_art', label:'Mamluk Art & Manuscripts', terms:[
+    'Mamluk manuscript illuminated','Mamluk metalwork inlaid','Mamluk Quran manuscript',
+    'Mamluk blazon heraldry','Mamluk glass enamel','Mamluk carpet fragment',
+    'Mamluk art Egypt Syria','Mamluk tray inlaid','Mamluk lamp mosque',
+    'Mamluk armor','Mamluk textile','Mamluk wooden inlay',
+    'Cairo Mamluk','Mamluk sultan manuscript','Mamluk geometric pattern',
+    'Bahri Mamluk','Burji Mamluk art','Mamluk school painting',
+  ]},
+
+  // ── Photography ──────────────────────────────────────────────────────────
+  { section:'PHOTOGRAPHY', key:'daguerreotype', label:'Daguerreotype & Early Photography', terms:[
+    'daguerreotype portrait photograph','calotype negative Fox Talbot',
+    'wet plate collodion photograph','albumen print photograph',
+    'ambrotype portrait case','tintype photograph',
+    'salt print Fox Talbot','cyanotype photograph',
+    'early photograph 19th century','carte de visite photograph',
+    'albumen silver print','stereograph photograph',
+    'collodion glass plate','ferrotype photograph','paper negative photograph',
+    'Hill Adamson calotype','Roger Fenton photograph','Nadar portrait photograph',
+  ]},
+  { section:'PHOTOGRAPHY', key:'pictorialist_photography', label:'Pictorialist Photography', terms:[
+    'pictorialist photography art','gum bichromate print photograph',
+    'platinum print photograph','Camera Work Stieglitz',
+    'Photo-Secession photography','autochrome photograph',
+    'pictorialism soft-focus photograph','Alfred Stieglitz photograph',
+    'Edward Steichen photograph','Gertrude Käsebier photograph',
+    'Clarence White photograph','Frederick Holland Day',
+    'Linked Ring photography','gravure photographic print',
+    'carbon print photograph','ozotype photograph',
+  ]},
+  { section:'PHOTOGRAPHY', key:'ethnographic_photography', label:'Ethnographic Photography', terms:[
+    'ethnographic photograph indigenous people','anthropological photograph historic',
+    'tribal portrait photograph','colonial native photograph',
+    'native peoples photograph historical','indigenous culture photograph',
+    'Edward Curtis Native American photograph','expedition native photograph',
+    'anthropological portrait study','photographic survey indigenous',
+    'colonial Africa photograph','Pacific Islander photograph historical',
+    'Australian Aboriginal photograph historical','Native American portrait photograph',
+    'ethnographic studio portrait','tribal studio photograph',
+  ]},
+  { section:'PHOTOGRAPHY', key:'documentary_photography', label:'Documentary Photography', terms:[
+    'documentary photograph social','Farm Security Administration photograph',
+    'Jacob Riis tenement photograph','Dorothea Lange photograph',
+    'Lewis Hine child labor photograph','Depression era documentary',
+    'social realist photograph','Photo League New York',
+    'Walker Evans photograph','Berenice Abbott photograph',
+    'Russell Lee FSA photograph','Arthur Rothstein photograph',
+    'Margaret Bourke-White photograph','social documentary photo',
+    'poverty documentary photograph','labor documentary photo',
+  ]},
+  { section:'PHOTOGRAPHY', key:'photomontage', label:'Photomontage & Experimental Photography', terms:[
+    'photomontage collage historic','photogram rayograph Man Ray',
+    'Hannah Höch photomontage Dada','Moholy-Nagy photogram',
+    'John Heartfield political photomontage','experimental photograph',
+    'solarization photograph','Surrealist photograph','double exposure',
+    'cliché verre photograph','Raoul Hausmann photomontage',
+    'El Lissitzky photomontage','constructivist photomontage',
+    'montage photography Bauhaus','Laszlo Moholy-Nagy',
+  ]},
+
+  // ── Portraiture, Landscape & Genre ──────────────────────────────────────
+  { section:'PORTRAITURE, LANDSCAPE & GENRE', key:'historical_portraiture', label:'Historical Portraiture', terms:[
+    'portrait painting history','society portrait oil','bust portrait painting',
+    'half-length portrait painting','three-quarter portrait','court portrait painting',
+    'donor portrait altarpiece','portrait engraving historic','profile portrait medal',
+    'portrait chalk drawing','portrait pastel','cabinet portrait','conversation piece',
+    'family portrait group','portrait miniature oval','self portrait painting',
+  ]},
+  { section:'PORTRAITURE, LANDSCAPE & GENRE', key:'royal_portraiture', label:'Royal & Aristocratic Portraiture', terms:[
+    'royal portrait painting','king portrait ceremonial','queen portrait historic',
+    'dynastic portrait state','coronation portrait','sovereign portrait official',
+    'aristocratic portrait painting','nobleman portrait','empress portrait imperial',
+    'prince portrait court','princess portrait','papal portrait','cardinal portrait',
+    'Tudor portrait painting','Baroque royal portrait','equestrian royal portrait',
+  ]},
+  { section:'PORTRAITURE, LANDSCAPE & GENRE', key:'miniature_portrait', label:'Portrait Miniature', terms:[
+    'portrait miniature ivory','portrait miniature enamel','miniature portrait watercolour',
+    'limning miniature portrait','portrait miniature locket','Nicholas Hilliard miniature',
+    'Isaac Oliver miniature','Samuel Cooper miniature','portrait miniature case',
+    'vellum portrait miniature','Holbein miniature','portrait miniature gold frame',
+    'portrait medallion enamel','portrait en grisaille','portrait miniature brooch',
+  ]},
+  { section:'PORTRAITURE, LANDSCAPE & GENRE', key:'landscape_painting', label:'Landscape Painting', terms:[
+    'landscape painting oil','pastoral landscape painting','romantic landscape',
+    'mountain landscape painting','river landscape painting','sublime landscape',
+    'landscape watercolour','Dutch landscape painting','Barbizon landscape',
+    'Hudson River School painting','Constable landscape','Turner landscape',
+    'idealized landscape classical','Claudian landscape','poussinesque landscape',
+    'forest landscape painting','coastal landscape painting','moorland landscape',
+  ]},
+  { section:'PORTRAITURE, LANDSCAPE & GENRE', key:'veduta', label:'Veduta & Topographical Views', terms:[
+    'veduta city view engraving','topographical view print','panoramic city view',
+    'townscape painting historic','cityscape historic engraving','capriccio architectural',
+    'Canaletto Venice veduta','Piranesi architectural view','Guardi Venice view',
+    'Rome topographical view','London panorama historic','Paris view engraving',
+    'prospect view engraving','bird eye view city','civic view print',
+    'ruin capriccio','architectural fantasy','imaginary prison Piranesi',
+  ]},
+  { section:'PORTRAITURE, LANDSCAPE & GENRE', key:'garden_illustration', label:'Garden Design & Illustration', terms:[
+    'garden design engraving','pleasure garden illustration','formal garden plan',
+    'botanical garden historic','landscape garden design','parterre garden engraving',
+    'Versailles garden print','English landscape garden','jardin français',
+    'garden ornament print','maze garden plan','garden grotto illustration',
+    'Kew garden illustration','Chatsworth garden print','garden fountain engraving',
+  ]},
+  { section:'PORTRAITURE, LANDSCAPE & GENRE', key:'dutch_golden_age', label:'Dutch Golden Age Painting', terms:[
+    'Dutch Golden Age painting','Dutch still life vanitas','Dutch genre painting interior',
+    'Dutch flower painting bouquet','Dutch church interior painting',
+    'Dutch seascape painting','Holland 17th century painting','Delft view painting',
+    'Dutch tavern scene painting','Dutch winter landscape','Dutch market scene',
+    'Dutch farmyard painting','Dutch kitchen scene','Dutch allegory painting',
+  ]},
+  { section:'PORTRAITURE, LANDSCAPE & GENRE', key:'flemish_baroque', label:'Flemish Baroque Painting', terms:[
+    'Flemish baroque painting','Peter Paul Rubens painting','Anthony van Dyck painting',
+    'Antwerp school painting','Flemish altarpiece baroque','Jacob Jordaens painting',
+    'Flemish religious painting','David Teniers painting','Frans Snyders painting',
+    'Flemish hunt painting','Flemish allegory baroque','Flemish mythological painting',
+    'Flemish cabinet painting','Antwerp guild painting',
+  ]},
+
+  // ── Architecture & Decorative Arts ──────────────────────────────────────
+  { section:'ARCHITECTURE & DECORATIVE ARTS', key:'architectural_drawing', label:'Architectural Drawing & Design', terms:[
+    'architectural drawing engraving','architectural design plan','building elevation print',
+    'architectural fantasy print','floor plan historic','architectural section drawing',
+    'Palladio architecture print','Vitruvius architecture','Piranesi architectural',
+    'temple elevation engraving','Gothic architectural drawing','baroque facade design',
+    'architectural order column','garden building design','orangery design',
+  ]},
+  { section:'ARCHITECTURE & DECORATIVE ARTS', key:'ceramics_pottery', label:'Ceramics, Pottery & Earthenware', terms:[
+    'ceramic vessel decorated','maiolica pottery Italy','faience earthenware French',
+    'stoneware vessel salt-glazed','porcelain decoration historic','tin-glazed earthenware',
+    'delftware blue white ceramic','lustre ware pottery','slipware pottery',
+    'Meissen porcelain','Sèvres porcelain','Chinese export porcelain',
+    'Wedgwood pottery','salt glaze stoneware','Islamic ceramic vessel',
+    'Persian lustre tile','Roman ceramic vessel','Greek pottery red figure',
+  ]},
+  { section:'ARCHITECTURE & DECORATIVE ARTS', key:'metalwork_goldsmithing', label:'Metalwork & Goldsmithing', terms:[
+    'goldsmith work historic','repoussé metalwork','chased silver vessel',
+    'enamel metalwork medieval','bronze casting historic','gilt metalwork',
+    'silversmith work cup','medieval metalwork chalice','filigree goldwork',
+    'niello silver work','damascening steel','cloisonné enamel',
+    'champlevé enamel','medieval reliquary','Gothic chalice metalwork',
+    'Renaissance salt cellar','baroque silver tureen',
+  ]},
+  { section:'ARCHITECTURE & DECORATIVE ARTS', key:'islamic_architecture', label:'Islamic Architecture', terms:[
+    'mosque architecture interior','minaret architecture','muqarnas stalactite vault',
+    'arabesque architectural decoration','madrasa facade design','iwan architecture',
+    'Islamic geometric ornament','mihrab decoration','dome mosque','hammam bath',
+    'caravanserai architecture','minbar pulpit mosque','mausoleum Islamic',
+    'Persian mosque tilework','Ottoman mosque architecture','Mughal mosque',
+  ]},
+  { section:'ARCHITECTURE & DECORATIVE ARTS', key:'art_nouveau_architecture', label:'Art Nouveau Architecture', terms:[
+    'Art Nouveau architecture facade','Jugendstil building ornament','Hector Guimard architecture',
+    'Victor Horta building Brussels','Gaudi Sagrada Família','Vienna Secession building',
+    'Art Nouveau ironwork','organic architecture ornament','curved facade Art Nouveau',
+    'floral ornament facade','Art Nouveau interior','mosaic Art Nouveau',
+    'Henry van de Velde design','Olbrich Vienna Secession','Stoclet Palace',
+  ]},
+
+  // ── Caricature, Satire & Illustration ───────────────────────────────────
+  { section:'CARICATURE, SATIRE & ILLUSTRATION', key:'political_caricature', label:'Political Caricature & Satire', terms:[
+    'political caricature print','satirical print politics','caricature engraving',
+    'Gillray political caricature','Cruikshank political satire','Daumier satirical lithograph',
+    'Hogarth satirical print','Punch political cartoon','pamphlet satire print',
+    'lampoon print political','broadside satire','revolutionary caricature',
+    'Napoleon caricature','parliamentary satire','election satire print',
+  ]},
+  { section:'CARICATURE, SATIRE & ILLUSTRATION', key:'social_caricature', label:'Social Caricature & Humour', terms:[
+    'social caricature illustration','comic illustration history','Punch magazine Victorian',
+    'humorous illustration Victorian','Cruikshank social illustration',
+    'Leech Punch cartoon','Du Maurier Punch','Tenniel illustration',
+    'satirical drawing social life','Rowlandson comic aquatint','Bunbury caricature',
+    'comic print Georgian','social satire print','Gavarni social illustration',
+  ]},
+  { section:'CARICATURE, SATIRE & ILLUSTRATION', key:'fairy_tale_illustration', label:'Fairy Tale & Folk Tale Illustration', terms:[
+    'fairy tale illustration Arthur Rackham','folk tale illustration',
+    'Grimm brothers illustration engraving','Hans Christian Andersen illustration',
+    'Edmund Dulac fairy tale painting','Kay Nielsen illustration',
+    'Walter Crane fairy tale','Richard Doyle fairy illustration',
+    'fairy engraving historic','elves fairies print','gnomes illustration',
+    'folklore creature illustration','John Dickson Batten illustration',
+    'fairy book illustration Golden Age','H J Ford illustration',
+  ]},
+  { section:'CARICATURE, SATIRE & ILLUSTRATION', key:'childrens_book_illustration', label:"Victorian & Edwardian Children's Books", terms:[
+    'children book illustration Victorian','Walter Crane toy book',
+    'Kate Greenaway illustration children','Randolph Caldecott picture book',
+    'nursery rhyme illustration','Beatrix Potter illustration',
+    'picture book Edwardian','Edward Lear nonsense illustration',
+    'Richard Doyle fairyland','Ernest Shepard illustration',
+    'John Tenniel Alice Wonderland','Howard Pyle illustration',
+    'N C Wyeth illustration','Jessie Willcox Smith illustration',
+  ]},
+
+  // ── Fashion & Costume ────────────────────────────────────────────────────
+  { section:'FASHION & COSTUME', key:'historical_fashion', label:'Historical Fashion Plates', terms:[
+    'fashion plate illustration historic','costume plate engraving',
+    'mode illustration history','fashion plate Regency era',
+    'crinoline fashion illustration','Victorian fashion plate print',
+    'Journal des Dames fashion','Gallery of Fashion aquatint',
+    'Incroyable Merveilleuse fashion','Georgian fashion engraving',
+    'Baroque fashion illustration','rococo fashion plate',
+    'fashion caricature dress','court dress fashion print',
+    'Directoire fashion plate','Empire fashion print',
+  ]},
+  { section:'FASHION & COSTUME', key:'traditional_dress', label:'Traditional & Ceremonial Dress', terms:[
+    'traditional costume illustration','folk costume ethnographic print',
+    'ethnic dress historic engraving','ceremonial dress regional',
+    'national costume print historic','folk dress illustration',
+    'peasant dress engraving','regional costume print',
+    'peoples dress world engraving','habit de nation','national types print',
+    'Racinet costume history','Montfaucon costume','ceremonial robe',
+    'indigenous dress photograph','warrior dress tribal',
+  ]},
+  { section:'FASHION & COSTUME', key:'theatrical_costume', label:'Theatrical & Masquerade Costume', terms:[
+    'theatrical costume design','masquerade costume print',
+    'commedia dell arte costume','ballet costume design historic',
+    'opera costume historic','carnival mask engraving',
+    'Harlequin commedia print','Columbine costume','Pantaloon commedia',
+    'masquerade ball print','Inigo Jones masque design',
+    'stage costume design historic','fancy dress costume',
+    'ballet Russes costume Bakst','Diaghilev ballet costume design',
+  ]},
+
+  // ── War & Military ───────────────────────────────────────────────────────
+  { section:'WAR & MILITARY ART', key:'medieval_military', label:'Medieval Military & Tournament', terms:[
+    'medieval tournament jousting','knight tournament illuminated manuscript',
+    'medieval battle illustration','jousting knight engraving',
+    'chivalric tournament art','medieval siege warfare',
+    'armour knight illustration','tournament tilt yard',
+    'medieval crusade battle','battle scene medieval painting',
+    'Froissart Chronicles battle','medieval crossbowman','knight on horseback',
+    'medieval heraldic knight','tournament prize painting',
+  ]},
+  { section:'WAR & MILITARY ART', key:'napoleonic_art', label:'Napoleonic & 18th Century Warfare', terms:[
+    'battle scene painting Napoleonic','Napoleon battle painting',
+    'military painting 18th century','Waterloo battle art',
+    'battle of Trafalgar painting','Wellington battle scene',
+    'military history painting baroque','Borodino battle',
+    'battle of Austerlitz painting','battle of Jena',
+    'Seven Years War painting','American Revolution battle',
+    'military portrait officer','battle of the Nile',
+    'army march military painting','grenadier military print',
+  ]},
+  { section:'WAR & MILITARY ART', key:'war_propaganda', label:'WWI & WWII Poster & Propaganda', terms:[
+    'war poster WWI recruitment','propaganda poster World War',
+    'WWI poster illustration','wartime propaganda print','recruitment poster military',
+    'buy war bonds poster','liberty bond poster','enemy caricature wartime',
+    'WWII propaganda poster','home front poster wartime',
+    'women war effort poster','rationing poster','air raid poster',
+    'victory garden poster','enlist poster military','war savings certificate',
+  ]},
+
+  // ── Travel & Exploration ─────────────────────────────────────────────────
+  { section:'TRAVEL & EXPLORATION', key:'voyage_illustration', label:'Voyages & Natural History Expeditions', terms:[
+    'voyage illustration engraving','expedition natural history illustration',
+    'Cook voyage illustration Pacific','Banks expedition botanical drawing',
+    'Beagle expedition Darwin illustration','Humboldt expedition drawing',
+    'La Pérouse voyage illustration','Bougainville voyage','Dampier voyage',
+    'Flinders voyage Australia','Lewis Clark expedition','Franklin Arctic expedition',
+    'circumnavigation illustration','natural history expedition drawing',
+    'Pacific exploration illustration','voyage atlas engraving',
+  ]},
+  { section:'TRAVEL & EXPLORATION', key:'ethnographic_illustration', label:'Ethnographic Illustration', terms:[
+    'ethnographic illustration peoples','indigenous peoples engraving historic',
+    'tribal illustration anthropological','native peoples engraving',
+    'peoples of the world engraving','Racinet peoples costume',
+    'Costumes of Many Lands print','savage peoples illustration',
+    'primitive peoples engraving','Braun Hogenberg peoples',
+    'John White Carolina illustration','Sydney Parkinson illustration',
+    'Georg Forster illustration','William Hodges Pacific',
+  ]},
+  { section:'TRAVEL & EXPLORATION', key:'colonial_imagery', label:'Colonial & Imperial Imagery', terms:[
+    'colonial imagery illustration','imperial print empire',
+    'British Empire illustration','colonial Africa engraving',
+    'colonial India illustration','missionary illustration Africa',
+    'colonial encounter print','colonialism visual culture',
+    'empire exhibition poster','colonial trade illustration',
+    'plantation scene historic','colonial Americas illustration',
+    'George Catlin Native American','Paul Kane Canadian indigenous',
+  ]},
+  { section:'TRAVEL & EXPLORATION', key:'orientalist_art', label:'Orientalist Art & Photography', terms:[
+    'orientalist painting Middle East','Jean-Léon Gérôme painting',
+    'Frederick Arthur Bridgman orientalist','Delacroix orientalist North Africa',
+    'harem painting orientalist','Eastern bazaar painting',
+    'Cairo scene orientalist','holy land painting','Palestine watercolour',
+    'Marrakech painting orientalist','Damascus scene painting',
+    'orientalist photograph Egypt','orientalist photograph Palestine',
+    'John Frederick Lewis orientalist','David Roberts Egypt',
+  ]},
+
+  // ── MYTHOLOGY & SYMBOLISM — full rebuild ──────────────────────────────────
+  { section:'MYTHOLOGY & SYMBOLISM', key:'norse_mythology', label:'Norse & Germanic Mythology', terms:[
+    'odin norse','thor norse','valkyrie','valhalla','ragnarok','yggdrasil',
+    'loki mythology','asgard','freya goddess','norse god','viking myth',
+    'nibelungen','siegfried dragon','sigurd volsung','brynhild',
+  ]},
+  { section:'MYTHOLOGY & SYMBOLISM', key:'celtic_mythology', label:'Celtic & Arthurian Legend', terms:[
+    'arthurian legend','grail quest','merlin wizard','king arthur',
+    'lady of the lake','cuchulainn','celtic mythology','tuatha de danann',
+    'mabinogion','guinevere','lancelot','holy grail','celtic hero',
+  ]},
+  { section:'MYTHOLOGY & SYMBOLISM', key:'egyptian_mythology', label:'Egyptian Mythology', terms:[
+    'osiris egyptian','isis goddess egypt','ra sun god','horus falcon',
+    'anubis weighing heart','book of the dead','egyptian afterlife',
+    'thoth ibis','hathor goddess','seth egyptian','nut sky goddess',
+  ]},
+  { section:'MYTHOLOGY & SYMBOLISM', key:'mesopotamian_mythology', label:'Mesopotamian Mythology', terms:[
+    'gilgamesh epic','sumerian mythology','tiamat dragon','inanna descent',
+    'marduk babylonian','enkidu gilgamesh','ishtar gate','lamassu',
+    'anzu bird','babylonian creation','flood myth babylonian',
+  ]},
+  { section:'MYTHOLOGY & SYMBOLISM', key:'hindu_mythology', label:'Hindu Mythology & Epic', terms:[
+    'ramayana painting','mahabharata painting','vishnu avatar','shiva nataraja',
+    'krishna mythology','durga slaying','hanuman ramayana','kali goddess',
+    'rama sita','arjuna battle','churning ocean myth',
+  ]},
+  { section:'MYTHOLOGY & SYMBOLISM', key:'japanese_mythology', label:'Japanese Mythology & Yōkai', terms:[
+    'amaterasu sun goddess','yokai illustration','oni demon woodblock',
+    'tengu japanese','kitsune fox spirit','susanoo storm god',
+    'japanese dragon myth','ghost spirit japanese woodblock','izanagi izanami',
+  ]},
+  { section:'MYTHOLOGY & SYMBOLISM', key:'chinese_mythology', label:'Chinese Mythology & Legend', terms:[
+    'sun wukong monkey king','eight immortals chinese','jade emperor',
+    'chinese dragon mythology','nu wa creation','chang e moon goddess',
+    'nezha mythology','dragon king','journey west illustration',
+  ]},
+  { section:'MYTHOLOGY & SYMBOLISM', key:'slavic_mythology', label:'Slavic & Folklore Mythology', terms:[
+    'baba yaga illustration','ivan bilibin','firebird russian',
+    'slavic mythology','koschei deathless','rusalka painting',
+    'perun slavic','vasilisa beautiful','russian fairy tale painting',
+  ]},
+  { section:'MYTHOLOGY & SYMBOLISM', key:'mesoamerican_mythology', label:'Mesoamerican Mythology', terms:[
+    'quetzalcoatl feathered serpent','tezcatlipoca aztec','aztec mythology',
+    'popol vuh','mayan creation myth','tlaloc rain god',
+    'coatlicue goddess','aztec calendar stone','aztec deity painting',
+  ]},
+  { section:'MYTHOLOGY & SYMBOLISM', key:'african_mythology', label:'African Mythology & Cosmology', terms:[
+    'anansi spider trickster','yoruba orisha','oya goddess',
+    'shango thunder','ogun iron deity','eshu crossroads',
+    'dogon creation myth','san bushman mythology','african mythology illustration',
+  ]},
+  { section:'MYTHOLOGY & SYMBOLISM', key:'faerie_art', label:'Fairy & Faerie Art', terms:[
+    'fairy painting victorian','richard dadd fairy','arthur rackham fairy',
+    'fairy midsummer dream','john anster fitzgerald fairy','faerie enchantment',
+    'titania oberon fairy','richard doyle fairy','fairy tale forest',
+  ]},
+  { section:'MYTHOLOGY & SYMBOLISM', key:'underworld_mythology', label:'Underworld & Death Journey', terms:[
+    'dante inferno dore','orpheus eurydice painting','charon boat underworld',
+    'hades persephone','osiris judgment dead','book of dead papyrus',
+    'descent underworld painting','dante paradise illustration','aztec mictlan',
+  ]},
+  { section:'MYTHOLOGY & SYMBOLISM', key:'great_goddess', label:'Great Goddess & Mother Deity', terms:[
+    'venus goddess ancient','isis great mother','cybele magna mater',
+    'ishtar goddess','great goddess figurine','mother goddess ancient',
+    'paleolithic venus figurine','kali goddess','earth mother deity',
+  ]},
+  { section:'MYTHOLOGY & SYMBOLISM', key:'hero_journey', label:'Hero Myths & Heroic Labours', terms:[
+    'hercules labours painting','perseus medusa','theseus minotaur',
+    'jason golden fleece','odysseus homer painting','saint george dragon',
+    'labours hercules','hero battle monster','gilgamesh hero',
+  ]},
+  { section:'MYTHOLOGY & SYMBOLISM', key:'dragon_serpent', label:'Dragons, Serpents & Beasts', terms:[
+    'dragon painting medieval','saint george dragon','chinese dragon painting',
+    'ouroboros serpent symbol','leviathan sea monster','naga serpent deity',
+    'dragon manuscript illuminated','fafnir dragon','Norse dragon',
+  ]},
+  { section:'MYTHOLOGY & SYMBOLISM', key:'tree_of_life', label:'Tree of Life & World Tree', terms:[
+    'yggdrasil world tree','kabbalistic tree of life','bodhi tree buddhist',
+    'arbor philosophica alchemical','tree of knowledge','world tree mythology',
+    'cosmic tree shamanic','axis mundi sacred tree','mesoamerican ceiba',
+  ]},
+  { section:'MYTHOLOGY & SYMBOLISM', key:'sacred_geometry', label:'Sacred Geometry & Number', terms:[
+    'sacred geometry diagram','flower of life geometry','vesica piscis',
+    'platonic solids illustration','golden ratio fibonacci','mandala sacred geometry',
+    'yantra geometric','robert fludd geometric','islamic geometric pattern',
+  ]},
+  { section:'MYTHOLOGY & SYMBOLISM', key:'cosmological_diagrams', label:'Cosmological Diagrams & World Maps', terms:[
+    'mappa mundi medieval','jain cosmological diagram','buddhist three realms',
+    'hindu mount meru','aztec cosmology','ptolemaic universe diagram',
+    'alchemical cosmological chart','norse cosmology nine worlds','babylonian world map',
+  ]},
+  { section:'MYTHOLOGY & SYMBOLISM', key:'sun_moon_art', label:'Sun, Moon & Celestial Deities', terms:[
+    'apollo sun god painting','ra sun disk egypt','amaterasu sun goddess',
+    'diana moon goddess','sol luna alchemy','solar deity illustration',
+    'lunar goddess painting','crescent moon islamic','sun worship ancient',
+  ]},
+  { section:'MYTHOLOGY & SYMBOLISM', key:'paradise_garden', label:'Gardens of Paradise & Eden', terms:[
+    'garden of eden painting','hortus conclusus medieval','persian garden chahar bagh',
+    'islamic paradise jannat','elysian fields painting','adam eve paradise',
+    'pure land buddhist painting','garden earthly delights bosch','paradise lost',
+  ]},
+  { section:'MYTHOLOGY & SYMBOLISM', key:'apocalypse_eschatology', label:'Apocalypse & Eschatology', terms:[
+    'albrecht durer apocalypse woodcut','four horsemen apocalypse','last judgment fresco',
+    'revelation beast illustration','beatus apocalypse manuscript','norse ragnarok',
+    'dies irae manuscript','apocalypse illuminated medieval','judgement day painting',
+  ]},
+  { section:'MYTHOLOGY & SYMBOLISM', key:'labyrinth_symbolism', label:'Labyrinth & Maze', terms:[
+    'labyrinth medieval cathedral floor','cretan labyrinth minotaur','theseus ariadne labyrinth',
+    'chartres labyrinth floor','labyrinth mosaic ancient','maze garden topiary',
+    'labyrinth emblem book','julian bower turf maze','labyrinth manuscript',
+  ]},
+  { section:'MYTHOLOGY & SYMBOLISM', key:'seven_deadly_sins', label:'Seven Deadly Sins & Virtues', terms:[
+    'seven deadly sins bosch','seven sins bruegel','deadly sins personification medieval',
+    'virtue vice allegory','pride personification painting','avarice allegory painting',
+    'gluttony sin painting','seven virtues vices','vice virtue medieval manuscript',
+  ]},
+];
+
+module.exports = { NEW_ROWS };

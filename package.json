@@ -1,0 +1,15 @@
+{
+  "name": "iconothica",
+  "private": true,
+  "description": "Static site + Node server; optional deps for Etsy listing spreadsheet",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test test/*.test.js",
+    "etsy:urls:json-to-xls": "node scripts/etsy-listing-urls-json-to-xls.js",
+    "search:report": "node scripts/iconothica-search-report.js",
+    "search:api-probe": "node scripts/iconothica-api-probe.js"
+  },
+  "dependencies": {
+    "xlsx": "^0.18.5"
+  }
+}

@@ -1,0 +1,23 @@
+RITUAL & EPHEMERA	themes=20	avgRisk=62.0	maxRisk=65
+PRINTS & GRAPHICS	themes=29	avgRisk=60.6	maxRisk=67
+MANUSCRIPTS & BOOKS	themes=29	avgRisk=55.8	maxRisk=67
+PORTRAITURE, LANDSCAPE & GENRE	themes=8	avgRisk=55.5	maxRisk=65
+INDIGENOUS AMERICAS	themes=28	avgRisk=52.4	maxRisk=69
+FASHION & COSTUME	themes=3	avgRisk=51.7	maxRisk=65
+WORLD RELIGIONS & SPIRITUAL TRADITIONS	themes=4	avgRisk=51.3	maxRisk=71
+ART HISTORICAL	themes=47	avgRisk=50.1	maxRisk=69
+NATURAL & SCIENTIFIC	themes=16	avgRisk=49.4	maxRisk=65
+AFRICAN & DIASPORIC	themes=32	avgRisk=48.7	maxRisk=67
+ESOTERIC & OCCULT	themes=87	avgRisk=48.7	maxRisk=69
+ABRAHAMIC RELIGIONS	themes=18	avgRisk=47.6	maxRisk=69
+WAR & MILITARY ART	themes=3	avgRisk=44.7	maxRisk=46
+CARICATURE, SATIRE & ILLUSTRATION	themes=4	avgRisk=44.0	maxRisk=44
+PACIFIC & OCEANIA	themes=28	avgRisk=42.6	maxRisk=69
+ARCHITECTURE & DECORATIVE ARTS	themes=5	avgRisk=42.4	maxRisk=46
+ANCIENT & CLASSICAL	themes=28	avgRisk=40.9	maxRisk=67
+PHOTOGRAPHY	themes=5	avgRisk=40.0	maxRisk=42
+EASTERN RELIGIONS	themes=19	avgRisk=38.4	maxRisk=69
+ASIAN CIVILISATIONS	themes=37	avgRisk=37.5	maxRisk=65
+TRAVEL & EXPLORATION	themes=4	avgRisk=35.0	maxRisk=46
+FOLK MAGIC & SHAMANISM	themes=5	avgRisk=14.4	maxRisk=18
+MYTHOLOGY & SYMBOLISM	themes=30	avgRisk=7.8	maxRisk=18

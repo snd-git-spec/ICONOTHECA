@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Shop — The Iconotheca</title>
+<link rel="icon" href="/logo.png" type="image/png">
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,600;1,300;1,400;1,600&family=Cormorant+SC:wght@300;400;600&family=IM+Fell+English:ital@0;1&display=swap" rel="stylesheet">
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --black:#0a0908;--black2:#111010;--black3:#1a1917;
+  --gold:#b8962e;--gold2:#d4af50;--gold3:#e8cc78;
+  --goldfaint:rgba(184,150,46,0.12);--goldrule:rgba(184,150,46,0.25);
+  --parch:#e8dfc8;--parch2:#c8bfa8;--parch3:#8a7e68;
+}
+html{background:var(--black)}
+body{background:var(--black);color:var(--parch);font-family:'Cormorant Garamond',Georgia,serif;font-size:18px;line-height:1.7;min-height:100vh}
+body::before{content:'';position:fixed;inset:0;background-image:url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.04'/%3E%3C/svg%3E");pointer-events:none;z-index:1000;opacity:0.35}
+.wrap{max-width:1280px;margin:0 auto;padding:0 32px 120px}
+.masthead{padding:48px 0 36px;border-bottom:1px solid var(--goldrule);margin-bottom:40px;position:relative}
+.masthead-logo{position:absolute;top:50%;right:0;transform:translateY(-50%);width:clamp(90px,10vw,140px);opacity:0.9}
+@media(max-width:600px){.masthead-logo{width:72px;top:16px;transform:none}}
+.title-eyebrow{font-family:'Cormorant SC',serif;font-size:10px;font-weight:300;letter-spacing:.4em;color:var(--gold);text-transform:uppercase;display:block;margin-bottom:10px}
+.title-main{font-family:'Cormorant SC',serif;font-size:clamp(40px,7vw,86px);font-weight:300;color:var(--parch);letter-spacing:.05em;line-height:.9;display:block}
+.title-main em{font-family:'IM Fell English',serif;font-style:italic;color:var(--gold2);font-weight:400}
+.title-sub{font-family:'Cormorant Garamond',serif;font-style:italic;font-size:15px;color:var(--parch3);letter-spacing:.04em;margin-top:14px;display:block}
+.site-nav{display:flex;gap:22px;margin-top:22px;flex-wrap:wrap;font-family:'Cormorant SC',serif;font-size:10px;letter-spacing:.28em;text-transform:uppercase}
+.site-nav a{color:var(--parch3);text-decoration:none;border-bottom:1px solid transparent;padding-bottom:2px;transition:color .15s,border-color .15s}
+.site-nav a:hover{color:var(--gold2);border-bottom-color:var(--goldrule)}
+.site-nav a.site-nav-active{color:var(--gold);border-bottom-color:var(--goldrule)}
+.statusbar{border-top:1px solid var(--goldrule);border-bottom:1px solid var(--goldrule);padding:10px 0;margin-bottom:28px;font-family:'Cormorant SC',serif;font-size:10px;letter-spacing:.25em;color:var(--parch3)}
+.statusbar.warn{color:var(--gold2)}
+.results-header{font-family:'Cormorant SC',serif;font-size:9px;letter-spacing:.4em;color:var(--gold);margin-bottom:20px;display:flex;align-items:center;gap:16px}
+.results-header::before,.results-header::after{content:'';flex:1;height:1px;background:var(--goldrule)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:2px}
+.card{background:var(--black2);display:flex;flex-direction:column;border:1px solid transparent;transition:border-color .2s}
+.card:hover{border-color:var(--goldrule)}
+.cimg{width:100%;aspect-ratio:4/3;overflow:hidden;background:var(--black3)}
+.cimg img{width:100%;height:100%;object-fit:cover;display:block}
+.cimg-ph{width:100%;height:100%;display:flex;align-items:center;justify-content:center;color:var(--goldrule);font-size:28px}
+.cbody{padding:15px 17px 17px;display:flex;flex-direction:column;flex:1;min-height:0}
+.csource{font-family:'Cormorant SC',serif;font-size:8px;letter-spacing:.25em;color:var(--gold);margin-bottom:5px}
+.ctitle{font-family:'Cormorant Garamond',serif;font-size:15px;font-weight:600;color:var(--parch);line-height:1.4;margin-bottom:3px}
+.cmeta{font-style:italic;font-size:13px;color:var(--gold2);margin-bottom:8px}
+.cdesc{font-size:13px;color:var(--parch2);line-height:1.6;margin:0;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;line-clamp:3;overflow:hidden;word-break:break-word;overflow-wrap:anywhere;max-height:calc(1.6em * 3)}
+.cbtns{display:flex;gap:6px;margin-top:auto;padding-top:12px}
+.betsy{flex:1;padding:9px;font-family:'Cormorant SC',serif;font-size:8px;letter-spacing:.22em;text-align:center;text-decoration:none;text-transform:uppercase;background:var(--gold);color:var(--black);border:1px solid var(--gold);transition:background .15s}
+.betsy:hover{background:var(--gold3)}
+@media(max-width:760px){.grid{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header class="masthead">
+  <img src="/logo.png" alt="Iconotheca" class="masthead-logo">
+  <span class="title-eyebrow">CREA888ION on Etsy</span>
+  <span class="title-main">The <em>Shop</em></span>
+  <span class="title-sub">Framed prints on Etsy.</span>
+  <nav class="site-nav" aria-label="Site">
+    <a href="/">Discover</a>
+    <a href="/shop.html" class="site-nav-active">Shop</a>
+  </nav>
+</header>
+
+<div class="statusbar" id="shopStatus">Loading listings&hellip;</div>
+
+<div class="results-header">Current listings</div>
+<div class="grid" id="shopGrid"></div>
+
+</div>
+<script>
+function esc(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');}
+function proxyImg(url){
+  if(!url||!/^https?:\/\//i.test(url))return '';
+  return '/proxy?url='+encodeURIComponent(url);
+}
+function render(data){
+  var st=document.getElementById('shopStatus');
+  var g=document.getElementById('shopGrid');
+  st.innerHTML='';
+  var msg=[];
+  if(data.error){
+    msg.push(data.error);
+    if(data.cached)msg.push('Served from cache');
+    if(data.fetchedAt)msg.push('Updated '+new Date(data.fetchedAt).toLocaleString());
+  }
+  if(!data.configured&&!data.listings.length){
+    st.innerHTML='Etsy API is not configured. Set <code style="font-size:11px;color:var(--parch2)">ETSY_KEYSTRING</code>, <code style="font-size:11px;color:var(--parch2)">ETSY_SHARED_SECRET</code>, and <code style="font-size:11px;color:var(--parch2)">ETSY_ACCESS_TOKEN</code> (see <a href="/docs/etsy-shop.html" style="color:var(--gold2)">setup</a>) then restart the server.';
+    st.className='statusbar warn';
+    st.hidden=false;
+  }else{
+    st.textContent=msg.length?msg.join(' · '):(data.listings&&data.listings.length?'':'No listings.');
+    st.className='statusbar'+(data.error&&!data.listings.length?' warn':'');
+    st.hidden=!!(data.listings&&data.listings.length&&!msg.length&&data.configured);
+  }
+  var L=data.listings||[];
+  g.innerHTML=L.map(function(p){
+    var img=proxyImg(p.imageUrl);
+    var imgHtml=img?'<img src="'+esc(img)+'" loading="lazy" referrerpolicy="no-referrer" alt="">':'<div class="cimg-ph">&#9775;</div>';
+    var price=esc(p.priceLabel||'');
+    var url=esc(p.url||'');
+    return '<article class="card"><div class="cimg">'+imgHtml+'</div><div class="cbody">'+
+      '<div class="csource">Etsy</div>'+
+      '<div class="ctitle">'+esc(p.title)+'</div>'+
+      (price?'<div class="cmeta">'+price+'</div>':'')+
+      (p.description?'<div class="cdesc">'+esc(p.description)+'</div>':'')+
+      (url?'<div class="cbtns"><a class="betsy" href="'+url+'" target="_blank" rel="noopener">View on Etsy</a></div>':'')+
+      '</div></article>';
+  }).join('');
+}
+fetch('/api/shop').then(function(r){return r.json();}).then(render).catch(function(e){
+  var st=document.getElementById('shopStatus');
+  st.hidden=false;
+  st.textContent='Could not load shop: '+e.message;
+  st.className='statusbar warn';
+});
+</script>
+</body>
+</html>

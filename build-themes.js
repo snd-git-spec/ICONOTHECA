@@ -1,0 +1,1470 @@
+#!/usr/bin/env node
+'use strict';
+/**
+ * build-themes.js
+ * Reads the CSV and generates src/config/themes.js + a snippet for index.html
+ * Run: node build-themes.js
+ */
+
+const fs   = require('fs');
+const path = require('path');
+
+// ── Read CSV ──────────────────────────────────────────────────────────────────
+const csvPath = path.join(__dirname, 'THE ICONOTHECA — Thematic Parameters & Search Terms.csv');
+const lines   = fs.readFileSync(csvPath, 'utf8').split('\n').filter(Boolean);
+
+// skip header
+const rows = [];
+for (let i = 1; i < lines.length; i++) {
+  const line = lines[i].trim();
+  if (!line) continue;
+
+  // Format: Section,Key,Label (may contain commas),Count,"term1, term2, ..."
+  // Strategy: quoted terms block is always at the end; the count is a bare number
+  // before the quoted block; key is always the 2nd comma-separated field.
+
+  // 1. Split off the leading quoted block at the end
+  const quotedMatch = line.match(/,(".*")$/);
+  const terms = quotedMatch
+    ? quotedMatch[1].slice(1, -1).split(/\s*,\s*/).map(t => t.trim()).filter(Boolean)
+    : [];
+  const front = quotedMatch ? line.slice(0, line.length - quotedMatch[0].length) : line;
+
+  // 2. Split off the trailing count number
+  const countMatch = front.match(/,(\d+)$/);
+  if (!countMatch) { console.warn('skip line', i+1, line.slice(0, 80)); continue; }
+  const body = front.slice(0, front.length - countMatch[0].length);
+
+  // 3. body = "Section,Key,Label"  — Section and Key never contain commas
+  const firstComma  = body.indexOf(',');
+  if (firstComma < 0) { console.warn('skip line', i+1, line.slice(0, 80)); continue; }
+  const secondComma = body.indexOf(',', firstComma + 1);
+  if (secondComma < 0) { console.warn('skip line', i+1, line.slice(0, 80)); continue; }
+
+  const section = body.slice(0, firstComma).trim().replace(/^❧\s*/, '');
+  const key     = body.slice(firstComma + 1, secondComma).trim();
+  const rawLabel = body.slice(secondComma + 1).trim();
+  // Strip trailing " Expanded" / " expanded" suffix from labels (CSV artifact)
+  const label = rawLabel.replace(/\s+Expanded$/i, '').trim();
+  // Strip " expanded" from any individual search terms (CSV artifact)
+  const cleanTerms = terms.map(t => t.replace(/\s+expanded\b/gi, '').replace(/\s{2,}/g, ' ').trim()).filter(Boolean);
+
+  if (!key || !label) { console.warn('skip line', i+1, line.slice(0, 80)); continue; }
+  rows.push({ section, key, label, terms: cleanTerms });
+}
+
+console.log(`Parsed ${rows.length} theme rows`);
+
+// ── Load existing themes.js to preserve full term lists ──────────────────────
+const existingPath = path.join(__dirname, 'src', 'config', 'themes.js');
+let EXISTING_THEMES = {};
+let EXISTING_MUST_MATCH = {};
+let EXISTING_WIKIMEDIA_CATEGORIES = {};
+try {
+  const m = require('./src/config/themes.js');
+  EXISTING_THEMES              = m.THEMES              || {};
+  EXISTING_MUST_MATCH          = m.MUST_MATCH          || {};
+  EXISTING_WIKIMEDIA_CATEGORIES = m.WIKIMEDIA_CATEGORIES || {};
+  console.log(`Loaded ${Object.keys(EXISTING_THEMES).length} existing themes`);
+} catch(e) {
+  console.warn('Could not load existing themes:', e.message);
+}
+
+// ── Load extended terms ───────────────────────────────────────────────────────
+let EXTENDED_TERMS = {};
+try {
+  const { loadExtendedTerms } = require('./src/config/load-extended-terms.js');
+  const _loaded = loadExtendedTerms(__dirname);
+  EXTENDED_TERMS = _loaded.EXTENDED_TERMS;
+  _loaded.warnings.forEach((w) => console.warn(w));
+  if (_loaded.perThemeModules) {
+    console.log(`Loaded ${_loaded.perThemeModules} per-theme JS modules from terms/per-theme/`);
+  }
+  if (_loaded.jsonOverrides) {
+    console.log(`Applied ${_loaded.jsonOverrides} theme overrides from per-theme-json/`);
+  }
+  console.log(`Loaded extended terms for ${Object.keys(EXTENDED_TERMS).length} themes`);
+} catch (e) {
+  console.warn('Could not load extended terms:', e.message);
+}
+
+// Helper: merge and deduplicate term arrays
+function mergeTerms(...arrays) {
+  const seen = new Set();
+  const out  = [];
+  for (const arr of arrays) {
+    if (!arr) continue;
+    for (const t of arr) {
+      const key = t.trim().toLowerCase();
+      if (key && !seen.has(key)) { seen.add(key); out.push(t.trim()); }
+    }
+  }
+  return out;
+}
+
+const { ANCHOR_OVERRIDES } = require('./src/config/build-parts/anchor-overrides.js');
+const { MUST_MATCH_OVERRIDES } = require('./src/config/build-parts/must-match-overrides.js');
+const { MERGE_INTO } = require('./src/config/build-parts/merge-into.js');
+const { NEW_ROWS } = require('./src/config/build-parts/new-rows.js');
+
+for (const r of NEW_ROWS) rows.push(r);
+
+// ── Build new THEMES, THEME_ANCHORS, MUST_MATCH ───────────────────────────────
+const THEME_ANCHORS = {};
+const THEMES        = {};
+const MUST_MATCH    = {};
+
+// Group by section for UI snippet
+const SECTIONS = {}; // section -> [{key,label}]
+
+for (const { section, key, label, terms } of rows) {
+  // Anchors: use override if defined, else build smart defaults from key/label + shortest terms.
+  // We avoid using terms.slice(0,5) because those are the most specific multi-word phrases
+  // from the CSV (e.g. "tarot de marseille card") which return 0 hits from most museum APIs.
+  if (ANCHOR_OVERRIDES[key]) {
+    THEME_ANCHORS[key] = ANCHOR_OVERRIDES[key];
+  } else {
+    const seen = new Set();
+    const anchors = [];
+    // 1. Theme key as a plain readable phrase (most reliable single search term)
+    const keyPhrase = key.replace(/_expanded$/, '').replace(/_/g, ' ');
+    if (!seen.has(keyPhrase)) { seen.add(keyPhrase); anchors.push(keyPhrase); }
+    // 2. Label words stripped of punctuation (catches "Divination & Tarot" → "divination tarot")
+    const labelPhrase = label.replace(/[&,\/\-]/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase();
+    if (!seen.has(labelPhrase)) { seen.add(labelPhrase); anchors.push(labelPhrase); }
+    // 3. Shortest CSV terms first (shortest = most likely single-word or simple phrases)
+    const sortedByLen = [...terms].sort((a, b) => a.length - b.length);
+    for (const t of sortedByLen) {
+      if (anchors.length >= 8) break;
+      if (!seen.has(t)) { seen.add(t); anchors.push(t); }
+    }
+    THEME_ANCHORS[key] = anchors;
+  }
+
+  // THEMES.terms: per-theme module + previous build + CSV + anchor phrases
+  // (Anchors were only in THEME_ANCHORS before, so sparse CSV + tiny per-theme/*.js
+  //  starved later search rounds — union anchors into the term pool, deduped.)
+  const csvTerms      = terms;
+  const existingTerms = (EXISTING_THEMES[key] && EXISTING_THEMES[key].terms) || [];
+  const extTerms      = EXTENDED_TERMS[key] || [];
+  const anchorTerms   = THEME_ANCHORS[key] || [];
+  const mergedTerms   = mergeTerms(extTerms, existingTerms, csvTerms, anchorTerms);
+
+  THEMES[key] = {
+    label,
+    group: section,
+    terms: mergedTerms,
+  };
+
+  // MUST_MATCH priority: explicit override > existing themes.js > derived from CSV
+  if (MUST_MATCH_OVERRIDES[key]) {
+    MUST_MATCH[key] = MUST_MATCH_OVERRIDES[key];
+  } else if (EXISTING_MUST_MATCH[key] && EXISTING_MUST_MATCH[key].length) {
+    MUST_MATCH[key] = EXISTING_MUST_MATCH[key];
+  } else {
+    // Derive must-match from the first few terms: take the most specific words
+    const mm = new Set();
+    for (const t of terms.slice(0, 3)) {
+      const words = t.split(/\s+/);
+      if (words.length >= 2) {
+        mm.add(words.slice(0, 2).join(' '));
+      } else {
+        mm.add(t);
+      }
+    }
+    const keyWords = key.replace(/_/g, ' ').split(' ');
+    mm.add(keyWords[0]);
+    MUST_MATCH[key] = [...mm].slice(0, 5);
+  }
+
+  // Section grouping for UI — skip themes that are merged into a parent
+  if (!MERGE_INTO[key]) {
+    if (!SECTIONS[section]) SECTIONS[section] = [];
+    SECTIONS[section].push({ key, label });
+  }
+}
+
+// UI: drop section headers with zero visible themes (all rows merged into parents)
+const SECTIONS_UI = Object.fromEntries(
+  Object.entries(SECTIONS).filter(([, list]) => list && list.length > 0)
+);
+
+// ── Preserve any existing WIKIMEDIA_CATEGORIES ────────────────────────────────
+// (they are manually curated and not in the CSV)
+
+// ── Write src/config/themes.js ───────────────────────────────────────────────
+function jsVal(v) {
+  return JSON.stringify(v, null, 0);
+}
+
+let out = `'use strict';
+/**
+ * AUTO-GENERATED by build-themes.js from:
+ *   THE ICONOTHECA — Thematic Parameters & Search Terms.csv
+ * ${rows.length} themes across ${Object.keys(SECTIONS).length} sections.
+ *
+ * THEME_ANCHORS  — short, precise terms used on the FIRST fetch per search
+ *                  (pulled from curated CSV sample terms)
+ * THEMES         — full term lists for subsequent fetches
+ * MUST_MATCH     — at least one of these must appear in result text
+ * WIKIMEDIA_CATEGORIES — manually curated Commons category lists
+ */
+
+var THEME_ANCHORS = {\n`;
+
+for (const key of Object.keys(THEME_ANCHORS)) {
+  out += `  ${JSON.stringify(key)}: ${jsVal(THEME_ANCHORS[key])},\n`;
+}
+out += `};\n\n`;
+
+out += `var THEMES = {\n`;
+for (const key of Object.keys(THEMES)) {
+  const t = THEMES[key];
+  out += `  ${JSON.stringify(key)}: { label: ${JSON.stringify(t.label)}, group: ${JSON.stringify(t.group)}, terms: ${jsVal(t.terms)} },\n`;
+}
+out += `};\n\n`;
+
+out += `var MUST_MATCH = {\n`;
+for (const key of Object.keys(MUST_MATCH)) {
+  out += `  ${JSON.stringify(key)}: ${jsVal(MUST_MATCH[key])},\n`;
+}
+out += `};\n\n`;
+
+out += `var WIKIMEDIA_CATEGORIES = `;
+out += JSON.stringify(EXISTING_WIKIMEDIA_CATEGORIES, null, 2);
+out += `;\n\nmodule.exports = { THEME_ANCHORS, THEMES, MUST_MATCH, WIKIMEDIA_CATEGORIES };\n`;
+
+fs.writeFileSync(existingPath, out, 'utf8');
+console.log(`✓ Wrote ${existingPath} (${rows.length} themes)`);
+
+// ── Generate themes-snippet.html ──────────────────────────────────────────────
+const DEFAULT_CHECKED = new Set([
+  'alchemy','astrology','hermetic','manuscripts',
+  'symbolism','romantic','visionary','engraving',
+]);
+
+let uiOut = '';
+for (const [section, themeList] of Object.entries(SECTIONS_UI)) {
+  uiOut += `      <div class="theme-section-label">${escHtml(section)}</div>\n`;
+  for (const { key, label } of themeList) {
+    const checked = DEFAULT_CHECKED.has(key) ? ' checked' : '';
+    uiOut += `      <label><input type="checkbox" value="${escHtml(key)}"${checked} onchange="updatePreview()"> ${escHtml(label)}</label>\n`;
+  }
+}
+
+const snippetPath = path.join(__dirname, 'public', 'themes-snippet.html');
+fs.writeFileSync(snippetPath, uiOut, 'utf8');
+console.log(`✓ Wrote ${snippetPath}`);
+
+// ── Generate the full public/index.html ───────────────────────────────────────
+let themesHtml = '';
+for (const [section, themeList] of Object.entries(SECTIONS_UI)) {
+  themesHtml += `
+      <details class="theme-section">
+        <summary class="theme-section-summary">
+          <span>${escHtml(section)}</span>
+          <span class="sec-count">${themeList.length}</span>
+        </summary>
+        <div class="theme-section-body">
+          <div class="sec-actions">
+            <button type="button" onclick="secAll(this)">All</button>
+            <button type="button" onclick="secNone(this)">None</button>
+          </div>\n`;
+  for (const { key, label } of themeList) {
+    const checked = DEFAULT_CHECKED.has(key) ? ' checked' : '';
+    themesHtml += `          <label><input type="checkbox" value="${escHtml(key)}"${checked} onchange="updatePreview()"> ${escHtml(label)}</label>\n`;
+  }
+  themesHtml += `        </div>\n      </details>\n`;
+}
+
+const indexHtml = buildIndexHtml(themesHtml);
+const indexPath = path.join(__dirname, 'public', 'index.html');
+fs.writeFileSync(indexPath, indexHtml, 'utf8');
+console.log(`✓ Wrote ${indexPath} (${indexHtml.length} bytes)`);
+
+function buildIndexHtml(themesHtml) {
+return `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>The Iconotheca</title>
+<link rel="icon" href="/logo.png" type="image/png">
+<link rel="preconnect" href="https://www.artic.edu" crossorigin>
+<link rel="preconnect" href="https://iiif.wellcomecollection.org" crossorigin>
+<link rel="preconnect" href="https://upload.wikimedia.org" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,600;1,300;1,400;1,600&family=Cormorant+SC:wght@300;400;600&family=IM+Fell+English:ital@0;1&display=swap" rel="stylesheet">
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --black:#0a0908;--black2:#111010;--black3:#1a1917;
+  --gold:#b8962e;--gold2:#d4af50;--gold3:#e8cc78;
+  --goldfaint:rgba(184,150,46,0.12);--goldrule:rgba(184,150,46,0.25);
+  --parch:#e8dfc8;--parch2:#c8bfa8;--parch3:#8a7e68;
+}
+html{background:var(--black)}
+body{background:var(--black);color:var(--parch);font-family:'Cormorant Garamond',Georgia,serif;font-size:18px;line-height:1.7;min-height:100vh}
+body::before{content:'';position:fixed;inset:0;background-image:url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.04'/%3E%3C/svg%3E");pointer-events:none;z-index:1000;opacity:0.35}
+.wrap{max-width:1280px;margin:0 auto;padding:0 32px 120px}
+/* masthead */
+.masthead{padding:48px 0 36px;border-bottom:1px solid var(--goldrule);margin-bottom:40px;position:relative}
+.masthead-logo{position:absolute;top:50%;right:0;transform:translateY(-50%);width:clamp(90px,10vw,140px);opacity:0.9}
+@media(max-width:600px){.masthead-logo{width:72px;top:16px;transform:none}}
+.title-eyebrow{font-family:'Cormorant SC',serif;font-size:10px;font-weight:300;letter-spacing:.4em;color:var(--gold);text-transform:uppercase;display:block;margin-bottom:10px}
+.title-main{font-family:'Cormorant SC',serif;font-size:clamp(40px,7vw,86px);font-weight:300;color:var(--parch);letter-spacing:.05em;line-height:.9;display:block}
+.title-main em{font-family:'IM Fell English',serif;font-style:italic;color:var(--gold2);font-weight:400}
+.title-sub{font-family:'Cormorant Garamond',serif;font-style:italic;font-size:15px;color:var(--parch3);letter-spacing:.04em;margin-top:14px;display:block}
+.site-nav{display:flex;gap:22px;margin-top:22px;flex-wrap:wrap;font-family:'Cormorant SC',serif;font-size:10px;letter-spacing:.28em;text-transform:uppercase}
+.site-nav a{color:var(--parch3);text-decoration:none;border-bottom:1px solid transparent;padding-bottom:2px;transition:color .15s,border-color .15s}
+.site-nav a:hover{color:var(--gold2);border-bottom-color:var(--goldrule)}
+.site-nav a.site-nav-active{color:var(--gold);border-bottom-color:var(--goldrule)}
+/* layout */
+.controls{display:grid;grid-template-columns:1fr 260px;gap:40px;margin-bottom:28px;align-items:start}
+@media(max-width:800px){.controls{grid-template-columns:1fr}}
+.control-label{font-family:'Cormorant SC',serif;font-size:9px;font-weight:400;letter-spacing:.35em;color:var(--gold);text-transform:uppercase;display:block;margin-bottom:12px}
+/* theme sections */
+.themes-panel{max-height:520px;overflow-y:auto;border:1px solid var(--goldrule);padding:4px 0;scrollbar-width:thin;scrollbar-color:var(--goldrule) var(--black2)}
+.themes-panel::-webkit-scrollbar{width:6px}
+.themes-panel::-webkit-scrollbar-track{background:var(--black2)}
+.themes-panel::-webkit-scrollbar-thumb{background:var(--goldrule)}
+.theme-section{border-bottom:1px solid var(--goldrule)}
+.theme-section:last-child{border-bottom:none}
+.theme-section-summary{display:flex;align-items:center;justify-content:space-between;padding:8px 12px;cursor:pointer;list-style:none;font-family:'Cormorant SC',serif;font-size:9px;letter-spacing:.3em;color:var(--gold);background:var(--black2);user-select:none}
+.theme-section-summary::-webkit-details-marker{display:none}
+.theme-section-summary::before{content:'\\25B6';font-size:7px;margin-right:8px;transition:transform .2s;color:var(--goldrule)}
+details[open] .theme-section-summary::before{transform:rotate(90deg);color:var(--gold)}
+.sec-count{font-size:8px;color:var(--parch3);margin-left:auto;font-family:'Cormorant Garamond',serif;letter-spacing:.05em}
+.theme-section-body{padding:8px 12px 12px;background:var(--black3);display:flex;flex-wrap:wrap;gap:4px}
+.sec-actions{width:100%;display:flex;gap:6px;margin-bottom:6px}
+.sec-actions button{font-family:'Cormorant SC',serif;font-size:7px;letter-spacing:.15em;background:transparent;border:1px solid var(--goldrule);color:var(--gold);padding:2px 7px;cursor:pointer}
+.sec-actions button:hover{border-color:var(--gold2);color:var(--gold2)}
+.theme-section-body label{font-family:'Cormorant SC',serif;font-size:9px;font-weight:300;letter-spacing:.1em;padding:4px 10px;border:1px solid var(--goldrule);color:var(--parch3);background:transparent;cursor:pointer;transition:all .15s;user-select:none;white-space:nowrap}
+.theme-section-body label:hover{border-color:var(--gold2);color:var(--parch2);background:var(--goldfaint)}
+.theme-section-body label:has(input:checked){border-color:var(--gold);color:var(--gold2);background:var(--goldfaint)}
+.theme-section-body input[type=checkbox]{display:none}
+/* right panel */
+.right-panel{display:flex;flex-direction:column;gap:14px;position:sticky;top:20px}
+select{width:100%;background:var(--black2);border:1px solid var(--goldrule);border-top:2px solid var(--gold);color:var(--parch);font-family:'Cormorant Garamond',serif;font-size:16px;padding:10px 14px;outline:none;cursor:pointer;appearance:none;transition:border-color .15s}
+select:hover,select:focus{border-color:var(--gold2)}
+.archive-panel-wrap{max-height:min(520px,70vh);overflow-y:auto;border:1px solid var(--goldrule);padding:8px 10px 12px;background:var(--black2);scrollbar-width:thin;scrollbar-color:var(--goldrule) var(--black3)}
+.archive-toolbar{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}
+.archive-toolbar button{font-family:'Cormorant SC',serif;font-size:7px;letter-spacing:.12em;background:transparent;border:1px solid var(--goldrule);color:var(--gold);padding:3px 8px;cursor:pointer}
+.archive-toolbar button:hover{border-color:var(--gold2);color:var(--gold2)}
+.archive-group{margin-bottom:10px}
+.archive-group-title{font-family:'Cormorant SC',serif;font-size:8px;letter-spacing:.28em;color:var(--gold);text-transform:uppercase;margin-bottom:6px}
+.archive-toggles{display:flex;flex-wrap:wrap;gap:5px}
+.archive-toggle{display:none}
+.archive-chip{display:inline-block;font-family:'Cormorant Garamond',serif;font-size:10px;letter-spacing:.04em;padding:5px 9px;border:1px solid var(--goldrule);color:var(--parch3);cursor:pointer;user-select:none;transition:all .15s;border-radius:2px;line-height:1.3}
+.archive-toggle:checked+.archive-chip{border-color:var(--gold);color:var(--gold2);background:var(--goldfaint)}
+.archive-chip:hover{border-color:var(--gold2);color:var(--parch2)}
+.archive-mode-row{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px;align-items:center}
+.archive-mode-btn{font-family:'Cormorant SC',serif;font-size:8px;font-weight:400;letter-spacing:.15em;background:transparent;border:1px solid var(--goldrule);color:var(--gold);padding:3px 8px;cursor:pointer;transition:border-color .15s,color .15s,background .15s;user-select:none;display:inline-block;text-align:center;line-height:1.4}
+.archive-mode-btn:hover{border-color:var(--gold2);color:var(--gold2)}
+.archive-mode-btn:has(input:checked){border-color:var(--gold);color:var(--gold2);background:var(--goldfaint)}
+.archive-mode-btn:has(input:focus-visible){outline:1px solid var(--gold2);outline-offset:2px}
+.archive-mode-btn input[type=radio]{display:none}
+.archive-quick-wrap{margin-bottom:4px}
+.archive-custom-wrap{margin-top:2px}
+#archivePickHint{font-family:'Cormorant Garamond',serif;font-size:11px;color:var(--parch3);margin-top:6px;font-style:italic}
+.invoke{width:100%;padding:13px 20px;background:var(--gold);border:none;color:var(--black);font-family:'Cormorant SC',serif;font-size:11px;font-weight:600;letter-spacing:.3em;text-transform:uppercase;cursor:pointer;transition:background .15s;display:block}
+.invoke:hover{background:var(--gold3)}
+.invoke:disabled{background:var(--black3);color:var(--parch3);cursor:not-allowed;border:1px solid var(--goldrule)}
+/* status */
+.statusbar{border-top:1px solid var(--goldrule);border-bottom:1px solid var(--goldrule);padding:10px 0;margin-bottom:36px;display:flex;flex-direction:column;align-items:stretch;gap:10px;min-height:40px}
+.statusbar-main{display:flex;align-items:center;gap:12px;flex-wrap:wrap;flex-shrink:0}
+.spinner{width:11px;height:11px;border:1.5px solid var(--goldrule);border-top-color:var(--gold);border-radius:50%;animation:spin .7s linear infinite;display:none;flex-shrink:0}
+.spinner.on{display:block}
+@keyframes spin{to{transform:rotate(360deg)}}
+.status-stack{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px}
+.status-head-row{display:flex;align-items:baseline;justify-content:space-between;gap:12px 20px;width:100%;flex-wrap:wrap}
+#statusTxt{font-family:'Cormorant SC',serif;font-size:10px;letter-spacing:.3em;color:var(--parch3);flex:1;min-width:0}
+#searchMeta{font-family:'Cormorant Garamond',serif;font-size:10px;color:var(--parch3);letter-spacing:.06em;line-height:1.4;min-height:1.2em;text-align:right;white-space:nowrap;flex-shrink:0}
+#searchTermTicker{font-family:'Cormorant Garamond',serif;font-size:12px;color:var(--gold);letter-spacing:.03em;line-height:1.45;width:100%;min-height:1.35em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transition:opacity .12s ease}
+#searchSourceCounts{font-family:'Cormorant Garamond',serif;font-size:10px;color:var(--gold2);letter-spacing:.03em;line-height:1.5;width:100%;word-break:break-word}
+.search-meta:empty,.search-term-ticker:empty,.search-source-counts:empty{display:none}
+#logLine.search-log{font-style:italic;font-size:11px;color:var(--parch2);line-height:1.45;white-space:pre-wrap;width:100%;min-height:1.4em;max-height:min(320px,42vh);overflow-y:auto;text-align:left;scrollbar-width:thin;scrollbar-color:var(--goldrule) var(--black2)}
+.search-debug-row{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:8px}
+.search-debug-toggle{font-family:'Cormorant Garamond',serif;font-size:10px;color:var(--parch3);letter-spacing:.06em;cursor:pointer;user-select:none}
+.search-debug-details{width:100%;margin-bottom:28px;border:1px solid var(--goldrule);padding:10px 12px;background:var(--black2)}
+.search-debug-details summary{font-family:'Cormorant SC',serif;font-size:9px;letter-spacing:.2em;color:var(--gold);cursor:pointer;user-select:none}
+.search-debug-summary{font-family:'Cormorant Garamond',serif;font-size:10px;color:var(--parch2);line-height:1.5;margin-top:10px;overflow-x:auto}
+.search-debug-summary table{border-collapse:collapse;width:100%;max-width:100%}
+.search-debug-summary td,.search-debug-summary th{border:1px solid var(--goldrule);padding:4px 6px;text-align:left;font-variant-numeric:tabular-nums}
+.search-debug-actions{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+.search-debug-btn{font-family:'Cormorant SC',serif;font-size:8px;letter-spacing:.15em;background:transparent;border:1px solid var(--goldrule);color:var(--gold);padding:5px 10px;cursor:pointer}
+.search-debug-btn:hover{border-color:var(--gold2);color:var(--gold2)}
+.search-debug-live{font-family:ui-monospace,monospace;font-size:9px;color:var(--parch3);line-height:1.4;max-height:min(160px,28vh);overflow-y:auto;white-space:pre-wrap;word-break:break-word;margin-top:8px;padding:8px;border:1px solid var(--goldrule);background:var(--black3)}
+.search-debug-subh{margin:10px 0 4px;font-family:'Cormorant SC',serif;font-size:9px;letter-spacing:.15em;color:var(--gold)}
+.search-debug-tracepre{font-size:9px;white-space:pre-wrap;word-break:break-word;max-height:140px;overflow:auto;margin:0}
+/* grid */
+.results-header{font-family:'Cormorant SC',serif;font-size:9px;letter-spacing:.4em;color:var(--gold);margin-bottom:20px;display:flex;align-items:center;gap:16px}
+.results-header::before,.results-header::after{content:'';flex:1;height:1px;background:var(--goldrule)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:2px}
+.card{background:var(--black2);display:flex;flex-direction:column;animation:fadeUp .4s ease both;border:1px solid transparent;transition:border-color .2s}
+.card:hover{border-color:var(--goldrule)}
+@keyframes fadeUp{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+.cimg{width:100%;aspect-ratio:4/3;overflow:hidden;background:var(--black3)}
+.cimg img{width:100%;height:100%;object-fit:cover;display:block;transition:transform .5s ease;cursor:pointer}
+.card:hover .cimg img{transform:scale(1.03)}
+.cimg-ph{width:100%;height:100%;display:flex;align-items:center;justify-content:center;color:var(--goldrule);font-size:28px}
+.cimg.cimg--tap{cursor:pointer}
+.cbody{padding:15px 17px 17px;display:flex;flex-direction:column;flex:1;min-height:0}
+.cbody-detail{cursor:pointer;flex:1;display:flex;flex-direction:column;min-height:0;text-align:left;border-radius:2px;transition:background .15s;margin-bottom:13px}
+.cbody-detail:hover{background:rgba(212,175,55,0.06)}
+.cbody-detail:focus{outline:1px solid var(--goldrule);outline-offset:2px}
+.csource{font-family:'Cormorant SC',serif;font-size:8px;letter-spacing:.25em;color:var(--gold);margin-bottom:5px}
+.ctheme{font-size:7px;color:var(--parch3);font-style:italic;letter-spacing:.05em}
+.ctitle{font-family:'Cormorant Garamond',serif;font-size:15px;font-weight:600;color:var(--parch);line-height:1.35;margin-bottom:3px;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;overflow:hidden;word-break:break-word}
+.cmeta{font-style:italic;font-size:13px;color:var(--parch3);margin-bottom:6px;flex-shrink:0}
+.cdesc{font-size:13px;color:var(--parch2);line-height:1.55;margin:0;min-height:0;flex-shrink:1;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;line-clamp:3;overflow:hidden;word-break:break-word;overflow-wrap:anywhere;max-height:calc(1.55em * 3 + 2px)}
+.cbtns{display:flex;gap:6px;margin-top:auto}
+.bdl,.bsrc{flex:1;padding:7px;font-family:'Cormorant SC',serif;font-size:8px;letter-spacing:.2em;text-align:center;text-decoration:none;display:block;transition:all .15s;text-transform:uppercase}
+.bdl{background:var(--gold);color:var(--black);border:1px solid var(--gold)}
+.bdl:hover{background:var(--gold3)}
+.bsrc{background:transparent;color:var(--parch3);border:1px solid var(--goldrule)}
+.bsrc:hover{border-color:var(--gold2);color:var(--parch)}
+.bsave{width:36px;flex-shrink:0;padding:7px;background:transparent;border:1px solid var(--goldrule);color:var(--parch3);cursor:pointer;font-size:15px;transition:all .15s;display:flex;align-items:center;justify-content:center}
+.bsave:hover{border-color:var(--gold2);color:var(--gold2)}
+.bsave.saved{border-color:var(--gold);color:var(--gold);background:var(--goldfaint)}
+/* lightbox */
+.lb{position:fixed;inset:0;background:rgba(10,9,8,0.96);z-index:2000;display:none;align-items:center;justify-content:center;padding:24px;backdrop-filter:blur(4px)}
+.lb.open{display:flex}
+.lb-inner{display:grid;grid-template-columns:1fr 340px;max-width:1200px;width:100%;max-height:90vh;background:var(--black2);border:1px solid var(--goldrule);overflow:hidden}
+.lb-img{background:var(--black3);display:flex;align-items:center;justify-content:center;overflow:hidden;max-height:90vh;position:relative}
+.lb-img img{max-width:100%;max-height:90vh;object-fit:contain;display:block}
+.lb-img.lb-img--embed{flex-direction:column;align-items:stretch;justify-content:flex-start;padding:0;overflow:auto}
+.lb-embed{width:100%;min-height:400px;height:min(72vh,720px);border:0;background:#111;flex-shrink:0;display:block}
+.lb-embed[hidden]{display:none!important}
+.lb-meta{padding:32px;overflow-y:auto;display:flex;flex-direction:column;border-left:1px solid var(--goldrule)}
+.lb-src{font-family:'Cormorant SC',serif;font-size:8px;letter-spacing:.25em;color:var(--gold);margin-bottom:16px}
+.lb-title{font-family:'Cormorant Garamond',serif;font-size:22px;font-weight:600;color:var(--parch);line-height:1.3;margin-bottom:8px}
+.lb-artist{font-style:italic;font-size:15px;color:var(--parch3);margin-bottom:20px}
+.lb-desc{font-size:13px;color:var(--parch2);line-height:1.7;flex:1;min-height:0;margin-bottom:24px;white-space:pre-wrap;word-break:break-word;overflow-wrap:anywhere}
+.lb-btns{display:flex;flex-direction:column;gap:8px;margin-top:auto}
+.lb-dl{padding:11px;background:var(--gold);color:var(--black);font-family:'Cormorant SC',serif;font-size:9px;letter-spacing:.25em;text-align:center;text-decoration:none;display:block;transition:background .15s}
+.lb-dl:hover{background:var(--gold3)}
+.lb-archive{padding:11px;background:transparent;color:var(--parch3);font-family:'Cormorant SC',serif;font-size:9px;letter-spacing:.25em;text-align:center;text-decoration:none;display:block;border:1px solid var(--goldrule);transition:all .15s}
+.lb-archive:hover{border-color:var(--gold2);color:var(--parch)}
+.lb-save-btn{padding:11px;background:transparent;color:var(--parch3);font-family:'Cormorant SC',serif;font-size:9px;letter-spacing:.25em;text-align:center;border:1px solid var(--goldrule);cursor:pointer;transition:all .15s}
+.lb-save-btn:hover,.lb-save-btn.saved{border-color:var(--gold);color:var(--gold);background:var(--goldfaint)}
+.lb-close{position:absolute;top:20px;right:24px;background:none;border:none;color:var(--parch3);font-size:24px;cursor:pointer;z-index:2001;font-family:serif;transition:color .15s;line-height:1}
+.lb-close:hover{color:var(--parch)}
+@media(max-width:760px){.lb-inner{grid-template-columns:1fr}.lb-img{max-height:50vh}.grid{grid-template-columns:1fr}}
+/* collection */
+.coll-toggle{position:fixed;bottom:28px;right:28px;background:var(--gold);border:none;color:var(--black);font-family:'Cormorant SC',serif;font-size:9px;letter-spacing:.25em;padding:12px 18px;cursor:pointer;z-index:1500;transition:background .15s;display:flex;align-items:center;gap:8px}
+.coll-toggle:hover{background:var(--gold3)}
+.coll-badge{background:var(--black);color:var(--gold);border-radius:50%;width:18px;height:18px;font-size:10px;display:flex;align-items:center;justify-content:center;font-weight:600}
+.coll-panel{position:fixed;right:0;top:0;bottom:0;width:400px;background:var(--black2);border-left:1px solid var(--goldrule);z-index:1600;transform:translateX(100%);transition:transform .3s ease;display:flex;flex-direction:column;overflow:hidden}
+.coll-panel.open{transform:translateX(0)}
+.coll-head{padding:24px;border-bottom:1px solid var(--goldrule);display:flex;align-items:center;justify-content:space-between;flex-shrink:0}
+.coll-head-title{font-family:'Cormorant SC',serif;font-size:11px;letter-spacing:.3em;color:var(--gold)}
+.coll-head-btns{display:flex;gap:8px}
+.coll-action{background:transparent;border:1px solid var(--goldrule);color:var(--parch3);font-family:'Cormorant SC',serif;font-size:8px;letter-spacing:.2em;padding:6px 10px;cursor:pointer;transition:all .15s}
+.coll-action:hover{border-color:var(--gold2);color:var(--parch)}
+.coll-close{background:none;border:none;color:var(--parch3);font-size:20px;cursor:pointer;padding:0 4px;line-height:1}
+.coll-grid{flex:1;overflow-y:auto;padding:16px;display:grid;grid-template-columns:1fr 1fr;gap:8px;align-content:start}
+.coll-item{position:relative;cursor:pointer;border:1px solid transparent;transition:border-color .15s}
+.coll-item:hover{border-color:var(--goldrule)}
+.coll-item img{width:100%;height:120px;object-fit:cover;display:block;background:var(--black3)}
+.coll-item-title{font-family:'Cormorant Garamond',serif;font-size:11px;color:var(--parch2);padding:5px 7px;line-height:1.3;background:var(--black2)}
+.coll-item-remove{position:absolute;top:4px;right:4px;background:rgba(10,9,8,0.8);border:none;color:var(--parch3);width:20px;height:20px;cursor:pointer;font-size:12px;display:flex;align-items:center;justify-content:center;opacity:0;transition:opacity .15s}
+.coll-item:hover .coll-item-remove{opacity:1}
+.coll-empty{grid-column:1/-1;text-align:center;color:var(--parch3);font-style:italic;font-size:14px;padding:40px 0}
+/* bundles */
+.bundles{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px}
+.bundle-btn{font-family:'Cormorant SC',serif;font-size:9px;letter-spacing:.2em;padding:5px 12px;background:transparent;border:1px solid var(--goldrule);color:var(--parch3);cursor:pointer;transition:all .15s}
+.bundle-btn:hover{border-color:var(--gold2);color:var(--parch);background:var(--goldfaint)}
+/* toolbar */
+.results-toolbar{display:flex;align-items:center;gap:10px;margin-bottom:20px;flex-wrap:wrap}
+.results-toolbar .results-header{margin-bottom:0;flex:1}
+.tool-btn{background:transparent;border:1px solid var(--goldrule);color:var(--parch3);font-family:'Cormorant SC',serif;font-size:8px;letter-spacing:.2em;padding:6px 12px;cursor:pointer;transition:all .15s;white-space:nowrap}
+.tool-btn:hover{border-color:var(--gold2);color:var(--parch)}
+/* selected count pill */
+.sel-count{font-family:'Cormorant SC',serif;font-size:8px;letter-spacing:.2em;color:var(--parch3);margin-left:4px}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header class="masthead">
+  <img src="/logo.png" alt="Iconotheca" class="masthead-logo">
+  <span class="title-eyebrow">A Treasury of Public Domain Images</span>
+  <span class="title-main">The <em>Iconotheca</em></span>
+  <span class="title-sub">Unearth the world&#8217;s hidden wonders.</span>
+  <nav class="site-nav" aria-label="Site">
+    <a href="/" class="site-nav-active">Discover</a>
+    <a href="/shop.html">Shop</a>
+  </nav>
+</header>
+
+<div class="controls">
+  <div>
+    <div style="display:flex;align-items:baseline;gap:12px;margin-bottom:10px;">
+      <span class="control-label" style="margin-bottom:0">Thematic Parameters</span>
+      <span class="sel-count" id="selCount"></span>
+    </div>
+    <div style="display:flex;gap:6px;margin-bottom:8px;flex-wrap:wrap;">
+      <button type="button" onclick="selectAllThemes()" style="font-family:'Cormorant SC',serif;font-size:8px;letter-spacing:.15em;background:transparent;border:1px solid var(--goldrule);color:var(--gold);padding:3px 8px;cursor:pointer;">Select All</button>
+      <button type="button" onclick="selectNoneThemes()" style="font-family:'Cormorant SC',serif;font-size:8px;letter-spacing:.15em;background:transparent;border:1px solid var(--goldrule);color:var(--gold);padding:3px 8px;cursor:pointer;">Select None</button>
+      <button type="button" onclick="resetAllFilters()" style="font-family:'Cormorant SC',serif;font-size:8px;letter-spacing:.15em;background:transparent;border:1px solid var(--goldrule);color:var(--parch3);padding:3px 8px;cursor:pointer;">&#8635; Reset</button>
+    </div>
+    <div class="themes-panel" id="themesPanel">
+${themesHtml}
+    </div>
+  </div>
+
+  <div class="right-panel">
+    <div>
+      <span class="control-label">Archives</span>
+      <div class="archive-mode-row" role="radiogroup" aria-label="Archive selection mode">
+        <label class="archive-mode-btn"><input type="radio" name="archiveMode" id="archiveModeQuick" value="quick" checked onchange="onArchiveModeChange()"> Quick list</label>
+        <label class="archive-mode-btn"><input type="radio" name="archiveMode" id="archiveModeCustom" value="custom" onchange="onArchiveModeChange()"> Custom</label>
+      </div>
+      <div class="archive-quick-wrap" id="archiveQuickWrap">
+        <select id="sourceSelect" onchange="onQuickArchiveChange()">
+          <option value="all" selected>All Archives</option>
+          <optgroup label="Museums">
+            <option value="met">Metropolitan Museum</option>
+            <option value="chicago">Art Institute of Chicago</option>
+            <option value="cleveland">Cleveland Museum of Art</option>
+            <option value="harvard">Harvard Art Museums</option>
+            <option value="rijks">Rijksmuseum</option>
+            <option value="nga">National Gallery of Art</option>
+            <option value="smithsonian">Smithsonian Institution</option>
+            <option value="mia">Minneapolis Institute of Art</option>
+            <option value="smk">SMK National Gallery of Denmark</option>
+            <option value="walters">Walters Art Museum</option>
+          </optgroup>
+          <optgroup label="Libraries &amp; Aggregators">
+            <option value="wellcome">Wellcome Collection</option>
+            <option value="dpla">DPLA</option>
+            <option value="europeana">Europeana</option>
+            <option value="wikimedia">Wikimedia Commons</option>
+            <option value="flickr">Flickr Commons</option>
+            <option value="archive">Internet Archive</option>
+            <option value="openverse">Openverse</option>
+            <option value="bhl">BHL / Open Library</option>
+          </optgroup>
+          <optgroup label="Specialist Collections">
+            <option value="digitalnz">DigitalNZ (New Zealand)</option>
+            <option value="finna">Finna (Finnish Heritage)</option>
+            <option value="risd">RISD Museum</option>
+            <option value="sciencehistory">Science History Institute</option>
+            <option value="polona">Polona (National Library of Poland)</option>
+            <option value="bsb">Bayerische Staatsbibliothek</option>
+          </optgroup>
+        </select>
+      </div>
+      <div class="archive-custom-wrap" id="archiveCustomWrap" hidden>
+      <p class="archive-toolbar">
+        <button type="button" onclick="selectAllArchives()">All</button>
+        <button type="button" onclick="clearArchives()">None</button>
+      </p>
+      <div class="archive-panel-wrap" id="archivePanel">
+        <div class="archive-group">
+          <div class="archive-group-title">Museums</div>
+          <div class="archive-toggles">
+            <input type="checkbox" class="archive-toggle" id="arch-met" value="met" checked onchange="onArchiveChange()"><label class="archive-chip" for="arch-met">Metropolitan Museum</label>
+            <input type="checkbox" class="archive-toggle" id="arch-chicago" value="chicago" checked onchange="onArchiveChange()"><label class="archive-chip" for="arch-chicago">Art Institute of Chicago</label>
+            <input type="checkbox" class="archive-toggle" id="arch-cleveland" value="cleveland" checked onchange="onArchiveChange()"><label class="archive-chip" for="arch-cleveland">Cleveland Museum of Art</label>
+            <input type="checkbox" class="archive-toggle" id="arch-harvard" value="harvard" checked onchange="onArchiveChange()"><label class="archive-chip" for="arch-harvard">Harvard Art Museums</label>
+            <input type="checkbox" class="archive-toggle" id="arch-rijks" value="rijks" checked onchange="onArchiveChange()"><label class="archive-chip" for="arch-rijks">Rijksmuseum</label>
+            <input type="checkbox" class="archive-toggle" id="arch-nga" value="nga" checked onchange="onArchiveChange()"><label class="archive-chip" for="arch-nga">National Gallery of Art</label>
+            <input type="checkbox" class="archive-toggle" id="arch-smithsonian" value="smithsonian" checked onchange="onArchiveChange()"><label class="archive-chip" for="arch-smithsonian">Smithsonian Institution</label>
+            <input type="checkbox" class="archive-toggle" id="arch-mia" value="mia" checked onchange="onArchiveChange()"><label class="archive-chip" for="arch-mia">Minneapolis Institute of Art</label>
+            <input type="checkbox" class="archive-toggle" id="arch-smk" value="smk" checked onchange="onArchiveChange()"><label class="archive-chip" for="arch-smk">SMK National Gallery of Denmark</label>
+            <input type="checkbox" class="archive-toggle" id="arch-walters" value="walters" checked onchange="onArchiveChange()"><label class="archive-chip" for="arch-walters">Walters Art Museum</label>
+          </div>
+        </div>
+        <div class="archive-group">
+          <div class="archive-group-title">Libraries &amp; Aggregators</div>
+          <div class="archive-toggles">
+            <input type="checkbox" class="archive-toggle" id="arch-wellcome" value="wellcome" checked onchange="onArchiveChange()"><label class="archive-chip" for="arch-wellcome">Wellcome Collection</label>
+            <input type="checkbox" class="archive-toggle" id="arch-dpla" value="dpla" checked onchange="onArchiveChange()"><label class="archive-chip" for="arch-dpla">DPLA</label>
+            <input type="checkbox" class="archive-toggle" id="arch-europeana" value="europeana" checked onchange="onArchiveChange()"><label class="archive-chip" for="arch-europeana">Europeana</label>
+            <input type="checkbox" class="archive-toggle" id="arch-wikimedia" value="wikimedia" checked onchange="onArchiveChange()"><label class="archive-chip" for="arch-wikimedia">Wikimedia Commons</label>
+            <input type="checkbox" class="archive-toggle" id="arch-flickr" value="flickr" checked onchange="onArchiveChange()"><label class="archive-chip" for="arch-flickr">Flickr Commons</label>
+            <input type="checkbox" class="archive-toggle" id="arch-archive" value="archive" checked onchange="onArchiveChange()"><label class="archive-chip" for="arch-archive">Internet Archive</label>
+            <input type="checkbox" class="archive-toggle" id="arch-openverse" value="openverse" checked onchange="onArchiveChange()"><label class="archive-chip" for="arch-openverse">Openverse</label>
+            <input type="checkbox" class="archive-toggle" id="arch-bhl" value="bhl" checked onchange="onArchiveChange()"><label class="archive-chip" for="arch-bhl">BHL / Open Library</label>
+          </div>
+        </div>
+        <div class="archive-group">
+          <div class="archive-group-title">Specialist Collections</div>
+          <div class="archive-toggles">
+            <input type="checkbox" class="archive-toggle" id="arch-digitalnz" value="digitalnz" checked onchange="onArchiveChange()"><label class="archive-chip" for="arch-digitalnz">DigitalNZ</label>
+            <input type="checkbox" class="archive-toggle" id="arch-finna" value="finna" checked onchange="onArchiveChange()"><label class="archive-chip" for="arch-finna">Finna</label>
+            <input type="checkbox" class="archive-toggle" id="arch-risd" value="risd" checked onchange="onArchiveChange()"><label class="archive-chip" for="arch-risd">RISD Museum</label>
+            <input type="checkbox" class="archive-toggle" id="arch-sciencehistory" value="sciencehistory" checked onchange="onArchiveChange()"><label class="archive-chip" for="arch-sciencehistory">Science History Institute</label>
+            <input type="checkbox" class="archive-toggle" id="arch-polona" value="polona" checked onchange="onArchiveChange()"><label class="archive-chip" for="arch-polona">Polona</label>
+            <input type="checkbox" class="archive-toggle" id="arch-bsb" value="bsb" checked onchange="onArchiveChange()"><label class="archive-chip" for="arch-bsb">Bayerische Staatsbibliothek</label>
+          </div>
+        </div>
+      </div>
+      </div>
+      <p id="archivePickHint">All archives</p>
+    </div>
+    <div>
+      <span class="control-label">Results</span>
+      <select id="countSelect" onchange="updatePreview()">
+        <option value="3">3 images</option>
+        <option value="6" selected>6 images</option>
+        <option value="9">9 images</option>
+        <option value="12">12 images</option>
+        <option value="18">18 images</option>
+        <option value="24">24 images</option>
+        <option value="36">36 images</option>
+        <option value="48">48 images</option>
+      </select>
+    </div>
+    <span class="control-label" style="margin-top:6px">Discover by Mood</span>
+    <div class="bundles" id="bundlesRow"></div>
+    <button type="button" class="invoke" id="searchBtn" onclick="doSearch()">Search the Archive</button>
+    <button type="button" class="invoke" style="background:transparent;border:1px solid var(--goldrule);color:var(--parch3);margin-top:4px;font-size:9px" onclick="doDiscover()">&#10022; Daily Discovery</button>
+  </div>
+</div>
+
+<div class="statusbar">
+  <div class="statusbar-main">
+    <div class="spinner" id="spinner"></div>
+    <div class="status-stack">
+      <div class="status-head-row">
+        <span id="statusTxt">Ready.</span>
+        <span id="searchMeta" class="search-meta" aria-live="polite"></span>
+      </div>
+      <span id="searchTermTicker" class="search-term-ticker" aria-live="polite"></span>
+      <span id="searchSourceCounts" class="search-source-counts" aria-live="polite"></span>
+    </div>
+  </div>
+  <div id="logLine" class="search-log" aria-live="polite"></div>
+</div>
+
+<div class="search-debug-row">
+  <label class="search-debug-toggle"><input type="checkbox" id="searchDebugToggle" onchange="onSearchDebugToggle()"> Search debug</label>
+</div>
+<details class="search-debug-details" id="searchDebugDetails">
+  <summary>Search diagnostics</summary>
+  <div id="searchDebugSummary" class="search-debug-summary"></div>
+  <div class="search-debug-actions">
+    <button type="button" class="search-debug-btn" onclick="copySearchDebugJson()">Copy JSON</button>
+    <button type="button" class="search-debug-btn" onclick="downloadSearchDebugJson()">Download JSON</button>
+  </div>
+  <pre id="searchDebugLive" class="search-debug-live" aria-label="Live search debug"></pre>
+</details>
+
+<div id="resultsSection"></div>
+
+<!-- Collection -->
+<button class="coll-toggle" onclick="toggleCollection()">
+  &#10022; Collection <span class="coll-badge" id="collBadge">0</span>
+</button>
+<div class="coll-panel" id="collPanel">
+  <div class="coll-head">
+    <span class="coll-head-title">Saved Collection</span>
+    <div class="coll-head-btns">
+      <button class="coll-action" onclick="exportCSVCollection()">Export CSV</button>
+      <button class="coll-action" onclick="clearCollection()">Clear All</button>
+      <button class="coll-close" onclick="toggleCollection()">&times;</button>
+    </div>
+  </div>
+  <div class="coll-grid" id="collGrid"></div>
+</div>
+
+<!-- Lightbox -->
+<div class="lb" id="lightbox" onclick="closeLightbox(event)">
+  <button class="lb-close" onclick="closeLightboxDirect()">&times;</button>
+  <div class="lb-inner">
+    <div class="lb-img" id="lbImgWrap">
+      <iframe id="lbEmbed" class="lb-embed" hidden title="Book viewer" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>
+      <img id="lbImg" src="" alt="">
+    </div>
+    <div class="lb-meta">
+      <div class="lb-src" id="lbSrc"></div>
+      <div class="lb-title" id="lbTitle"></div>
+      <div class="lb-artist" id="lbArtist"></div>
+      <div class="lb-desc" id="lbDesc"></div>
+      <div class="lb-btns">
+        <a class="lb-dl" id="lbDl" href="" target="_blank" rel="noopener">Download Full Resolution</a>
+        <a class="lb-archive" id="lbArchive" href="" target="_blank" rel="noopener">View in Archive</a>
+        <button class="lb-save-btn" id="lbSaveBtn" onclick="lbToggleSave()">&#9825; Save to Collection</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+</div><!-- .wrap -->
+
+<script src="search-diagnostics.js"></script>
+<script>
+function esc(s){return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
+function stripTagsToPlain(s){
+  return String(s||'').replace(/<[^>]*>/g,' ').replace(/\\s+/g,' ').trim();
+}
+var CARD_DESC_PREVIEW_LEN=220;
+function cardDescriptionPreview(raw){
+  var t=stripTagsToPlain(raw);
+  if(t.length>CARD_DESC_PREVIEW_LEN)t=t.slice(0,CARD_DESC_PREVIEW_LEN-1)+'\u2026';
+  return esc(t);
+}
+function descriptionForLightbox(raw){
+  var s=String(raw||'');
+  s=s.replace(/<br\\s*\\/?>/gi,'\\n').replace(/<\\/p>/gi,'\\n').replace(/<\\/div>/gi,'\\n').replace(/<[^>]+>/g,'');
+  return s.replace(/\\n{3,}/g,'\\n\\n').trim();
+}
+function imgReferrerPolicyAttr(w,thumb){
+  return ' referrerpolicy="strict-origin-when-cross-origin"';
+}
+function setLbImgReferrerPolicy(img,url){
+  img.referrerPolicy='strict-origin-when-cross-origin';
+}
+function setLightboxMedia(w){
+  var wrap=document.getElementById('lbImgWrap');
+  var img=document.getElementById('lbImg');
+  var emb=document.getElementById('lbEmbed');
+  if(!img||!emb||!wrap)return;
+  var embedUrl=w&&w.embedUrl;
+  if(embedUrl){
+    emb.removeAttribute('hidden');
+    emb.src=embedUrl;
+    emb.setAttribute('title',(w.title||'Book viewer').replace(/"/g,''));
+    img.removeAttribute('src');
+    img.style.display='none';
+    wrap.classList.add('lb-img--embed');
+  }else{
+    emb.setAttribute('hidden','');
+    emb.src='';
+    img.style.display='';
+    var lbSrcUrl=(w&&w.downloadUrl)||(w&&w.thumbnailUrl)||'';
+    setLbImgReferrerPolicy(img,lbSrcUrl);
+    img.onload=function(){img.onload=null;img.onerror=null;};
+    img.onerror=function(){
+      img.onerror=null;
+      if(w&&/^Europeana/i.test(String(w.source||''))&&w.thumbnailUrl&&lbSrcUrl!==w.thumbnailUrl){
+        img.src=w.thumbnailUrl;
+        return;
+      }
+    };
+    img.src=lbSrcUrl;
+    wrap.classList.remove('lb-img--embed');
+  }
+}
+function setStatus(msg,loading){document.getElementById('statusTxt').textContent=msg;document.getElementById('spinner').classList.toggle('on',!!loading);}
+var ARCHIVE_KEYS=['met','chicago','cleveland','harvard','rijks','nga','smithsonian','mia','smk','walters','wellcome','dpla','europeana','wikimedia','flickr','archive','openverse','bhl','digitalnz','finna','risd','sciencehistory','polona','bsb'];
+var ARCHIVE_LABELS={met:'Metropolitan Museum',chicago:'Art Institute of Chicago',cleveland:'Cleveland Museum of Art',harvard:'Harvard Art Museums',rijks:'Rijksmuseum',nga:'National Gallery of Art',smithsonian:'Smithsonian Institution',mia:'Minneapolis Institute of Art',smk:'SMK Denmark',walters:'Walters Art Museum',wellcome:'Wellcome Collection',dpla:'DPLA',europeana:'Europeana',wikimedia:'Wikimedia Commons',flickr:'Flickr Commons',archive:'Internet Archive',openverse:'Openverse',bhl:'BHL / Open Library',digitalnz:'DigitalNZ',finna:'Finna',risd:'RISD Museum',sciencehistory:'Science History Institute',polona:'Polona',bsb:'Bayerische Staatsbibliothek'};
+function isArchiveCustomMode(){
+  var m=document.querySelector('input[name="archiveMode"]:checked');
+  return m&&m.value==='custom';
+}
+function syncCheckboxesFromSelect(){
+  var sel=document.getElementById('sourceSelect');
+  if(!sel) return;
+  var v=String(sel.value||'all').trim()||'all';
+  document.querySelectorAll('.archive-toggle').forEach(function(cb){ cb.checked=false; });
+  if(v==='all'){
+    document.querySelectorAll('.archive-toggle').forEach(function(cb){ cb.checked=true; });
+  }else{
+    document.querySelectorAll('.archive-toggle').forEach(function(cb){ cb.checked=(cb.value===v); });
+  }
+}
+function syncSelectFromCheckboxes(){
+  var sel=document.getElementById('sourceSelect');
+  if(!sel) return;
+  var boxes=document.querySelectorAll('.archive-toggle:checked');
+  var n=boxes.length;
+  if(n===0){ sel.value='all'; return; }
+  if(n===ARCHIVE_KEYS.length){ sel.value='all'; return; }
+  if(n===1){ sel.value=boxes[0].value; return; }
+  var quick=document.getElementById('archiveModeQuick');
+  var custom=document.getElementById('archiveModeCustom');
+  if(quick&&custom&&quick.checked){
+    custom.checked=true;
+    quick.checked=false;
+    var qw=document.getElementById('archiveQuickWrap');
+    var cw=document.getElementById('archiveCustomWrap');
+    if(qw) qw.hidden=true;
+    if(cw) cw.hidden=false;
+  }
+}
+function onArchiveModeChange(){
+  var custom=isArchiveCustomMode();
+  var qw=document.getElementById('archiveQuickWrap');
+  var cw=document.getElementById('archiveCustomWrap');
+  if(qw) qw.hidden=custom;
+  if(cw) cw.hidden=!custom;
+  if(custom) syncCheckboxesFromSelect();
+  else syncSelectFromCheckboxes();
+  updateArchiveHint();
+  updatePreview();
+}
+function onQuickArchiveChange(){
+  syncCheckboxesFromSelect();
+  updateArchiveHint();
+  updatePreview();
+}
+function getSourceParam(){
+  if(!isArchiveCustomMode()){
+    var sel=document.getElementById('sourceSelect');
+    var v=sel?String(sel.value||'all').trim():'all';
+    return v||'all';
+  }
+  var boxes=document.querySelectorAll('.archive-toggle:checked');
+  if(boxes.length===0) return '';
+  if(boxes.length===ARCHIVE_KEYS.length) return 'all';
+  var keys=[];
+  for(var i=0;i<boxes.length;i++) keys.push(boxes[i].value);
+  return keys.sort().join(',');
+}
+function selectAllArchives(){
+  document.querySelectorAll('.archive-toggle').forEach(function(cb){ cb.checked=true; });
+  onArchiveChange();
+}
+function clearArchives(){
+  document.querySelectorAll('.archive-toggle').forEach(function(cb){ cb.checked=false; });
+  onArchiveChange();
+}
+function onArchiveChange(){
+  updateArchiveHint();
+  updatePreview();
+}
+function updateArchiveHint(){
+  var el=document.getElementById('archivePickHint');
+  if(!el) return;
+  if(!isArchiveCustomMode()){
+    var sel=document.getElementById('sourceSelect');
+    if(!sel){ el.textContent=''; return; }
+    if(sel.value==='all') el.textContent='All archives';
+    else el.textContent=sel.options[sel.selectedIndex].text;
+    return;
+  }
+  var n=document.querySelectorAll('.archive-toggle:checked').length;
+  if(n===0) el.textContent='No archives selected \\u2014 choose at least one';
+  else if(n===ARCHIVE_KEYS.length) el.textContent='All archives';
+  else el.textContent=n+' archive'+(n===1?'':'s')+' selected';
+}
+function searchLoadingStatus(){
+  if(!isArchiveCustomMode()){
+    var sel=document.getElementById('sourceSelect');
+    var v=sel?String(sel.value||'all').trim():'all';
+    if(!v||v==='all') return 'Searching archives\\u2026';
+    var L=sel&&sel.options[sel.selectedIndex]?sel.options[sel.selectedIndex].text:'';
+    return 'Searching '+L+' only\\u2026';
+  }
+  var p=getSourceParam();
+  if(p==='all'||p==='') return p==='' ? 'Searching\\u2026' : 'Searching archives\\u2026';
+  var parts=p.split(',');
+  if(parts.length===1){
+    var Lb=ARCHIVE_LABELS[parts[0]];
+    return 'Searching '+(Lb||parts[0])+' only\\u2026';
+  }
+  return 'Searching '+parts.length+' archives\\u2026';
+}
+function setLog(msg){document.getElementById('logLine').textContent=msg;}
+function getActive(){var r=[];document.querySelectorAll('.themes-panel input[type=checkbox]:checked').forEach(function(b){r.push(b.value);});return r;}
+function updatePreview(){
+  var n=getActive().length;
+  var el=document.getElementById('selCount');
+  el.textContent=n?n+' selected':'';
+  if(!n)document.getElementById('statusTxt').textContent='No themes selected';
+}
+function selectAllThemes(){document.querySelectorAll('.themes-panel input[type=checkbox]').forEach(function(b){b.checked=true;});updatePreview();}
+function selectNoneThemes(){document.querySelectorAll('.themes-panel input[type=checkbox]').forEach(function(b){b.checked=false;});updatePreview();}
+function secAll(btn){btn.closest('.theme-section-body').querySelectorAll('input[type=checkbox]').forEach(function(b){b.checked=true;});updatePreview();}
+function secNone(btn){btn.closest('.theme-section-body').querySelectorAll('input[type=checkbox]').forEach(function(b){b.checked=false;});updatePreview();}
+function resetAllFilters(){
+  document.querySelectorAll('.themes-panel input[type=checkbox]').forEach(function(b){b.checked=false;});
+  // re-check defaults
+  ['alchemy','astrology','hermetic','manuscripts','symbolism','romantic','visionary','engraving'].forEach(function(k){
+    var cb=document.querySelector('.themes-panel input[value="'+k+'"]');if(cb)cb.checked=true;
+  });
+  var mq=document.getElementById('archiveModeQuick');
+  if(mq) mq.checked=true;
+  var s=document.getElementById('sourceSelect');if(s)s.value='all';
+  var qw=document.getElementById('archiveQuickWrap');var cw=document.getElementById('archiveCustomWrap');
+  if(qw) qw.hidden=false; if(cw) cw.hidden=true;
+  document.querySelectorAll('.archive-toggle').forEach(function(cb){ cb.checked=true; });
+  updateArchiveHint();
+  var c=document.getElementById('countSelect');if(c)c.value='6';
+  document.getElementById('resultsSection').innerHTML='';
+  setStatus('Filters reset. Select themes and search.');
+  updatePreview();
+}
+
+// ── doSearch ──────────────────────────────────────────────────────────────────
+var currentResults=[];
+var lastSearchRequestedCount=24;
+var RECENT_IMG_FP_KEY='iconothicaRecentImgFp';
+var RECENT_IMG_FP_MAX=220;
+var RECENT_EXCLUDE_MAX_CHARS=1900;
+function clientCleanUrl(url){
+  if(!url)return'';
+  url=String(url);
+  if(url.toLowerCase().indexOf('/proxy?url=')===0){
+    try{return decodeURIComponent(url.slice('/proxy?url='.length));}catch(e){}
+  }
+  return url;
+}
+function imageUrlFingerprintClient(raw){
+  if(!raw)return'';
+  var u=clientCleanUrl(raw).trim().toLowerCase();
+  var q=u.indexOf('?');
+  if(q>=0)u=u.slice(0,q);
+  return u.slice(0,100);
+}
+function loadRecentImageFingerprints(){
+  try{
+    var s=sessionStorage.getItem(RECENT_IMG_FP_KEY);
+    if(!s)return[];
+    var a=JSON.parse(s);
+    return Array.isArray(a)?a:[];
+  }catch(e){return[];}
+}
+function saveRecentImageFingerprints(arr){
+  try{sessionStorage.setItem(RECENT_IMG_FP_KEY,JSON.stringify(arr));}catch(e){}
+}
+function fingerprintFromResultRow(w){
+  return imageUrlFingerprintClient((w&&w.downloadUrl)||(w&&w.thumbnailUrl)||'');
+}
+function pushResultsToRecentFingerprints(results){
+  if(!results||!results.length)return;
+  var list=loadRecentImageFingerprints();
+  for(var i=0;i<results.length;i++){
+    var fp=fingerprintFromResultRow(results[i]);
+    if(!fp)continue;
+    var ix=list.indexOf(fp);
+    if(ix>=0)list.splice(ix,1);
+    list.push(fp);
+  }
+  while(list.length>RECENT_IMG_FP_MAX)list.shift();
+  saveRecentImageFingerprints(list);
+}
+function buildExcludeQuerySegment(){
+  var list=loadRecentImageFingerprints();
+  if(!list.length)return'';
+  var enc=list.map(function(f){return encodeURIComponent(f);}).join(',');
+  while(enc.length>RECENT_EXCLUDE_MAX_CHARS&&list.length>12){
+    list.shift();
+    saveRecentImageFingerprints(list);
+    enc=list.map(function(f){return encodeURIComponent(f);}).join(',');
+  }
+  return enc.length?'&exclude='+enc:'';
+}
+function doSearch(){
+  var btn=document.getElementById('searchBtn');btn.disabled=true;
+  document.getElementById('resultsSection').innerHTML='';
+  currentResults=[];
+  var keys=getActive();
+  if(!keys.length){setStatus('Select at least one theme.');btn.disabled=false;return;}
+  var source=getSourceParam();
+  if(!source){setStatus('Select at least one archive.');btn.disabled=false;return;}
+  var count=parseInt(document.getElementById('countSelect').value,10);
+  if(!isNaN(count)) lastSearchRequestedCount=count;
+  setStatus(searchLoadingStatus(),true);
+  var url='/api/search/stream?themes='+encodeURIComponent(keys.join(','))+'&count='+count+'&source='+encodeURIComponent(source);
+  url+=buildExcludeQuerySegment();
+  if(isSearchDebugOn()) url+='&trace=1';
+  var logParts={};var searchFeedLines=[];var FEED_MAX=48;var finished=false;
+  var debugFeedLines=[];
+  function pushDebugFeed(line){
+    if(!isSearchDebugOn())return;
+    debugFeedLines.push(line);
+    if(debugFeedLines.length>80)debugFeedLines=debugFeedLines.slice(-80);
+    var el=document.getElementById('searchDebugLive');
+    if(el){ el.textContent=debugFeedLines.join('\\n'); el.scrollTop=el.scrollHeight; }
+  }
+  function clearDebugFeed(){
+    debugFeedLines=[];
+    var el=document.getElementById('searchDebugLive');
+    if(el) el.textContent='';
+  }
+  var streamPhase='init';
+  var metricsT0=Date.now();var poolMax=0;var lastElapsedMs=null;
+  var abortCtl=null;
+  var lastSearchDoneMeta=null;
+  var termTickerLines=[];
+  var termTickerIdx=0;
+  var termTickerTimer=null;
+  /** How fast to cycle prior lines when 2+ are buffered; each new query still jumps the ticker immediately. */
+  var TERM_TICKER_ROTATE_MS=320;
+  var TERM_TICKER_MAX=60;
+  function stopTermTickerRotate(){
+    if(termTickerTimer){ clearInterval(termTickerTimer); termTickerTimer=null; }
+  }
+  function applyTermTickerVisible(){
+    var el=document.getElementById('searchTermTicker');if(!el)return;
+    if(!termTickerLines.length){ el.textContent=''; el.removeAttribute('title'); return; }
+    var i=((termTickerIdx%termTickerLines.length)+termTickerLines.length)%termTickerLines.length;
+    var x=termTickerLines[i];
+    el.textContent=x.display;
+    el.title=x.title;
+  }
+  function startTermTickerRotate(){
+    stopTermTickerRotate();
+    if(termTickerLines.length<=1) return;
+    termTickerTimer=setInterval(function(){
+      termTickerIdx=(termTickerIdx+1)%termTickerLines.length;
+      applyTermTickerVisible();
+    },TERM_TICKER_ROTATE_MS);
+  }
+  function pushTermTickerLine(d){
+    var src=d.source?String(d.source):'';
+    var theme=(d.theme&&String(d.theme))||(d.themeKey&&String(d.themeKey))||'';
+    var term=(d.term!=null&&d.term!=='')?String(d.term):'';
+    var full=[src,theme,term].filter(function(x){return x;}).join(' \\xb7 ');
+    if(!full)return;
+    var display=truncateTermProgress(full,140);
+    termTickerLines.push({ display: display, title: full });
+    if(termTickerLines.length>TERM_TICKER_MAX) termTickerLines=termTickerLines.slice(-TERM_TICKER_MAX);
+    termTickerIdx=termTickerLines.length-1;
+    applyTermTickerVisible();
+    startTermTickerRotate();
+  }
+  clearSearchUi();
+  function clearSearchUi(){
+    stopTermTickerRotate();
+    termTickerLines=[];
+    termTickerIdx=0;
+    var m=document.getElementById('searchMeta');if(m) m.textContent='';
+    var t=document.getElementById('searchTermTicker');if(t){t.textContent='';t.removeAttribute('title');}
+    var c=document.getElementById('searchSourceCounts');if(c) c.textContent='';
+  }
+  function updateSearchMeta(){
+    var el=document.getElementById('searchMeta');if(!el)return;
+    if(streamPhase!=='live'){
+      el.textContent=streamPhase==='reading'?'Reading stream\\u2026':'Connecting\\u2026';
+      return;
+    }
+    var sec=lastElapsedMs!=null? (lastElapsedMs/1000).toFixed(1):((Date.now()-metricsT0)/1000).toFixed(1);
+    el.textContent=sec+'s \\xb7 pool '+poolMax;
+  }
+  function normalizeProgressChipLabel(k){
+    if(k==null||k==='')return k;
+    var s=String(k).trim();
+    var low=s.toLowerCase();
+    if(low==='wikimedia'||low==='wikimedia commons')return 'Wikimedia Commons';
+    if(/^wikimedia\s*cat/i.test(s))return 'Wikimedia Commons';
+    if(low==='wikimediacategory')return 'Wikimedia Commons';
+    if(low.indexOf('wikimedia')===0&&low.indexOf('commons')!==-1)return 'Wikimedia Commons';
+    return s;
+  }
+  function renderSourceCounts(){
+    var el=document.getElementById('searchSourceCounts');if(!el)return;
+    var keys=Object.keys(logParts).sort().filter(function(s){ return Number(logParts[s]) > 0; });
+    if(!keys.length){ el.textContent=''; return; }
+    el.textContent=keys.map(function(s){return s+' \\xb7 '+logParts[s];}).join('\\u2003');
+  }
+  function finish(){
+    if(finished)return;
+    finished=true;
+    if(abortCtl)try{abortCtl.abort();}catch(e){}
+  }
+  function truncateTermProgress(t,max){
+    if(!t)return'';
+    t=String(t);
+    if(t.length<=max)return t;
+    return t.slice(0,Math.max(0,max-1))+'\\u2026';
+  }
+  function renderSearchLog(){
+    setLog(searchFeedLines.join('\\n'));
+    var le=document.getElementById('logLine');
+    if(le) le.scrollTop=le.scrollHeight;
+  }
+  function pushSearchFeed(line){
+    searchFeedLines.push(line);
+    if(searchFeedLines.length>FEED_MAX)searchFeedLines=searchFeedLines.slice(-FEED_MAX);
+    renderSearchLog();
+  }
+  // Older streams omitted kind on SSE JSON; fetch ignores event: lines, so payloads must self-describe.
+  function normalizeSsePayload(d){
+    if(!d||typeof d!=='object')return d;
+    if(d.kind==='doneMeta')return d;
+    if(d.kind)return d;
+    if(Array.isArray(d.results))return Object.assign({kind:'done'},d);
+    if(d.elapsedMs!=null&&d.note!=null&&d.phase==null&&d.source==null)return Object.assign({kind:'tick'},d);
+    if(d.source!=null&&(typeof d.added==='number'||typeof d.total==='number'))
+      return Object.assign({kind:'progress',phase:'query',stage:'done'},d);
+    if(d.phase==='connect'||d.phase==='query')return Object.assign({kind:'progress'},d);
+    return d;
+  }
+  function handleSseObj(d){
+    if(d.kind==='tick'){
+      lastElapsedMs=d.elapsedMs!=null?d.elapsedMs:lastElapsedMs;
+      if(streamPhase!=='live'){ streamPhase='live'; metricsT0=metricsT0||Date.now(); }
+      updateSearchMeta();
+      return;
+    }
+    if(d.kind==='progress'){
+      if(d.elapsedMs!=null) lastElapsedMs=d.elapsedMs;
+      if(d.phase==='connect'){
+        streamPhase='live';
+        metricsT0=Date.now();
+        poolMax=0;lastElapsedMs=0;logParts={};
+        searchFeedLines=[];
+        lastSearchDoneMeta=null;
+        stopTermTickerRotate();
+        termTickerLines=[];
+        termTickerIdx=0;
+        clearDebugFeed();
+        var st=document.getElementById('searchTermTicker');
+        if(st){ st.textContent=d.message||''; st.title=d.message||''; }
+        renderSourceCounts();
+        updateSearchMeta();
+        return;
+      }
+      if(d.phase==='query'&&d.stage==='start'){
+        streamPhase='live';
+        pushTermTickerLine(d);
+        if(isSearchDebugOn()){
+          pushDebugFeed('start '+[d.source,(d.theme&&String(d.theme))||(d.themeKey&&String(d.themeKey))||'',truncateTermProgress(d.term||'',72)].filter(Boolean).join(' · '));
+        }
+        updateSearchMeta();
+        return;
+      }
+      if(d.phase==='query'&&d.stage==='done'){
+        streamPhase='live';
+        poolMax=Math.max(poolMax,d.total||0);
+        if(isSearchDebugOn()&&d.source){
+          pushDebugFeed('done '+d.source+' added='+(d.added||0)+' total='+(d.total||0));
+        }
+        if(d.source==null||d.source===''){ updateSearchMeta(); return; }
+        if(d.sourceCounts && typeof d.sourceCounts==='object'){
+          logParts = {};
+          Object.keys(d.sourceCounts).sort().forEach(function(k){
+            var nk=normalizeProgressChipLabel(k);
+            logParts[nk]=(logParts[nk]||0)+d.sourceCounts[k];
+          });
+        }else{
+          var nk=normalizeProgressChipLabel(d.source);
+          logParts[nk]=(logParts[nk]||0)+(d.added||0);
+        }
+        renderSourceCounts();
+        updateSearchMeta();
+        return;
+      }
+    }
+    if(d.kind==='doneMeta'){
+      lastSearchDoneMeta=d;
+      return;
+    }
+    if(d.kind==='done'){
+      finish();
+      clearSearchUi();
+      try{
+        var merged=Object.assign({},lastSearchDoneMeta||{},d);
+        lastSearchDoneMeta=null;
+        renderSearchDiagnostics(merged);
+        var results=merged.results||[];
+        var requested=(typeof merged.requestedCount==='number'&&!isNaN(merged.requestedCount))?merged.requestedCount:lastSearchRequestedCount;
+        if(!results.length){setStatus('No results \\u2014 try different themes or archive.');setLog('');currentResults=[];document.getElementById('resultsSection').innerHTML='';}
+        else{
+          currentResults=results;
+          var srcs=merged.sources||{};
+          if(!srcs||Object.keys(srcs).length===0){
+            srcs={};
+            results.forEach(function(w){
+              if(!w) return;
+              var s=w.source;
+              if(s==null||s==='') s='Unknown';
+              srcs[s]=(srcs[s]||0)+1;
+            });
+          }
+          var nSources=Object.keys(srcs).length;
+          var tCount=merged.themeCount!=null?merged.themeCount:getActive().length;
+          var nArchQ=merged.archivesQueried!=null?merged.archivesQueried:null;
+          var scopeNote=(tCount?'\\u2003·\\u2003'+tCount+' theme'+(tCount!==1?'s':'')+'':'')+(nArchQ!=null?'\\u2003·\\u2003'+nArchQ+' archive'+(nArchQ!==1?'s':'')+' queried':'');
+          var msTot=merged.elapsedMs!=null?merged.elapsedMs:null;
+          var secStr=msTot!=null?('\\u2003·\\u2003'+Math.round(msTot/1000)+'s'):'';
+          var partial=results.length<requested||merged.complete===false;
+          var statusLine;
+          if(partial){
+            if(results.length>=requested&&merged.complete===false){
+              statusLine=results.length+' image'+(results.length!==1?'s':'')+' \\u2014 archive mix below target \\u2014 '+nSources+' collection'+(nSources!==1?'s':'')+scopeNote+secStr;
+            }else{
+              statusLine=results.length+' of '+requested+' images \\u2014 '+nSources+' collection'+(nSources!==1?'s':'')+scopeNote+secStr;
+            }
+          }else{
+            statusLine=results.length+' image'+(results.length!==1?'s':'')+' \\u2014 '+nSources+' collection'+(nSources!==1?'s':'')+' in this grid'+scopeNote+secStr;
+          }
+          setStatus(statusLine);
+          var finalParts=Object.keys(srcs).sort().map(function(s){return s+' \\xb7 '+srcs[s];});
+          var fg=finalParts.length?(partial?'Grid \\u2014 ':'Final grid \\u2014 ')+finalParts.join('\\u2003'):'';
+          if(tCount||nArchQ!=null||merged.sourceParam!=null){
+            var sc='Search scope \\u2014 ';
+            if(tCount) sc+=tCount+' theme'+(tCount!==1?'s':'');
+            if(nArchQ!=null) sc+=(tCount?'; ':'')+nArchQ+' backend'+(nArchQ!==1?'s':'')+' contacted (only collections above appear in the grid)';
+            if(merged.sourceParam!=null&&merged.sourceParam!=='') sc+=(tCount||nArchQ!=null?'; ':'')+'source='+merged.sourceParam;
+            fg=(fg?fg+'\\n':'')+sc+'.';
+          }
+          setLog(fg);
+          renderCards(results);
+          pushResultsToRecentFingerprints(results);
+        }
+      }catch(err){setStatus('Error loading results.');}
+      btn.disabled=false;
+      return;
+    }
+    if(d.kind==='error'){
+      finish();
+      clearSearchUi();
+      setStatus('Search failed: '+(d.message||'Unknown error'));
+      setLog('');
+      btn.disabled=false;
+    }
+  }
+  renderSearchLog();
+  updateSearchMeta();
+  abortCtl=new AbortController();
+  var nl=String.fromCharCode(10);
+  fetch(url,{signal:abortCtl.signal,credentials:'same-origin',headers:{'Accept':'text/event-stream'}}).then(function(resp){
+    if(!resp.ok){
+      finished=true;
+      clearSearchUi();
+      setStatus('Search failed (HTTP '+resp.status+')');
+      setLog('');
+      btn.disabled=false;
+      return;
+    }
+    var body=resp.body;
+    if(!body||typeof body.getReader!=='function'){
+      finished=true;
+      clearSearchUi();
+      setStatus('Streaming not supported in this browser');
+      btn.disabled=false;
+      return;
+    }
+    streamPhase='live';
+    metricsT0=Date.now();
+    searchFeedLines=[];
+    updateSearchMeta();
+    var reader=body.getReader();
+    var dec=new TextDecoder();
+    var sseLineBuf='';
+    var sseAcc=[];
+    function flushSseEvent(lines){
+      var parts=[];
+      for(var i=0;i<lines.length;i++){
+        var L=lines[i].trim();
+        if(L.charCodeAt(0)===0xfeff) L=L.slice(1);
+        var low=L.toLowerCase();
+        if(low.length>=5&&low.slice(0,5)==='data:') parts.push(L.slice(5).trim());
+      }
+      if(!parts.length)return;
+      var json=parts.join(nl);
+      try{ handleSseObj(normalizeSsePayload(JSON.parse(json))); }catch(e){
+        if(typeof console!=='undefined'&&console.error) console.error('SSE JSON',e,json);
+        var mx=document.getElementById('searchMeta');if(mx) mx.textContent='Parse error \\u2014 see console';
+        pushSearchFeed('Bad server chunk');
+      }
+    }
+    function pump(){
+      reader.read().then(function(r){
+        if(finished)return;
+        if(r.done){
+          if(sseAcc.length) flushSseEvent(sseAcc);
+          if(!finished){
+            finish();
+            clearSearchUi();
+            setStatus('Stream ended before results');
+            btn.disabled=false;
+          }
+          return;
+        }
+        sseLineBuf+=dec.decode(r.value,{stream:true});
+        if(sseLineBuf.length&&sseLineBuf.charCodeAt(0)===0xfeff) sseLineBuf=sseLineBuf.slice(1);
+        sseLineBuf=sseLineBuf.split('\\r').join('');
+        for(;;){
+          var p=sseLineBuf.indexOf(nl);
+          if(p<0)break;
+          var line=sseLineBuf.slice(0,p);
+          sseLineBuf=sseLineBuf.slice(p+nl.length);
+          if(line===''){
+            flushSseEvent(sseAcc);
+            sseAcc=[];
+          }else{
+            sseAcc.push(line);
+          }
+        }
+        if(!finished) return pump();
+      }).catch(function(err){
+        if(err.name==='AbortError')return;
+        if(!finished){
+          finish();
+          clearSearchUi();
+          setStatus('Stream error: '+err.message);
+          setLog('');
+          btn.disabled=false;
+        }
+      });
+    }
+    return pump();
+  }).catch(function(err){
+    if(err.name==='AbortError')return;
+    if(!finished){
+      clearSearchUi();
+      setStatus('Cannot reach server. Is it running?');
+      setLog('');
+      btn.disabled=false;
+    }
+  });
+}
+
+// ── renderCards (final results only — grid appears once when search completes) ─
+function createResultCardElement(w,i){
+  var card=document.createElement('div');card.className='card';card.style.animationDelay=(i*0.06)+'s';
+  var thumb=w.thumbnailUrl||w.downloadUrl||'';var saved=isInCollection(w);
+  var imgHtml=(thumb&&(/^https?:\\/\\//.test(thumb)||/^\\//.test(thumb)))
+    ?'<div class="cimg"><img src="'+esc(thumb)+'" decoding="async"'+(i<12?' fetchpriority="high"':'')+imgReferrerPolicyAttr(w,thumb)+' onerror="this.parentNode.innerHTML=\\'<div class=cimg-ph cimg--tap onclick=&quot;openLightbox('+i+')&quot;>&#9775;</div>\\'" onclick="openLightbox('+i+')"></div>'
+    :'<div class="cimg cimg--tap" onclick="openLightbox('+i+')"><div class="cimg-ph">&#9775;</div></div>';
+  var thLbl=w._themeLabel?' <span class="ctheme">\\u2014 '+esc(w._themeLabel)+'</span>':'';
+  var dlBtn=w.downloadUrl?'<a class="bdl" href="'+esc(w.downloadUrl)+'" target="_blank" rel="noopener">Download</a>':'';
+  var srcBtn=w.sourceUrl?'<a class="bsrc" href="'+esc(w.sourceUrl)+'" target="_blank" rel="noopener">Archive</a>':'';
+  var saveBtn='<button class="bsave'+(saved?' saved':'')+'" onclick="toggleSave('+i+',this)">'+(saved?'\\u2665':'\\u2661')+'</button>';
+  card.innerHTML=imgHtml+'<div class="cbody"><div class="cbody-detail" tabindex="0" role="button" aria-label="Open full details and description" onclick="openLightbox('+i+')" onkeydown="if(event.key===\\'Enter\\'||event.key===\\' \\'){event.preventDefault();openLightbox('+i+');}"><div class="csource">'+esc(w.source||'')+thLbl+'</div><div class="ctitle">'+esc(w.title||'Untitled')+'</div><div class="cmeta">'+esc(w.artist||'')+(w.date?' \\xb7 '+esc(w.date):'')+'</div><div class="cdesc">'+(w.description?cardDescriptionPreview(w.description):'')+'</div></div><div class="cbtns">'+dlBtn+srcBtn+saveBtn+'</div></div>';
+  return card;
+}
+function renderCards(works){
+  currentResults=works;
+  var sec=document.getElementById('resultsSection');
+  sec.innerHTML='<div class="results-toolbar"><div class="results-header">Retrieved Artefacts</div><button class="tool-btn" onclick="exportResultsCSV()">Export CSV</button></div><div class="grid" id="grid"></div>';
+  var grid=document.getElementById('grid');
+  for(var i=0;i<works.length;i++){
+    grid.appendChild(createResultCardElement(works[i],i));
+  }
+}
+
+// ── Lightbox ──────────────────────────────────────────────────────────────────
+var lbWork=null;
+function openLightbox(idx){
+  var w=currentResults[idx];if(!w)return;lbWork=w;
+  setLightboxMedia(w);
+  document.getElementById('lbSrc').textContent=(w.source||'')+(w._themeLabel?' \\u2014 '+w._themeLabel:'');
+  document.getElementById('lbTitle').textContent=w.title||'Untitled';
+  document.getElementById('lbArtist').textContent=(w.artist||'')+(w.date?' \\xb7 '+w.date:'');
+  document.getElementById('lbDesc').textContent=descriptionForLightbox(w.description||'');
+  var dlA=document.getElementById('lbDl');dlA.href=w.downloadUrl||'#';dlA.style.display=w.downloadUrl?'':'none';
+  var arA=document.getElementById('lbArchive');arA.href=w.sourceUrl||'#';arA.style.display=w.sourceUrl?'':'none';
+  updateLbSaveBtn();
+  document.getElementById('lightbox').classList.add('open');document.body.style.overflow='hidden';
+}
+function closeLightbox(e){if(e.target===document.getElementById('lightbox'))closeLightboxDirect();}
+function closeLightboxDirect(){
+  document.getElementById('lightbox').classList.remove('open');
+  document.body.style.overflow='';
+  var emb=document.getElementById('lbEmbed');
+  if(emb){emb.src='';emb.setAttribute('hidden','');}
+  var img=document.getElementById('lbImg');
+  if(img){img.removeAttribute('src');img.style.display='';}
+  var wrap=document.getElementById('lbImgWrap');
+  if(wrap)wrap.classList.remove('lb-img--embed');
+}
+function lbToggleSave(){if(!lbWork)return;if(isInCollection(lbWork))removeFromCollection(lbWork);else addToCollection(lbWork);updateLbSaveBtn();renderCollection();}
+function updateLbSaveBtn(){var btn=document.getElementById('lbSaveBtn');var s=lbWork&&isInCollection(lbWork);btn.textContent=s?'\\u2665 Saved to Collection':'\\u2661 Save to Collection';btn.classList.toggle('saved',!!s);}
+document.addEventListener('keydown',function(e){if(e.key==='Escape')closeLightboxDirect();});
+
+// ── Collection ────────────────────────────────────────────────────────────────
+var collection=[];
+try{collection=JSON.parse(localStorage.getItem('iconotheca_coll')||'[]');}catch(e){}
+function collKey(w){return(w.downloadUrl||w.title||'').slice(0,80);}
+function isInCollection(w){var k=collKey(w);return collection.some(function(c){return collKey(c)===k;});}
+function addToCollection(w){if(!isInCollection(w)){collection.push(w);saveCollection();}}
+function removeFromCollection(w){var k=collKey(w);collection=collection.filter(function(c){return collKey(c)!==k;});saveCollection();}
+function saveCollection(){try{localStorage.setItem('iconotheca_coll',JSON.stringify(collection));}catch(e){}updateCollBadge();}
+function updateCollBadge(){document.getElementById('collBadge').textContent=collection.length;}
+function toggleSave(idx,btn){
+  var w=currentResults[idx];if(!w)return;
+  if(isInCollection(w)){removeFromCollection(w);btn.textContent='\\u2661';btn.classList.remove('saved');}
+  else{addToCollection(w);btn.textContent='\\u2665';btn.classList.add('saved');}
+  renderCollection();if(lbWork&&collKey(lbWork)===collKey(w))updateLbSaveBtn();
+}
+function toggleCollection(){document.getElementById('collPanel').classList.toggle('open');renderCollection();}
+function clearCollection(){if(!confirm('Clear all saved items?'))return;collection=[];saveCollection();renderCollection();}
+function renderCollection(){
+  var grid=document.getElementById('collGrid');
+  if(!collection.length){grid.innerHTML='<div class="coll-empty">No saved images yet.<br><br>Click \\u2661 on any result to save it here.</div>';return;}
+  grid.innerHTML=collection.map(function(w,i){
+    var thumb=w.thumbnailUrl||w.downloadUrl||'';
+    return '<div class="coll-item" onclick="openLbFromColl('+i+')"><img src="'+esc(thumb)+'" alt=""'+imgReferrerPolicyAttr(w,thumb)+' onerror="this.style.background=\\'var(--black3)\\'"><div class="coll-item-title">'+esc((w.title||'Untitled').slice(0,45))+'</div><button class="coll-item-remove" onclick="event.stopPropagation();removeColl('+i+')" title="Remove">\\xd7</button></div>';
+  }).join('');
+}
+function removeColl(idx){collection.splice(idx,1);saveCollection();renderCollection();}
+function openLbFromColl(idx){
+  lbWork=collection[idx];var w=lbWork;
+  setLightboxMedia(w);
+  document.getElementById('lbSrc').textContent=w.source||'';
+  document.getElementById('lbTitle').textContent=w.title||'Untitled';
+  document.getElementById('lbArtist').textContent=(w.artist||'')+(w.date?' \\xb7 '+w.date:'');
+  document.getElementById('lbDesc').textContent=descriptionForLightbox(w.description||'');
+  document.getElementById('lbDl').href=w.downloadUrl||'#';document.getElementById('lbArchive').href=w.sourceUrl||'#';
+  updateLbSaveBtn();document.getElementById('lightbox').classList.add('open');document.body.style.overflow='hidden';
+}
+
+// ── Export CSV ────────────────────────────────────────────────────────────────
+function exportResultsCSV(){exportCSVData(currentResults,'results');}
+function exportCSVCollection(){exportCSVData(collection,'collection');}
+function exportCSVData(rows,name){
+  if(!rows||!rows.length){alert('No items to export.');return;}
+  var lines=['"Title","Artist","Date","Source","Theme","Download URL","Archive URL"'];
+  rows.forEach(function(w){lines.push([w.title,w.artist,w.date,w.source,w._themeLabel||'',w.downloadUrl,w.sourceUrl].map(function(v){return '"'+String(v||'').replace(/"/g,'""')+'"';}).join(','));});
+  var blob=new Blob([lines.join('\\n')],{type:'text/csv'});
+  var a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='iconotheca-'+name+'.csv';a.click();
+}
+
+// ── Bundles ───────────────────────────────────────────────────────────────────
+var BUNDLES=[
+  {name:'Esoteric Sampler',    themes:['alchemy','astrology','hermetic','gnostic','ceremonial','divination','theosophy']},
+  {name:'Sacred East',         themes:['himalayan','buddhist','hindu','shinto','sufi','jain','mughal']},
+  {name:'Medieval Sacred',     themes:['medieval','manuscripts','byzantine','kabbalah','apocalypse','saints','chivalric']},
+  {name:'Ancient Mysteries',   themes:['ancient_egypt','ancient_greek','mesopotamian','minoan','persian','gnostic','funerary']},
+  {name:'Natural World',       themes:['botanical','zoological','anatomy','maps','bestiaries','prehistoric']},
+  {name:'Dark Arts',           themes:['witchcraft','demonology','monsters','vanitas','ceremonial','divination','romantic']},
+  {name:'Visionary Art',       themes:['romantic','visionary','symbolism','art_nouveau','engraving','mythology','faerie_art']},
+  {name:'Rosicrucian Path',    themes:['rosicrucian','natural_magic','alchemy','hermetic','freemasonry','ceremonial','enochian']},
+  {name:'Occult Revival',      themes:['theosophy','freemasonry','rosicrucian','ceremonial','divination','hermetic','hilma_af_klint']},
+  {name:'World Traditions',    themes:['west_african','mesoamerican','mughal','islamic','celtic','polynesian']},
+  {name:'Signs & Symbols',     themes:['iconography','heraldry','allegory','vanitas','freemasonry','kabbalah','sacred_geometry']},
+  {name:'Death & Beyond',      themes:['funerary','vanitas','demonology','apocalypse','monsters','ritual','underworld_mythology','seven_deadly_sins']},
+  {name:'Print Masters',       themes:['engraving','emblem','symbolism','art_nouveau','durer_passion','rembrandt_series','goya_series_expanded']},
+  {name:'Steppe & Nomad',      themes:['scythian','xiongnu','golden_horde','hunnic','sarmatian','siberian','eurasian_steppe']},
+  {name:'Norse & Slavic',      themes:['norse_mythology','slavic_mythology','celtic_mythology','faerie_art','dragon_serpent','hero_journey','tree_of_life']},
+  {name:'World Mythologies',   themes:['egyptian_mythology','mesopotamian_mythology','mesoamerican_mythology','african_mythology','chinese_mythology','japanese_mythology','hindu_mythology']},
+  {name:'The Sacred Feminine', themes:['great_goddess','faerie_art','paradise_garden','sun_moon_art','tree_of_life','witchcraft','ritual']},
+  {name:'Cosmic Vision',       themes:['cosmological_diagrams','sacred_geometry','tree_of_life','sun_moon_art','astrology','hermetic','labyrinth_symbolism']},
+  {name:'Hero & Monster',      themes:['hero_journey','dragon_serpent','underworld_mythology','monsters','labyrinth_symbolism','apocalypse_eschatology']},
+  {name:'Japanese Traditions', themes:['heian','nara','kamakura','edo','shinto','japanese_mythology']},
+  {name:'Esoteric Rebels',     themes:['chaos_magic','anthroposophy','martinism','enochian','theosophy','ceremonial','hermetic']},
+  {name:'Sin and Judgment',    themes:['seven_deadly_sins','apocalypse_eschatology','vanitas','demonology','funerary','monsters']},
+];
+function initBundles(){
+  var row=document.getElementById('bundlesRow');
+  BUNDLES.forEach(function(b){
+    var btn=document.createElement('button');btn.className='bundle-btn';btn.textContent=b.name;
+    btn.onclick=function(){
+      document.querySelectorAll('.themes-panel input[type=checkbox]').forEach(function(cb){cb.checked=false;});
+      b.themes.forEach(function(t){var cb=document.querySelector('.themes-panel input[value="'+t+'"]');if(cb)cb.checked=true;});
+      updatePreview();
+    };
+    row.appendChild(btn);
+  });
+}
+function doDiscover(){
+  var b=BUNDLES[Math.floor(Math.random()*BUNDLES.length)];
+  document.querySelectorAll('.themes-panel input[type=checkbox]').forEach(function(cb){cb.checked=false;});
+  b.themes.forEach(function(t){var cb=document.querySelector('.themes-panel input[value="'+t+'"]');if(cb)cb.checked=true;});
+  updatePreview();doSearch();
+}
+
+// ── Init ──────────────────────────────────────────────────────────────────────
+onArchiveModeChange();initBundles();updateCollBadge();renderCollection();
+</script>
+</body>
+</html>`;
+}
+
+// ── Print section summary ─────────────────────────────────────────────────────
+console.log('\nSections (UI, non-empty):');
+for (const [sec, list] of Object.entries(SECTIONS_UI)) {
+  console.log(`  ${sec}: ${list.length} themes`);
+}
+
+function escHtml(s) {
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}

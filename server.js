@@ -1,0 +1,547 @@
+#!/usr/bin/env node
+'use strict';
+
+/**
+ * Iconothica backend server
+ *
+ * Routes:
+ *   GET  /                     → serves public/index.html
+ *   GET  /api/search           → runs doSearch server-side, returns JSON
+ *   GET  /api/search/stream    → SSE; `done` includes clientDisconnected (true if client closed before completion)
+ *                                Deploy behind nginx: set proxy_read_timeout above the longest search (this server uses requestTimeout=0).
+ *   GET  /api/themes           → returns theme catalogue for UI dropdowns
+ *   GET  /proxy?url=<encoded>  → CORS proxy for image URLs
+ *   GET  /api/shop             → Etsy shop listings (cached JSON)
+ *   GET  /*                    → serves static files from public/
+ *
+ * Usage: node server.js
+ *        then open http://localhost:8000
+ */
+
+const http   = require('http');
+const https  = require('https');
+const zlib   = require('zlib');
+const urlMod = require('url');
+const fs     = require('fs');
+const path   = require('path');
+
+const PORT   = Number(process.env.PORT || 8000);
+const PUBLIC = path.join(__dirname, 'public');
+
+/** Normalised image URL fingerprints from the client session (cross-search dedup). */
+function parseExcludeFingerprints(qs) {
+  const ex = qs.exclude;
+  if (ex == null || ex === '') return new Set();
+  const raw = Array.isArray(ex) ? ex.join(',') : String(ex);
+  const parts = raw.split(',');
+  const out = new Set();
+  for (let i = 0; i < parts.length && out.size < 400; i++) {
+    let t = parts[i].trim();
+    if (!t) continue;
+    try {
+      t = decodeURIComponent(t.replace(/\+/g, ' '));
+    } catch (e) {
+      /* keep t */
+    }
+    if (t.length > 0 && t.length <= 130) out.add(t);
+  }
+  return out;
+}
+
+// Load repo-root .env into process.env (no extra dependency; does not override existing env)
+(function loadDotEnv() {
+  try {
+    const p = path.join(__dirname, '.env');
+    if (!fs.existsSync(p)) return;
+    const text = fs.readFileSync(p, 'utf8');
+    for (const line of text.split('\n')) {
+      const t = line.trim();
+      if (!t || t.startsWith('#')) continue;
+      const eq = t.indexOf('=');
+      if (eq < 1) continue;
+      const key = t.slice(0, eq).trim();
+      let val = t.slice(eq + 1).trim();
+      if ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith("'") && val.endsWith("'")))
+        val = val.slice(1, -1);
+      if (key && process.env[key] === undefined) process.env[key] = val;
+    }
+  } catch (e) {
+    console.warn('[env] could not load .env:', e.message);
+  }
+})();
+
+// ── Lazy-load search module (allows themes/sources to load once) ──────────────
+let _search = null;
+function getSearch() {
+  if (!_search) _search = require('./src/search');
+  return _search;
+}
+
+const { THEMES } = require('./src/config/themes');
+
+// ── MIME map ──────────────────────────────────────────────────────────────────
+const MIME = {
+  '.html': 'text/html; charset=utf-8',
+  '.js':   'text/javascript; charset=utf-8',
+  '.css':  'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.png':  'image/png',
+  '.jpg':  'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.gif':  'image/gif',
+  '.ico':  'image/x-icon',
+  '.svg':  'image/svg+xml',
+  '.woff2':'font/woff2',
+  '.woff': 'font/woff',
+};
+
+// ── Per-host concurrency gate ─────────────────────────────────────────────────
+const HOST_CONCURRENCY = { 'upload.wikimedia.org': 10, 'api.europeana.eu': 8 };
+const hostActive = {};
+const hostQueue  = {};
+
+function withHostGate(hostname, work) {
+  const limit = HOST_CONCURRENCY[hostname];
+  if (!limit) { work(function(){}); return; }
+  if (hostActive[hostname] == null) hostActive[hostname] = 0;
+  if (!hostQueue[hostname])  hostQueue[hostname]  = [];
+  function tryRun() {
+    if (hostActive[hostname] < limit) {
+      hostActive[hostname]++;
+      work(function release() {
+        hostActive[hostname]--;
+        if (hostQueue[hostname].length) hostQueue[hostname].shift()();
+      });
+    } else {
+      hostQueue[hostname].push(tryRun);
+    }
+  }
+  tryRun();
+}
+
+// ── Response helpers ──────────────────────────────────────────────────────────
+function cors(res) {
+  res.setHeader('Access-Control-Allow-Origin',  '*');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+}
+
+function jsonOk(res, data) {
+  cors(res);
+  res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+  res.end(typeof data === 'string' ? data : JSON.stringify(data));
+}
+
+function jsonErr(res, code, msg) {
+  cors(res);
+  res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8' });
+  res.end(JSON.stringify({ error: msg }));
+}
+
+// ── Static file serving ───────────────────────────────────────────────────────
+function serveStatic(req, res) {
+  let reqPath = urlMod.parse(req.url).pathname || '/';
+  if (reqPath === '/') reqPath = '/index.html';
+
+  if (reqPath === '/favicon.ico') {
+    const favPng = path.join(PUBLIC, 'logo.png');
+    fs.readFile(favPng, (err, data) => {
+      cors(res);
+      if (err) {
+        res.writeHead(204, { 'Cache-Control': 'public, max-age=3600' });
+        res.end();
+        return;
+      }
+      res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'public, max-age=86400' });
+      res.end(data);
+    });
+    return;
+  }
+
+  const filePath = path.join(PUBLIC, reqPath.replace(/^\/+/, ''));
+  if (!filePath.startsWith(PUBLIC)) { res.writeHead(403); res.end(); return; }
+
+  fs.readFile(filePath, (err, data) => {
+    if (err) {
+      res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+      res.end('Not found: ' + reqPath);
+      return;
+    }
+    const ext = path.extname(filePath).toLowerCase();
+    cors(res);
+    res.writeHead(200, { 'Content-Type': MIME[ext] || 'application/octet-stream' });
+    res.end(data);
+  });
+}
+
+// ── /proxy route ──────────────────────────────────────────────────────────────
+/** Walk Europeana thumbnail JSON for any https URL that looks like an image or CDN. */
+function pickImageUrlFromEuropeanaJson(obj, depth) {
+  if (depth > 14) return null;
+  if (typeof obj === 'string') {
+    if (/^https?:\/\//i.test(obj) && (/\.(jpe?g|png|gif|webp|tif|svg)(\?|$)/i.test(obj) || /europeana\.eu|amazonaws\.com|cloudfront/i.test(obj)))
+      return obj;
+    return null;
+  }
+  if (obj && typeof obj === 'object') {
+    if (Array.isArray(obj)) {
+      for (let i = 0; i < obj.length; i++) {
+        const r = pickImageUrlFromEuropeanaJson(obj[i], depth + 1);
+        if (r) return r;
+      }
+      return null;
+    }
+    const keys = ['url', 'URL', 'thumbnail', 'imageUrl', 'src', 'href', 'location', 'value'];
+    for (let k = 0; k < keys.length; k++) {
+      if (typeof obj[keys[k]] === 'string') {
+        const r = pickImageUrlFromEuropeanaJson(obj[keys[k]], depth + 1);
+        if (r) return r;
+      }
+    }
+    for (const v of Object.values(obj)) {
+      const r = pickImageUrlFromEuropeanaJson(v, depth + 1);
+      if (r) return r;
+    }
+  }
+  return null;
+}
+
+function handleProxy(req, res) {
+  const parsed = urlMod.parse(req.url, true);
+  const target = parsed.query.url;
+  if (!target) return jsonOk(res, '{}');
+
+  let targetUrl;
+  try { targetUrl = new URL(target); } catch { return jsonOk(res, '{}'); }
+
+  const BLOCKED = new Set(['localhost', '127.0.0.1', '0.0.0.0', '::1']);
+  if (BLOCKED.has(targetUrl.hostname)) return jsonOk(res, '{}');
+
+  // Keep the original URL so we can redirect to it if we can't serve an image
+  const originalTarget = target;
+
+  let responded = false;
+  function onceRedirect() {
+    // Non-image content: redirect to the original URL so the browser can handle it
+    // (takes user to the museum page rather than showing empty JSON)
+    if (responded) return; responded = true;
+    cors(res);
+    res.writeHead(302, { 'Location': originalTarget, 'Cache-Control': 'no-store' });
+    res.end();
+  }
+  function onceImage(ct, body) {
+    if (responded) return; responded = true;
+    cors(res);
+    res.writeHead(200, { 'Content-Type': ct, 'Cache-Control': 'public, max-age=3600' });
+    res.end(body);
+  }
+
+  function fetchUrl(url, redirectsLeft, retryOnce) {
+    if (BLOCKED.has(url.hostname)) {
+      if (!responded) { responded = true; jsonOk(res, '{}'); }
+      return;
+    }
+
+    const lib = url.protocol === 'https:' ? https : http;
+    const isEuThumb = url.hostname === 'api.europeana.eu' && /thumbnail/i.test(url.pathname + (url.search || ''));
+    const browserLikeUa = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:121.0) Gecko/20100101 Firefox/121.0';
+    const isWmfImage =
+      url.hostname === 'upload.wikimedia.org'
+      || (url.hostname === 'commons.wikimedia.org' && /special:filepath/i.test(url.pathname));
+    const useBrowserFetch = isEuThumb || isWmfImage;
+    const options = {
+      hostname: url.hostname,
+      port:     url.port || (url.protocol === 'https:' ? 443 : 80),
+      path:     url.pathname + (url.search || ''),
+      method:   'GET',
+      rejectUnauthorized: false,
+      headers: {
+        'User-Agent': useBrowserFetch ? browserLikeUa : 'Mozilla/5.0 (compatible; IconoticaProxy/1.0)',
+        'Accept': useBrowserFetch
+          ? 'image/avif,image/webp,image/apng,image/*,*/*;q=0.8'
+          : 'application/json, image/*, */*;q=0.8',
+        'Accept-Encoding': 'gzip, deflate, br',
+        'Referer': isWmfImage ? 'https://commons.wikimedia.org/' : (url.origin + '/'),
+      },
+      timeout: 20000,
+    };
+
+    withHostGate(url.hostname, (release) => {
+      const upstream = lib.request(options, (upRes) => {
+        // Follow redirects (301/302/303/307/308)
+        if ([301,302,303,307,308].includes(upRes.statusCode) && upRes.headers.location && redirectsLeft > 0) {
+          upRes.resume();
+          release();
+          let nextUrl;
+          try { nextUrl = new URL(upRes.headers.location, url.href); } catch { return onceRedirect(); }
+          return fetchUrl(nextUrl, redirectsLeft - 1, retryOnce);
+        }
+        if (upRes.statusCode === 429 && retryOnce) {
+          upRes.resume();
+          release();
+          const wait = Math.min(Math.max(parseInt(upRes.headers['retry-after'] || '3', 10), 3), 10) * 1000;
+          console.warn('[proxy] 429 from', url.hostname, '— retrying in', wait / 1000, 's');
+          setTimeout(() => fetchUrl(url, redirectsLeft, false), wait);
+          return;
+        }
+        const encoding = upRes.headers['content-encoding'] || '';
+        const chunks = [];
+        let stream = upRes;
+        if (encoding === 'gzip')    stream = upRes.pipe(zlib.createGunzip());
+        else if (encoding === 'deflate') stream = upRes.pipe(zlib.createInflate());
+        else if (encoding === 'br') stream = upRes.pipe(zlib.createBrotliDecompress());
+        stream.on('data', (c) => chunks.push(c));
+        stream.on('end', () => {
+          release();
+          const body = Buffer.concat(chunks);
+          const ct = (upRes.headers['content-type'] || '').toLowerCase();
+          if (ct.startsWith('image/') || ct.startsWith('video/') || ct.startsWith('font/')) {
+            onceImage(ct, body); return;
+          }
+          // Europeana thumbnail-by-url.json often returns JSON with a nested image URL (or 200 JSON when Accept was wrong).
+          if (upRes.statusCode === 200 && body.length && body.length < 65536 && (ct.includes('json') || body[0] === 0x7b)) {
+            try {
+              const json = JSON.parse(body.toString('utf8'));
+              let next = json.url || json.URL || (json.thumbnail && typeof json.thumbnail === 'string' ? json.thumbnail : null);
+              if (!next) next = pickImageUrlFromEuropeanaJson(json);
+              if (typeof next === 'string' && /^https?:\/\//i.test(next) && redirectsLeft > 0) {
+                return fetchUrl(new URL(next), redirectsLeft - 1, retryOnce);
+              }
+            } catch (e) { /* fall through */ }
+          }
+          // Non-image response: redirect the browser to the original URL
+          // (user lands on the museum page rather than seeing empty JSON)
+          onceRedirect();
+        });
+        stream.on('error', () => { release(); onceRedirect(); });
+      });
+      upstream.on('timeout', () => { upstream.destroy(); release(); onceRedirect(); });
+      upstream.on('error', (e) => { console.warn('[proxy] error:', url.hostname, e.message); release(); onceRedirect(); });
+      upstream.end();
+    });
+  }
+
+  fetchUrl(targetUrl, 5, true);
+}
+
+// ── /api/shop — Etsy listings (cached) ────────────────────────────────────────
+async function handleShopApi(res) {
+  const { getShopListings } = require('./src/etsy-shop');
+  const data = await getShopListings();
+  cors(res);
+  res.writeHead(200, {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Cache-Control': 'public, max-age=60',
+  });
+  res.end(JSON.stringify(data));
+}
+
+// ── /api/themes route ─────────────────────────────────────────────────────────
+function handleThemes(res) {
+  const out = Object.entries(THEMES).map(([key, val]) => ({
+    key,
+    label: val.label,
+    group: val.group || null,
+  }));
+  jsonOk(res, out);
+}
+
+// ── /api/search route ─────────────────────────────────────────────────────────
+async function handleSearch(req, res) {
+  if (req.socket && typeof req.socket.setTimeout === 'function') req.socket.setTimeout(0);
+  if (typeof req.setTimeout === 'function') req.setTimeout(0);
+
+  const parsed = urlMod.parse(req.url, true);
+  const qs     = parsed.query;
+
+  const rawThemes = qs.themes || '';
+  const themes    = rawThemes.split(',').map(s => s.trim()).filter(Boolean);
+  const count     = Math.min(Math.max(parseInt(qs.count || '24', 10), 1), 96);
+  const source    = qs.source || 'all';
+
+  if (!themes.length) return jsonErr(res, 400, 'themes parameter required');
+
+  // Validate theme keys
+  const invalid = themes.filter(t => !THEMES[t]);
+  if (invalid.length) return jsonErr(res, 400, 'unknown themes: ' + invalid.join(', '));
+
+  try {
+    const { doSearch } = getSearch();
+    const recentUrlKeys = parseExcludeFingerprints(qs);
+    const result = await doSearch({ themes, count, source, recentUrlKeys });
+    jsonOk(res, result);
+  } catch (e) {
+    console.error('[search] error:', e);
+    jsonErr(res, 500, 'search failed: ' + (e.message || String(e)));
+  }
+}
+
+// ── /api/search/stream — SSE endpoint for live progress ──────────────────────
+async function handleSearchStream(req, res) {
+  if (req.socket && typeof req.socket.setTimeout === 'function') req.socket.setTimeout(0);
+  if (typeof req.setTimeout === 'function') req.setTimeout(0);
+
+  const parsed = urlMod.parse(req.url, true);
+  const qs     = parsed.query;
+
+  const themes = (qs.themes || '').split(',').map(s => s.trim()).filter(Boolean);
+  const count  = Math.min(Math.max(parseInt(qs.count  || '24', 10), 1), 96);
+  const source = qs.source || 'all';
+  const traceApi = qs.trace === '1' || qs.trace === 'true';
+
+  if (!themes.length) { res.writeHead(400); res.end(); return; }
+
+  cors(res);
+  res.writeHead(200, {
+    'Content-Type':    'text/event-stream; charset=utf-8',
+    'Cache-Control':   'no-cache',
+    'Connection':      'keep-alive',
+    'X-Accel-Buffering':'no',
+  });
+  if (typeof res.flushHeaders === 'function') res.flushHeaders();
+  if (req.socket && typeof req.socket.setNoDelay === 'function') {
+    req.socket.setNoDelay(true);
+  }
+
+  let closed = false;
+  req.on('close', () => { closed = true; });
+
+  // Keep connection alive
+  const heartbeat = setInterval(() => { if (!closed) res.write(':ping\n\n'); }, 4000);
+
+  // Default SSE `data:` only (no custom `event:` names) — some browsers/proxies never deliver
+  // named events to EventSource.addEventListener('searchprogress'), so the UI stuck on "Connecting…".
+  function sseData(obj) {
+    if (!closed) res.write('data: ' + JSON.stringify(obj) + '\n\n');
+  }
+
+  const streamT0 = Date.now();
+  const tickEveryMs = 1500;
+  const tickIv = setInterval(() => {
+    if (closed) return;
+    sseData({ kind: 'tick', elapsedMs: Date.now() - streamT0, note: 'search in progress' });
+  }, tickEveryMs);
+
+  function onProgress(info) {
+    sseData(Object.assign({ kind: 'progress' }, info));
+  }
+
+  /** Explicit copy for first SSE line — avoids spread/omit quirks and keeps diagnostics tiny vs `results`. */
+  function pickDoneMetaPayload(result, clientDisconnected) {
+    const o = {
+      kind: 'doneMeta',
+      clientDisconnected,
+      requestedCount: result.requestedCount,
+      complete: result.complete,
+      assembledCount: result.assembledCount,
+      elapsedMs: result.elapsedMs,
+      themeCount: result.themeCount,
+      archivesQueried: result.archivesQueried,
+      sourceParam: result.sourceParam,
+      sources: result.sources,
+      totalBuckets: result.totalBuckets,
+      distinctSourcesInBuckets: result.distinctSourcesInBuckets,
+      distinctSourcesInAssembly: result.distinctSourcesInAssembly,
+      minDistinctSourcesRequired: result.minDistinctSourcesRequired,
+      fetchersNeverAttempted: result.fetchersNeverAttempted,
+      timedQueryCalls: result.timedQueryCalls,
+      timedQueryNonEmpty: result.timedQueryNonEmpty,
+      timedQueryEmpty: result.timedQueryEmpty,
+      timedQueryTimeouts: result.timedQueryTimeouts,
+      timedQueryErrors: result.timedQueryErrors,
+      timeCapHit: result.timeCapHit,
+      poolStats: result.poolStats,
+      duplicateRejectApprox: result.duplicateRejectApprox,
+      fetcherStats: result.fetcherStats,
+      perThemeBulkPoolDedup: result.perThemeBulkPoolDedup,
+      completionFuseEarlyEndMs: result.completionFuseEarlyEndMs,
+      completionFuseLateEndMs: result.completionFuseLateEndMs,
+      searchProfile: result.searchProfile,
+      incompleteReason: result.incompleteReason,
+      usedFrozenGrid: result.usedFrozenGrid,
+      uniqueUrlsInPool: result.uniqueUrlsInPool,
+      bucketSizesBySource: result.bucketSizesBySource,
+      themeRowsInPool: result.themeRowsInPool,
+      themesWithZeroHits: result.themesWithZeroHits,
+      themesWithZeroHitsCount: result.themesWithZeroHitsCount,
+      seenKeysCount: result.seenKeysCount,
+      mandatoryStragglerWavesRun: result.mandatoryStragglerWavesRun,
+      mandatoryStragglerWavesCap: result.mandatoryStragglerWavesCap,
+      apiHttpTrace: result.apiHttpTrace,
+      queryTermAudit: result.queryTermAudit,
+      sourceCountsByFetcher: result.sourceCountsByFetcher,
+    };
+    return o;
+  }
+
+  try {
+    if (!closed) res.write(': stream open\n\n');
+    sseData({ kind: 'progress', phase: 'connect' });
+    // Immediate data event so the UI leaves "Reading stream…" before sync require() or first API work.
+    sseData({ kind: 'tick', elapsedMs: 0, note: 'search in progress' });
+    const { doSearch } = getSearch();
+    const recentUrlKeys = parseExcludeFingerprints(qs);
+    // Single payload on completion — no streaming of partial grids or early events (keeps one clear result moment).
+    const result = await doSearch({ themes, count, source, onProgress, traceApi, recentUrlKeys });
+    clearInterval(heartbeat);
+    clearInterval(tickIv);
+    sseData(pickDoneMetaPayload(result, closed));
+    sseData(Object.assign({ kind: 'done', clientDisconnected: closed }, result));
+    res.end();
+  } catch (e) {
+    clearInterval(heartbeat);
+    clearInterval(tickIv);
+    console.error('[stream] error:', e);
+    sseData({ kind: 'error', message: e.message || 'search failed' });
+    res.end();
+  }
+}
+
+// ── Main HTTP server ──────────────────────────────────────────────────────────
+const server = http.createServer((req, res) => {
+  if (req.method === 'OPTIONS') {
+    cors(res);
+    res.writeHead(204);
+    return res.end();
+  }
+
+  const pathname = urlMod.parse(req.url).pathname;
+
+  if (pathname === '/proxy')              return handleProxy(req, res);
+  if (pathname === '/api/themes')         return handleThemes(res);
+  if (pathname === '/api/shop')           return handleShopApi(res).catch((e) => {
+    console.error('[shop]', e);
+    jsonErr(res, 500, e.message || 'shop api failed');
+  });
+  if (pathname === '/api/search/stream')  return handleSearchStream(req, res).catch(e => {
+    console.error('[unhandled stream]', e);
+  });
+  if (pathname === '/api/search')         return handleSearch(req, res).catch(e => {
+    console.error('[unhandled]', e);
+    jsonErr(res, 500, 'internal error');
+  });
+
+  serveStatic(req, res);
+});
+
+// Multi-minute doSearch() does not write bytes on this socket until completion — Node's default
+// requestTimeout (often 5 min) can abort "stuck" requests and makes searches look like they "gave up early".
+server.requestTimeout = 0;
+server.headersTimeout = 0;
+
+server.listen(PORT, '0.0.0.0', () => {
+  console.log('');
+  console.log('  ╔══════════════════════════════════════════╗');
+  console.log('  ║   Iconothica is running!                 ║');
+  console.log('  ║   http://localhost:' + PORT + '                  ║');
+  console.log('  ╚══════════════════════════════════════════╝');
+  console.log('');
+  console.log('  Press Ctrl+C to stop.');
+  console.log('');
+  try {
+    getSearch();
+    console.log('  Search module preloaded (first /stream request will not block on require).');
+  } catch (e) {
+    console.error('  [search] preload failed:', e.message || e);
+  }
+});

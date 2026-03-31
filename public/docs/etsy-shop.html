@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Etsy shop API setup</title>
+<style>
+  body { font-family: system-ui, sans-serif; max-width: 640px; margin: 2rem auto; padding: 0 1rem; line-height: 1.5; color: #222; }
+  code { background: #f4f4f4; padding: 0.1em 0.35em; border-radius: 4px; font-size: 0.9em; }
+  h1 { font-size: 1.25rem; }
+</style>
+</head>
+<body>
+<h1>Connecting the Shop page to Etsy</h1>
+<p><strong>CSV (no API):</strong> Place your Etsy seller listings export as <code>data/etsy-listings.csv</code> in the project. If that file exists and has rows, the Shop page uses it and does not need API credentials. Optional: canonical links in <code>data/etsy-listing-urls.xls</code> (Title / URL columns); run <code>npm install</code> once so the server can read it. Otherwise “View on Etsy” uses your shop’s search with the listing title; set <code>ETSY_SHOP_NAME</code> to your shop slug if it is not the default.</p>
+<p><strong>API:</strong> If the CSV file is missing or empty, the Shop tab reads active listings via the <a href="https://developers.etsy.com/documentation/">Etsy Open API v3</a>. Set these environment variables before starting <code>server.js</code>:</p>
+<ul>
+  <li><code>ETSY_KEYSTRING</code> — your app’s keystring from the Etsy developer dashboard.</li>
+  <li><code>ETSY_SHARED_SECRET</code> — paired with the keystring; the server sends <code>x-api-key: keystring:secret</code> (recommended / soon required by Etsy).</li>
+  <li><code>ETSY_ACCESS_TOKEN</code> — OAuth 2.0 access token with permission to read your shop listings (e.g. <code>listings_r</code> scope). Tokens expire; use refresh flow as documented by Etsy.</li>
+  <li><code>ETSY_SHOP_ID</code> — optional numeric shop id. If omitted, the server resolves the shop by <code>ETSY_SHOP_NAME</code> (default <code>CREA888ION</code>).</li>
+</ul>
+<p>Listings are cached under <code>data/etsy-cache.json</code> for 15 minutes to limit API calls.</p>
+<p><a href="/shop.html">Back to Shop</a> · <a href="/">Discover</a></p>
+</body>
+</html>
