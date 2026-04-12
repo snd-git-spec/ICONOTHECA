@@ -1,6 +1,6 @@
 'use strict';
 
-const { fetchWikimedia, fetchRijks } = require('../../sources');
+const { fetchWikimedia, fetchMfa, fetchRijks } = require('../../sources');
 const { effectiveQueryTerm } = require('../terms/fetcher-term-jitter');
 const { getDryCaps } = require('./search-policy');
 
@@ -30,30 +30,44 @@ const { getDryCaps } = require('./search-policy');
  * @param {function} d.nextQuerySeq
  * @param {object} d.fetcherRowsAccepted — mutated in place
  * @param {function|null|undefined} d.afterTask — optional hook: ({ fnName, themeKey, added }) => void
+ * @param {function|null|undefined} d.onTaskSkippedDryStreak — optional: dry-streak gate skipped a scheduled task
+ * @param {function|null|undefined} d.onTaskIngest — optional: ({ fnName, themeKey, rawRows, poolAdds }) after bucket adds
  */
 function createMakeTask(d) {
   return function makeTask(fn_, k_, term_, capMs, skipRel_, rowN, noJitter) {
     var n = rowN != null ? rowN : d.fetchN;
-    var effectiveCap = (fn_ === fetchWikimedia) ? d.wikiTimedQueryCap : capMs;
+    var effectiveCap = (fn_ === fetchWikimedia || fn_ === fetchMfa) ? d.wikiTimedQueryCap : capMs;
     return function() {
       var apiTerm = term_;
-      if (!noJitter && !d.singleArchive && d.N > 1 && term_ != null && term_ !== '') {
-        apiTerm = effectiveQueryTerm(k_, String(term_), fn_.name, d.runSalt);
+      // Single-theme (N=1) must still jitter: otherwise every museum gets the same niche bulkTermPick
+      // (e.g. "bacstrom zodiac") with no anchor substitution — 0-hit pool for tens of seconds.
+      if (!noJitter && !d.singleArchive && term_ != null && term_ !== ''
+        && (d.N > 1 || d.ultraFocus)) {
+        apiTerm = effectiveQueryTerm(k_, String(term_), fn_.name, d.runSalt, { ultraFocus: d.ultraFocus });
       }
       var fnName = fn_ && fn_.name;
       // Skip repeated HTTP when a fetcher already returned nothing several times (section + few-themes multi + bulk wide).
       var sectionTight = !d.bulkRecallMode && !d.singleArchive && d.N > 8
         && (d.ultraFocus || d.sectionQuick);
       var fewMultiTight = !d.bulkRecallMode && !d.singleArchive && d.N >= 3 && d.N <= 8;
+      /** Single-theme “all sources” runs otherwise never hit hard dry-skip (N is not 3–8), so dead museums
+       *  each burn ~1k timedQuery calls while one IIIF source fills the grid. */
+      var singleThemeUltraTight = !d.bulkRecallMode && !d.singleArchive && d.N === 1 && d.ultraFocus;
       var tightDry = sectionTight || fewMultiTight;
       var bulkWideDry = d.bulkRecallMode && !d.singleArchive && d.N > 8;
       var caps = getDryCaps(d.riskPolicy, fnName);
       var dryCapWiki = tightDry ? caps.wiki : bulkWideDry ? 3 : caps.wiki;
       var dryCapOther = tightDry ? caps.other : bulkWideDry ? 2 : caps.other;
-      var dryCap = (fnName === 'fetchWikimedia' || fnName === 'fetchWikimediaCategory') ? dryCapWiki : dryCapOther;
+      var dryCap = (fnName === 'fetchWikimedia' || fnName === 'fetchWikimediaCategory' || fnName === 'fetchMfa') ? dryCapWiki : dryCapOther;
+      // Single-theme: balanced tier allows 4–6 dry waves per fetcher — too slow when 20+ museums never add rows.
+      if (singleThemeUltraTight) {
+        dryCap = (fnName === 'fetchWikimedia' || fnName === 'fetchWikimediaCategory' || fnName === 'fetchMfa')
+          ? Math.min(dryCap, 3)
+          : Math.min(dryCap, 2);
+      }
       // Count-critical section-wide runs should deprioritize dry sources via ring ordering, not skip them.
       // Hard skipping after a handful of misses is a direct cause of underfilled grids.
-      var allowHardDrySkip = bulkWideDry || fewMultiTight;
+      var allowHardDrySkip = bulkWideDry || fewMultiTight || singleThemeUltraTight;
       if (allowHardDrySkip && fnName
         && !d.getDesperateMode() && !d.getRelaxMultiFill()) {
         // Always enforce tight dry caps; late saturation no longer multiplies them.
@@ -65,11 +79,12 @@ function createMakeTask(d) {
           d.markFetcherAttempted(fn_);
           if (!themeDry && d.fetcherScheduleOmit) d.fetcherScheduleOmit[fnName] = true;
           if (d.afterTask) d.afterTask({ fnName: fnName, themeKey: k_, added: 0 });
+          if (d.onTaskSkippedDryStreak) d.onTaskSkippedDryStreak();
           return Promise.resolve();
         }
       }
       var qSeq = d.nextQuerySeq();
-      d.emitQueryStart(fn_, k_, apiTerm != null ? apiTerm : '', qSeq);
+      d.emitQueryStart(fn_, k_, apiTerm != null ? apiTerm : '', qSeq, term_);
       var args = (fn_ === fetchRijks) ? [apiTerm, n, k_] : [apiTerm, n];
       function runOnce(ms) {
         return d.timedQueryInstrumented(fn_, args, ms);
@@ -100,11 +115,15 @@ function createMakeTask(d) {
         ? first.then(bulkEmptyRetries).then(bulkEmptyRetries2).then(bulkEmptyRetries3)
         : first;
       return afterRetries.then(function(set) {
+        var rawRows = Array.isArray(set) ? set.length : 0;
         var before = d.totalBuckets();
         // Always pass apiTerm: skipRelevance relaxes MUST_MATCH via token/glossary paths in
         // passesMultiArchiveRelevance — null here broke those paths for N=5–8 and skip-rel tasks.
         set.forEach(function(w){ d.bucketAdd(w, k_, apiTerm, skipRel_, fn_); });
         var added = d.totalBuckets() - before;
+        if (d.onTaskIngest) {
+          d.onTaskIngest({ fnName: fnName, themeKey: k_, rawRows: rawRows, poolAdds: added });
+        }
         if (fnName) {
           var tk = k_;
           var ftd = d.fetcherThemeDryAdds;
@@ -122,7 +141,7 @@ function createMakeTask(d) {
           d.fetcherRowsAccepted[fn_.name] = (d.fetcherRowsAccepted[fn_.name] || 0) + added;
         }
         if (d.afterTask) d.afterTask({ fnName: fnName, themeKey: k_, added: added });
-        d.emitProgress(fn_, k_, apiTerm != null ? apiTerm : '', added, qSeq);
+        d.emitProgress(fn_, k_, apiTerm != null ? apiTerm : '', added, qSeq, { rawRows: rawRows });
       });
     };
   };

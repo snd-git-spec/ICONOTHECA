@@ -13,6 +13,10 @@ var GENERIC_CATALOG_WORD = new Set([
 // ── Positive alternations (compiled once; grouped for review — joins preserve legacy behavior) ──
 var ASTROLOGY_POSITIVE_PARTS = [
   'zodiac|horoscope|astrolab|planisphere|constellation',
+  // Bare “astrology / astrological / astrologer” — Wellcome + many IIIF titles use this; the old list only had
+  // “astrolab…” so strong manuscript rows failed the final positive gate and were dropped as noise (pool 0).
+  '\\bastrolog(?:y|ical|er)?\\b',
+  'jyotish|jyotisha|navagraha|nakshatra|\\bkarka\\b|vedic astrology|indian astrology|rāśi|\\brashi\\b',
   'celestial (chart|map|globe|sphere|atlas)',
   'star (chart|atlas|map)',
   'tycho brahe|uranienborg|sternzeichen|geomantic|melothesia|homo signorum|zodiac man',
@@ -25,6 +29,9 @@ var ASTROLOGY_POSITIVE_PARTS = [
   'clavius.*sphaer|de sphaera|apian.*astronomicum|brahe|piranesi.*zodiac|deutsche fotothek.*stern|viscera.*zodiac',
   'orion\\.',
   'eclipse|lunar node|kalenderstav|arabic geomantic|zodiac wheel|iskandar|book of birth|navagraha|navagrahas|nine planets|jupiter and signs|tierkreiszeichen|sphaera mundi|burritt|geography of the heavens|firmaments of the universe|e-series tarocchi|tarocchi.*firmament|wellcome.*zodiac|text and astrolabe|golden number.*moon|medieval calendar.*horoscope',
+  // Museum metadata often says “astronomy / astronomical” without “zodiac” — theme label is Astrology & Astronomical Art.
+  '\\bastronom(?:ical|y)\\s+(?:illustration|diagram|engraving|print|plate|drawing|chart|atlas|manuscript|table|instrument|model|painting|watercolour|watercolor|mezzotint|lithograph|observation|work|treatise)\\b',
+  '\\bastronomical art\\b|\\bcelestial cartograph|history of astronomy|science of astronomy|\\bstar (atlas|map)\\b|\\bsky atlas\\b|\\bobservatory\\b.{0,100}\\b(plate|engraving|print|drawing|illustration|view|interior|exterior|building)\\b',
 ];
 var _astrologyPositiveRe = new RegExp(ASTROLOGY_POSITIVE_PARTS.join('|'), 'i');
 
@@ -33,7 +40,7 @@ var EGYPT_POSITIVE_PARTS = [
   'tutankhamun|tutankhamen|hatshepsut|ramesses|ramses|amenhotep|akhenaten|nefertiti|thutmose|amenemhat|senusret|snefru|khufu|khafre|menkaure|narmer|hieroglyph|egyptian hieroglyph|department of egyptian|egyptian art|antiquit[ée]s [ée]gyptiennes|ägyptisch|egyptisch|egizio|egyptology',
   'reign of|dynasty|old kingdom|middle kingdom|new kingdom|late period|ptolemaic|third intermediate|heqanakht|nebamun|menna|ramose|foundation deposit|embalming cache|teti|\\bpepi\\b|senwosret|montuhotep|mentuhotep|puyemre|tt\\s*39|facsimile.*egypt',
   '\\bca\\.?\\s*\\d{3,4}\\s*[-–]\\s*\\d{0,4}\\s*b\\.?\\s*c\\.|\\bca\\.?\\s*\\d{3,4}\\s*b\\.?\\s*c\\.|\\bb\\.?\\s*c\\.?\\s*\\d{3,4}|\\bbce\\b|\\d{1,4}\\s*a\\.?\\s*h\\.?\\s*\\/\\s*\\d',
-  '\\begypt\\b|\\begyptian\\b|\\bosiris\\b|\\bhorus\\b|\\bisis\\b|\\banubis\\b|\\bnile\\b|\\bpyramid\\b|\\bsphinx\\b|\\bscarab\\b|\\bmummy\\b|\\bpapyrus\\b|\\bamun\\b|\\bthoth\\b|\\bhathor\\b|\\bsekhmet\\b|\\bbastet\\b|\\bptah\\b|\\bnut\\b|\\bgeb\\b|\\bcleopatra\\b|\\bcartouche\\b|\\bobelisk\\b|\\bptolem\\b|\\bra\\b',
+  '\\begypt\\b|\\begyptian\\b|\\bosiris\\b|\\bhorus\\b|\\bisis\\b|\\banubis\\b|\\bnile\\b|\\bpyramid\\b|\\bsphinx\\b|\\bscarab\\b|\\bmummy\\b|\\bpapyrus\\b|\\bamun\\b|\\bthoth\\b|\\bhathor\\b|\\bsekhmet\\b|\\bbastet\\b|\\bptah\\b|\\bnut\\b|\\bgeb\\b|\\bcleopatra\\b|\\bcartouche\\b|\\bobelisk\\b|\\bptolem\\b|\\bra\\b|\\begyptian gods?\\b|\\bgods? of egypt\\b',
 ];
 var _egyptPositiveRe = new RegExp(EGYPT_POSITIVE_PARTS.join('|'), 'i');
 
@@ -279,6 +286,9 @@ function freemasonryNoiseReject(text) {
  */
 function witchcraftNoiseReject(text) {
   var t = (text || '').toLowerCase();
+  // Continental metadata + trial imagery often lack English "witch" (Europeana/BSB).
+  if (/\b(witch\s*trial|hexe|hexen|hexenverfolg|hexenprozess|brujer[ií]a|stregheri|inquisition\b.*\b(witch|hex)|malefic|ducking stool|witch\s*finder|pendle|salem)\b/i.test(t))
+    return false;
   if (/(witch|witchcraft|witches\b|sabbath|black mass|hex\b|curses?\b|grimoire|warlock|cauldron|broomstick|necromanc|sorcery|sorceress|sorcerer|maleficium|aquelarre|malleus maleficarum|folk magic|magic spell|devil compact|hans baldung.*witch|francisco goya.*sabat|goya.*aquelarre)/i.test(t))
     return false;
   if (/\bconjur/i.test(t) && /(devil|demon|spirit|spell)/i.test(t)) return false;
@@ -423,6 +433,12 @@ function ancientEgyptNoiseReject(text) {
   if (/\b(mascot|regiment'?s mascot)\b/i.test(t) && /\b(british volunteer|world war|western front)\b/i.test(t) && !/\b(egypt|cairo|nile|karnak|thebes|pharaoh)\b/i.test(t)) return true;
   // Modern cosmetic / fashion objects tagged “Egyptian” cosmetically.
   if (/\bcosmetic case\b/i.test(t) && !/(kohl|khol|faience|pharaoh|tomb|ancient egypt|egyptian cosmetic|new kingdom|ptolemaic)/i.test(t)) return true;
+
+  // Museum catalog lines: sparse titles often lack deity names but are still on-theme.
+  if (/\begyptian (antiquities|sculpture|statuette|statue|relief|stela|stele|minor arts|jewellery|jewelry|faience|bronze|wood|stone|vessel|amulet|beadwork)\b/i.test(t)) return false;
+  if (/\b(department of egyptian|egyptian art gallery|gallery of egyptian|egyptian collection|museum of egyptian)\b/i.test(t)) return false;
+  if (/\b(cairo|luxor|karnak|giza|saqqara|abydos|dendera|edfu|esna|thebes|memphis|elephantine)\b/i.test(t)
+    && /\b(museum|excavat|antiquit|dynasty|bce|b\.?c\.e?|kingdom|period|tomb|temple)\b/i.test(t)) return false;
 
   // Strong Egyptology / pharaonic or MUST_MATCH anchor — keep; else drop (no dead “keep” branch).
   if (_egyptPositiveRe.test(t)) return false;

@@ -195,8 +195,6 @@ module.exports = [
   "relief panel astrology tibetan",
   "astrology tibetan cameo impression",
   "cameo impression astrology tibetan",
-  "astrology tibetan gem engraving",
-  "gem engraving astrology tibetan",
   "astrology tibetan glyptic art",
   "glyptic art astrology tibetan",
   "astrology tibetan votive offering",

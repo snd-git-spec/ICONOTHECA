@@ -73,10 +73,58 @@ function normalizedSeriesWorkTitle(title) {
 }
 
 /**
+ * Collapse Wikimedia/Flickr-style near-duplicate titles (same work, crop/detail/part variants, distinct URLs).
+ * Returns a stable lowercase key or '' when too short / too generic to dedupe safely.
+ */
+function normalizeAggregatorTitleKey(raw) {
+  var t = String(raw || '')
+    .replace(/<[^>]*>/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toLowerCase();
+  if (t.length < 12) return '';
+  // URL-shaped metadata (tests and some APIs): do not strip "-123" / "(2)" segments — those are path tokens, not
+  // human title suffixes like "Diagram (detail 2)".
+  if (/^https?:\/\//i.test(t)) {
+    var u = t.split('#')[0].split('?')[0].replace(/\/+$/, '');
+    if (u.length < 12) return '';
+    return u.slice(0, 160);
+  }
+  t = t.replace(/^file:\s*/i, '');
+  t = t.replace(/\.(jpe?g|png|gif|webp|svg|tiff?)\b.*$/i, '');
+  var prev;
+  for (var _pass = 0; _pass < 6; _pass++) {
+    prev = t;
+    t = t
+      .replace(/\s*[\[\(](?:detail|crop|close[\s-]*up|fragment|part|section|detail\s+of)\s*\d*\s*[\]\)]\s*$/i, '')
+      .replace(/\s*[\-_–—]\s*(?:detail|crop|close[\s-]*up|fragment|part|section)\s*\d*\s*$/i, '')
+      .replace(/\s+(?:detail|crop|fragment)\s*[\[\(]?\s*\d+\s*[\]\)]?\s*$/i, '')
+      .replace(/\s*[\[\(]?\s*(?:no\.?|№|#)\s*\d+\s*[\]\)]?\s*$/i, '')
+      .replace(/\s*[\[\(]\s*\d{1,4}\s*[\]\)]\s*$/i, '')
+      .replace(/\s*[_\-–—]\s*\d{1,4}\s*$/i, '')
+      .replace(/\s+(?:i{1,3}|[ivxlcdm]+)\s*$/i, '')
+      .replace(/\s*[,:;]\s*(?:detail|crop|fragment)\s*$/i, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+    if (t === prev) break;
+  }
+  t = t.replace(/^(the|a|an|de|la|le|les|el|das|die|der|ein|eine)\s+/i, '').trim();
+  if (t.length < 12) return '';
+  return t.slice(0, 160);
+}
+
+function isAggregatorTitleDedupSource(src) {
+  return /^Wikimedia Commons/i.test(String(src || '')) || /^Flickr Commons/i.test(String(src || ''));
+}
+
+/**
  * Multi-archive relevance only (BAD_* / anatomy already applied in _passesCommonFilters).
  */
 function passesMultiArchiveRelevance(w, themeKey, term, skipRelevance, bulkRecallMode) {
   if (!themeKey) return true;
+  // Curated Commons category fetches are keyed by theme in WIKIMEDIA_CATEGORIES — do not re-filter with
+  // isRelevant when skipRelevance+null term would otherwise force a strict match (drops entire category merge).
+  if (w && w._fromCommonsCategoryTheme) return true;
 
   if (!skipRelevance) {
     if (term) w._searchTerm = term;
@@ -151,6 +199,7 @@ class GlobalUrlDedup {
  * @param {number} opts.count
  * @param {boolean} opts.microFocus
  * @param {boolean} opts.fewThemes
+ * @param {boolean} opts.sectionQuick
  * @param {number} opts.bucketCapPerSource
  * @param {boolean} opts.bulkRecallMode
  * @param {Set<string>} opts.historicalThemes
@@ -166,11 +215,14 @@ class BucketPool {
     this._count = opts.count;
     this._microFocus = !!opts.microFocus;
     this._fewThemes = !!opts.fewThemes;
+    this._sectionQuick = !!opts.sectionQuick;
     this._bucketCapPerSource = opts.bucketCapPerSource;
     this._bulkRecallMode = !!opts.bulkRecallMode;
     this._historicalThemes = opts.historicalThemes;
     this._getRelaxFlags = opts.getRelaxFlags;
     this._recentUrlKeys = opts.recentUrlKeys && opts.recentUrlKeys.size ? opts.recentUrlKeys : null;
+    /** Number of themes in this search (for stricter dedupe when many themes × Commons). */
+    this._selectedThemeCount = typeof opts.selectedThemeCount === 'number' ? opts.selectedThemeCount : 1;
 
     this._buckets = {};
     this._seen = {};
@@ -183,8 +235,65 @@ class BucketPool {
       duplicateRejectRecentSession: 0,
       duplicateRejectWellcomeTitle: 0,
       duplicateRejectSeriesTitle: 0,
+      duplicateRejectWikimediaArtist: 0,
+      duplicateRejectAggregatorTitle: 0,
+      /** Top reasons within `commonFilter` (debug-only). */
+      commonFilterReasons: null,
+      /** Per-fetcher breakdown of commonFilterReasons (debug-only). */
+      commonFilterReasonsByFetcher: null,
+      /** Row-level ingest rejects (see rejectRows / rejectRowsByFetcher). */
+      rejectRows: null,
+      rejectRowsByFetcher: null,
     };
     this._assemblyCacheDirty = true;
+  }
+
+  _bumpCommonFilterReason(w, reason) {
+    if (!reason) return;
+    var ps = this.poolStats;
+    if (!ps.commonFilterReasons) ps.commonFilterReasons = Object.create(null);
+    ps.commonFilterReasons[reason] = (ps.commonFilterReasons[reason] || 0) + 1;
+    var fk = w && w._fetcherName;
+    if (!fk) return;
+    if (!ps.commonFilterReasonsByFetcher) ps.commonFilterReasonsByFetcher = Object.create(null);
+    if (!ps.commonFilterReasonsByFetcher[fk]) ps.commonFilterReasonsByFetcher[fk] = Object.create(null);
+    ps.commonFilterReasonsByFetcher[fk][reason] = (ps.commonFilterReasonsByFetcher[fk][reason] || 0) + 1;
+  }
+
+  /**
+   * Count why a row was not added to the pool (diagnostics). Uses w._fetcherName when set by bucketAdd.
+   * @param {string} kind — noImageUrl | primaryMismatch | commonFilter | relevance | duplicate | badUrl | sourceCap
+   */
+  _rejectBump(w, kind) {
+    var ps = this.poolStats;
+    if (!ps.rejectRows) {
+      ps.rejectRows = {
+        noImageUrl: 0,
+        primaryMismatch: 0,
+        commonFilter: 0,
+        relevance: 0,
+        duplicate: 0,
+        badUrl: 0,
+        sourceCap: 0,
+      };
+    }
+    if (ps.rejectRows[kind] != null) ps.rejectRows[kind]++;
+    var fk = w && w._fetcherName;
+    if (!fk) return;
+    if (!ps.rejectRowsByFetcher) ps.rejectRowsByFetcher = Object.create(null);
+    if (!ps.rejectRowsByFetcher[fk]) {
+      ps.rejectRowsByFetcher[fk] = {
+        noImageUrl: 0,
+        primaryMismatch: 0,
+        commonFilter: 0,
+        relevance: 0,
+        duplicate: 0,
+        badUrl: 0,
+        sourceCap: 0,
+      };
+    }
+    var cell = ps.rejectRowsByFetcher[fk];
+    if (cell[kind] != null) cell[kind]++;
   }
 
   get buckets() {
@@ -235,6 +344,17 @@ class BucketPool {
     }, 0);
   }
 
+  /**
+   * Session `exclude=` fingerprints match the same top API rows on repeat searches; rejecting them while the
+   * pool is still thin starves totalBuckets() (single-digit pools after 20s+). Only enforce session exclude
+   * once the pool is deep enough that we are clearly in “overflow / diversity” territory.
+   */
+  _sessionExcludeStrict() {
+    var depth = this.totalBuckets();
+    var floor = Math.max(64, this._count * 2);
+    return depth >= floor;
+  }
+
   themeCount(themeKey) {
     return Object.values(this._buckets).reduce(function(s, a) {
       return s + a.filter(function(r) {
@@ -247,93 +367,93 @@ class BucketPool {
    * Shared gates for every row (single- and multi-archive). Runs before relevance shortcuts.
    * Date fence: keep desperateMode / relaxMultiFill exemption (modern material allowed when filling).
    */
-  _passesCommonFilters(w, themeKey, rf) {
+  _commonFilterFailReason(w, themeKey, rf) {
     var seen = this._seen;
 
     if (!this._bulkRecallMode && !rf.desperateMode && !rf.relaxMultiFill) {
       var dateStr = String(w.date || '').trim();
-      if (/^20[1-9][0-9]$/.test(dateStr)) return false;
+      if (/^20[1-9][0-9]$/.test(dateStr)) return 'date_recentYear';
       if (this._historicalThemes.has(themeKey)) {
         var ym = dateStr.match(/(\d{4})/);
-        if (ym && parseInt(ym[1], 10) > 1950) return false;
+        if (ym && parseInt(ym[1], 10) > 1950) return 'date_historicalThemeTooModern';
       }
     }
 
     var titleLow = (w.title || '').toLowerCase();
-    if (BAD_TITLE_RE.test(titleLow)) return false;
-    if (BAD_TITLE_START_RE.test(titleLow)) return false;
+    if (BAD_TITLE_RE.test(titleLow)) return 'bad_title';
+    if (BAD_TITLE_START_RE.test(titleLow)) return 'bad_titleStart';
 
     var descLow = (w.description || '').toLowerCase();
     var mediumLow = ((w.medium || '') + ' ' + descLow).toLowerCase();
-    if (ANATOMY_RE.test(titleLow + ' ' + descLow) && themeKey !== 'anatomy' && themeKey !== 'zoological') return false;
-    if (BAD_CLASS_RE.test(descLow)) return false;
-    if (BAD_MEDIUM_RE.test(mediumLow)) return false;
+    if (ANATOMY_RE.test(titleLow + ' ' + descLow) && themeKey !== 'anatomy' && themeKey !== 'zoological') return 'anatomy_exclude';
+    if (BAD_CLASS_RE.test(descLow)) return 'bad_class';
+    if (BAD_MEDIUM_RE.test(mediumLow)) return 'bad_medium';
 
     if (themeKey === 'cosmological_diagrams') {
       var cosmoBad = /\bamulet\b|\bscarab\b|\bfigurine\b|\bstatuette\b|\bjewelry\b|\bornament\b|\bpendant\b|\bbrooch\b|\bring\b|\bvase\b|\bjar\b|\bvessel\b|\btile\b/i;
-      if (cosmoBad.test(titleLow) || cosmoBad.test(mediumLow)) return false;
+      if (cosmoBad.test(titleLow) || cosmoBad.test(mediumLow)) return 'theme_cosmologicalDiagrams_badObjects';
     }
     if (themeKey === 'byzantine' || themeKey === 'medieval') {
       var classicMythRE = /\bperseus\b|\bhercules\b|\beracles\b|\borpheus\b|\bapollo\b|\bvenus\b|\bbacchus\b|\bachilles\b|\bmedusa\b|\btheseus\b|\bjason\b|\boldysseus\b/i;
-      if (classicMythRE.test(titleLow) && !/byzantine|orthodox|icon|mosaic|saint|sacred|holy/i.test(titleLow + ' ' + descLow)) return false;
+      if (classicMythRE.test(titleLow) && !/byzantine|orthodox|icon|mosaic|saint|sacred|holy/i.test(titleLow + ' ' + descLow)) return 'theme_medieval_classicMythLeak';
     }
     if (themeKey === 'bactrian') {
       var bactOk = /bactri|gandhara|gandharan|kushan|oxus|ai.khanoum|tillya|sogdian|central.asia|silk.road|greek.bactrian|greco.bactrian/i;
-      if (!bactOk.test(titleLow + ' ' + descLow)) return false;
+      if (!bactOk.test(titleLow + ' ' + descLow)) return 'theme_bactrian_missingAnchor';
     }
     if (themeKey === 'emblem') {
       var emblemBadRE = /automobil|auto club|adac|fahrt|wappen.*foto|photo.*wappen|uniform.*abzeichen|abzeichen|schloss.*emblem|emblem.*schloss|burg.*emblem|kulturpalast|stadtarchiv.*emblem|photo.*badge|badge.*photo/i;
-      if (emblemBadRE.test(titleLow + ' ' + descLow)) return false;
+      if (emblemBadRE.test(titleLow + ' ' + descLow)) return 'theme_emblem_modernBadgeNoise';
     }
     if (themeKey === 'calima') {
       var calimaTxt = titleLow + ' ' + descLow + ' ' + ((w.medium || '') + '').toLowerCase();
-      if (calimaNoiseReject(calimaTxt)) return false;
+      if (calimaNoiseReject(calimaTxt)) return 'theme_calima_noiseReject';
     }
 
     var comb = rowCombinedText(w);
     if (themeKey === 'astrology' && astrologyNoiseReject(comb)) {
       recordBucketEarly('astrology', 'astrologyNoiseReject');
-      return false;
+      return 'theme_astrology_noiseReject';
     }
     if (themeKey === 'church_of_satan' && churchOfSatanNoiseReject(comb)) {
       recordBucketEarly('church_of_satan', 'churchOfSatanNoiseReject');
-      return false;
+      return 'theme_church_of_satan_noiseReject';
     }
     if (themeKey === 'freemasonry' && freemasonryNoiseReject(comb)) {
       recordBucketEarly('freemasonry', 'freemasonryNoiseReject');
-      return false;
+      return 'theme_freemasonry_noiseReject';
     }
     if (themeKey === 'witchcraft' && witchcraftNoiseReject(comb)) {
       recordBucketEarly('witchcraft', 'witchcraftNoiseReject');
-      return false;
+      return 'theme_witchcraft_noiseReject';
     }
     if (themeKey === 'hermetic' && hermeticNoiseReject(comb)) {
       recordBucketEarly('hermetic', 'hermeticNoiseReject');
-      return false;
+      return 'theme_hermetic_noiseReject';
     }
     if (themeKey === 'ancient_egypt' && ancientEgyptNoiseReject(comb)) {
       recordBucketEarly('ancient_egypt', 'ancientEgyptNoiseReject');
-      return false;
+      return 'theme_ancient_egypt_noiseReject';
     }
     if (themeKey === 'ancient_greek' && ancientGreekNoiseReject(comb)) {
       recordBucketEarly('ancient_greek', 'ancientGreekNoiseReject');
-      return false;
+      return 'theme_ancient_greek_noiseReject';
     }
     if (themeKey === 'gnostic' && gnosticMysteryNoiseReject(comb)) {
       recordBucketEarly('gnostic', 'gnosticMysteryNoiseReject');
-      return false;
+      return 'theme_gnostic_noiseReject';
     }
     if ((themeKey === 'norse_mythology' || themeKey === 'norse') && norseMythologyNoiseReject(comb)) {
       recordBucketEarly(themeKey, 'norseMythologyNoiseReject');
-      return false;
+      return 'theme_norse_noiseReject';
     }
     if (themeKey === 'persian' && persianZoroastrianNoiseReject(comb)) {
       recordBucketEarly('persian', 'persianZoroastrianNoiseReject');
-      return false;
+      return 'theme_persian_noiseReject';
     }
     if ((themeKey === 'slavic' || themeKey === 'slavic_mythology') && slavicPreChristianNoiseReject(comb)) {
       recordBucketEarly(themeKey, 'slavicPreChristianNoiseReject');
-      return false;
+      return 'theme_slavic_noiseReject';
     }
 
     if (!(rf.relaxMultiFill || this._bulkRecallMode || rf.desperateMode)) {
@@ -341,7 +461,7 @@ class BucketPool {
       if (/\bkircher\b/i.test(combKir)) {
         var fkKir = '_cap_kircher_mention';
         var maxKir = this._microFocus ? 5 : (this._fewThemes ? 9 : 14);
-        if ((seen[fkKir] || 0) >= maxKir) return false;
+        if ((seen[fkKir] || 0) >= maxKir) return 'cap_kircher';
         seen[fkKir] = (seen[fkKir] || 0) + 1;
       }
       if (themeKey === 'hermetic') {
@@ -349,13 +469,17 @@ class BucketPool {
         if (/\bfludd\b|utriusque\s+cosmi/i.test(combFl)) {
           var fkH = '_cap_hermetic_fludd';
           var maxFl = this._microFocus ? 2 : 3;
-          if ((seen[fkH] || 0) >= maxFl) return false;
+          if ((seen[fkH] || 0) >= maxFl) return 'cap_fludd';
           seen[fkH] = (seen[fkH] || 0) + 1;
         }
       }
     }
 
-    return true;
+    return null;
+  }
+
+  _passesCommonFilters(w, themeKey, rf) {
+    return !this._commonFilterFailReason(w, themeKey, rf);
   }
 
   add(w, themeKey, term, skipRelevance) {
@@ -364,15 +488,26 @@ class BucketPool {
     var poolStats = this.poolStats;
 
     if (!w || !w.source) return;
-    if (this._singleArchive && this._primaryFetcher && !recordSourceMatchesFetcher(this._primaryFetcher, w.source)) return;
+    if (this._singleArchive && this._primaryFetcher && !recordSourceMatchesFetcher(this._primaryFetcher, w.source)) {
+      this._rejectBump(w, 'primaryMismatch');
+      return;
+    }
 
     var rf = this._getRelaxFlags();
 
     if (!this._singleArchive) {
       var imgUrl = (w.downloadUrl || w.thumbnailUrl || '').trim();
-      if (!imgUrl) return;
+      if (!imgUrl) {
+        this._rejectBump(w, 'noImageUrl');
+        return;
+      }
 
-      if (!this._passesCommonFilters(w, themeKey, rf)) return;
+      var _cfr = this._commonFilterFailReason(w, themeKey, rf);
+      if (_cfr) {
+        this._bumpCommonFilterReason(w, _cfr);
+        this._rejectBump(w, 'commonFilter');
+        return;
+      }
 
       // Europeana: many distinct image URLs share one catalog title (e.g. every folio of the Kephalaia).
       if (/^Europeana/i.test(String(w.source || ''))) {
@@ -383,6 +518,7 @@ class BucketPool {
             var _ekey = 'eu~title::' + (themeKey || '') + '::' + _et.slice(0, 140);
             if (seen[_ekey]) {
               poolStats.duplicateRejectEuroTitle++;
+              this._rejectBump(w, 'duplicate');
               return;
             }
             seen[_ekey] = true;
@@ -397,9 +533,26 @@ class BucketPool {
           var _wkey = 'wc~title::' + (themeKey || '') + '::' + _wt.slice(0, 120);
           if (seen[_wkey]) {
             poolStats.duplicateRejectWellcomeTitle++;
+            this._rejectBump(w, 'duplicate');
             return;
           }
           seen[_wkey] = true;
+        }
+      }
+
+      // Wikimedia: one artist can dominate category + term search (same postcard under many queries).
+      var _rfWm = this._getRelaxFlags && this._getRelaxFlags();
+      if (!(_rfWm && _rfWm.desperateMode) && /^Wikimedia Commons/i.test(String(w.source || ''))) {
+        var _wmArtRaw = String(w.artist || '').replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
+        if (_wmArtRaw.length >= 4 && _wmArtRaw !== 'unknown' && _wmArtRaw !== 'anonymous') {
+          var _wmAk = 'wm~artist::' + (themeKey || '') + '::' + _wmArtRaw.slice(0, 96);
+          var _wmMax = this._sectionQuick ? 2 : (this._fewThemes ? 3 : 5);
+          if (this._bulkRecallMode) _wmMax = Math.min(_wmMax, 3);
+          if ((seen[_wmAk] || 0) >= _wmMax) {
+            poolStats.duplicateRejectWikimediaArtist++;
+            return;
+          }
+          seen[_wmAk] = (seen[_wmAk] || 0) + 1;
         }
       }
 
@@ -410,15 +563,38 @@ class BucketPool {
         var _skey = 'series~title::' + (themeKey || '') + '::' + _st.slice(0, 160);
         if (seen[_skey]) {
           poolStats.duplicateRejectSeriesTitle = (poolStats.duplicateRejectSeriesTitle || 0) + 1;
+          this._rejectBump(w, 'duplicate');
           return;
         }
         seen[_skey] = true;
       }
 
-      if (!passesMultiArchiveRelevance(w, themeKey, term, skipRelevance, this._bulkRecallMode)) return;
+      var _rfAggT = this._getRelaxFlags && this._getRelaxFlags();
+      if (!(_rfAggT && _rfAggT.desperateMode) && isAggregatorTitleDedupSource(w.source)) {
+        var _aggTk = normalizeAggregatorTitleKey(w.title || '');
+        if (_aggTk) {
+          var _aggKey = 'agg~title::' + (themeKey || '') + '::' + _aggTk;
+          var _aggMax = this._sectionQuick && this._selectedThemeCount >= 9 ? 1 : 2;
+          if (this._bulkRecallMode) _aggMax = Math.min(_aggMax, 2);
+          if ((seen[_aggKey] || 0) >= _aggMax) {
+            poolStats.duplicateRejectAggregatorTitle = (poolStats.duplicateRejectAggregatorTitle || 0) + 1;
+            this._rejectBump(w, 'duplicate');
+            return;
+          }
+          seen[_aggKey] = (seen[_aggKey] || 0) + 1;
+        }
+      }
+
+      if (!passesMultiArchiveRelevance(w, themeKey, term, skipRelevance, this._bulkRecallMode)) {
+        this._rejectBump(w, 'relevance');
+        return;
+      }
 
       var dlFast = cleanUrl(imgUrl).toLowerCase();
-      if (BAD_URL_RE.test(dlFast)) return;
+      if (BAD_URL_RE.test(dlFast)) {
+        this._rejectBump(w, 'badUrl');
+        return;
+      }
 
       var urlKeyFast = imageUrlFingerprint(imgUrl);
       var iaM = dlFast.split('?')[0].match(/archive\.org\/download\/([^/?#]+)\//i);
@@ -428,19 +604,25 @@ class BucketPool {
       if (iaDed) {
         if (seen[iaPoolKey]) {
           poolStats.duplicateRejectIaDedup++;
+          this._rejectBump(w, 'duplicate');
           return;
         }
       }
       if (seen[urlPoolKey]) {
         poolStats.duplicateRejectUrl++;
+        this._rejectBump(w, 'duplicate');
         return;
       }
       if (this._recentUrlKeys && urlKeyFast && this._recentUrlKeys.has(urlKeyFast)) {
-        poolStats.duplicateRejectRecentSession++;
-        return;
+        if (this._sessionExcludeStrict()) {
+          poolStats.duplicateRejectRecentSession++;
+          this._rejectBump(w, 'duplicate');
+          return;
+        }
       }
       if (!this._skipGlobalUrlDedup && this._globalShownCheck(urlKeyFast)) {
         poolStats.duplicateRejectGlobal++;
+        this._rejectBump(w, 'duplicate');
         return;
       }
       seen[urlPoolKey] = true;
@@ -458,51 +640,89 @@ class BucketPool {
       return;
     }
 
-    if (!w.downloadUrl) return;
+    if (!w.downloadUrl) {
+      this._rejectBump(w, 'noImageUrl');
+      return;
+    }
 
-    if (!this._passesCommonFilters(w, themeKey, rf)) return;
+    var _cfr2 = this._commonFilterFailReason(w, themeKey, rf);
+    if (_cfr2) {
+      this._bumpCommonFilterReason(w, _cfr2);
+      this._rejectBump(w, 'commonFilter');
+      return;
+    }
 
     var relaxMultiFill = rf.relaxMultiFill;
     var desperateMode = rf.desperateMode;
 
-    if (!skipRelevance && themeKey && !isRelevant(w, themeKey)) return;
+    if (!skipRelevance && themeKey && !isRelevant(w, themeKey)) {
+      this._rejectBump(w, 'relevance');
+      return;
+    }
 
     if (!(relaxMultiFill || this._bulkRecallMode || desperateMode)) {
       var metAicCap = this._microFocus ? Math.max(24, Math.min(60, this._count + 8))
         : this._fewThemes ? Math.max(8, Math.min(18, Math.ceil(this._count / 2)))
           : Math.min(120, Math.max(24, Math.ceil(this._count * 1.25)));
-      if (w.source === 'Metropolitan Museum' && (seen['_m_' + themeKey] || 0) >= metAicCap) return;
-      if (w.source === 'Art Institute of Chicago' && (seen['_a_' + themeKey] || 0) >= metAicCap) return;
+      if (w.source === 'Metropolitan Museum' && (seen['_m_' + themeKey] || 0) >= metAicCap) {
+        this._rejectBump(w, 'sourceCap');
+        return;
+      }
+      if (w.source === 'Art Institute of Chicago' && (seen['_a_' + themeKey] || 0) >= metAicCap) {
+        this._rejectBump(w, 'sourceCap');
+        return;
+      }
     }
 
     var dlUrl = cleanUrl(w.downloadUrl || '').toLowerCase();
-    if (BAD_URL_RE.test(dlUrl)) return;
+    if (BAD_URL_RE.test(dlUrl)) {
+      this._rejectBump(w, 'badUrl');
+      return;
+    }
     var urlKey = imageUrlFingerprint(w.downloadUrl);
     var iaIdM = urlKey.match(/archive\.org\/download\/([^/?#]+)\//i);
     var iaDedup;
     if (iaIdM) {
       iaDedup = 'iaid::' + iaIdM[1].toLowerCase();
-      if (seen[iaDedup]) return;
+      if (seen[iaDedup]) {
+        this._rejectBump(w, 'duplicate');
+        return;
+      }
     }
-    if (seen[urlKey]) return;
-    if (this._recentUrlKeys && urlKey && this._recentUrlKeys.has(urlKey)) {
-      poolStats.duplicateRejectRecentSession++;
+    if (seen[urlKey]) {
+      this._rejectBump(w, 'duplicate');
       return;
     }
-    if (!this._skipGlobalUrlDedup && this._globalShownCheck(urlKey)) return;
+    if (this._recentUrlKeys && urlKey && this._recentUrlKeys.has(urlKey)) {
+      if (this._sessionExcludeStrict()) {
+        poolStats.duplicateRejectRecentSession++;
+        this._rejectBump(w, 'duplicate');
+        return;
+      }
+    }
+    if (!this._skipGlobalUrlDedup && this._globalShownCheck(urlKey)) {
+      this._rejectBump(w, 'duplicate');
+      return;
+    }
     seen[urlKey] = true;
     if (iaIdM) seen[iaDedup] = true;
 
     if (!(relaxMultiFill || this._bulkRecallMode || desperateMode) && !this._microFocus && w.artist && w.artist !== 'Unknown') {
       var ak = 'ar::' + (w.source || '').slice(0, 12) + '::' + (w.artist || '').slice(0, 40) + '::' + (themeKey || '');
       var artistCap = Math.max(3, Math.ceil(this._count / 8));
-      if ((seen[ak] || 0) >= artistCap) return;
+      if ((seen[ak] || 0) >= artistCap) {
+        this._rejectBump(w, 'sourceCap');
+        return;
+      }
       seen[ak] = (seen[ak] || 0) + 1;
     }
 
     var stk = (w.source || '') + '::' + (themeKey || '');
     if (!(relaxMultiFill || this._bulkRecallMode || desperateMode)) {
-      if ((seen['_c_' + stk] || 0) >= this._bucketCapPerSource) return;
+      if ((seen['_c_' + stk] || 0) >= this._bucketCapPerSource) {
+        this._rejectBump(w, 'sourceCap');
+        return;
+      }
       seen['_c_' + stk] = (seen['_c_' + stk] || 0) + 1;
     }
 
@@ -518,4 +738,9 @@ class BucketPool {
   }
 }
 
-module.exports = { GlobalUrlDedup, BucketPool, normalizedSeriesWorkTitle };
+module.exports = {
+  GlobalUrlDedup,
+  BucketPool,
+  normalizedSeriesWorkTitle,
+  normalizeAggregatorTitleKey,
+};

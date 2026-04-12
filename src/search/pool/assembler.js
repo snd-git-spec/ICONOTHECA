@@ -1,5 +1,8 @@
 'use strict';
 
+const { imageUrlFingerprint } = require('../../sources');
+const { normalizeAggregatorTitleKey } = require('./bucket-pool');
+
 /**
  * Grid assembly, diversity/satisfaction rules, and assembly-cache snapshots for doSearch.
  * Lifted from doSearch closure (Milestone 1 modularisation).
@@ -16,6 +19,7 @@ class PoolAssembler {
    *   microFocus: boolean,
    *   fewThemes: boolean,
    *   sectionQuick: boolean,
+   *   fewMultiWide: boolean,
    *   sourcesToQuery: unknown[],
    *   searchT0: number,
    *   allowWorkAbsoluteEnd: number,
@@ -33,6 +37,7 @@ class PoolAssembler {
     this.microFocus = cfg.microFocus;
     this.fewThemes = cfg.fewThemes;
     this.sectionQuick = cfg.sectionQuick;
+    this.fewMultiWide = !!cfg.fewMultiWide;
     this.sourcesToQuery = cfg.sourcesToQuery;
     this.searchT0 = cfg.searchT0;
     this.allowWorkAbsoluteEnd = cfg.allowWorkAbsoluteEnd;
@@ -219,22 +224,84 @@ class PoolAssembler {
       }
       _gk = _gj;
     }
+    // Large Commons/Flickr buckets often arrive in API page order — shuffle so assembly samples varied imagery.
+    for (var _sh = 0; _sh < srcKeys.length; _sh++) {
+      var _sk = srcKeys[_sh];
+      if (aggHighRecallSource(_sk) && buckets[_sk] && buckets[_sk].length > n) {
+        shuffle(buckets[_sk]);
+      }
+    }
     var ptrs = {}; srcKeys.forEach(function(s){ ptrs[s] = 0; });
     var out = []; var seenF = {};
-    function fk(w){ return cleanUrl(w.downloadUrl||w.thumbnailUrl||'').toLowerCase().split('?')[0]; }
+    /** Wikimedia/Flickr: cap near-duplicate titles in the grid (pool may still hold more). */
+    var seenAggTitle = {};
+    function fk(w) {
+      var u = (w && (w.downloadUrl || w.thumbnailUrl)) ? String(w.downloadUrl || w.thumbnailUrl) : '';
+      var fp = u ? imageUrlFingerprint(u) : '';
+      if (fp) return fp;
+      return cleanUrl(u).toLowerCase().split('?')[0];
+    }
     var self = this;
+    /** Flickr text search can dominate like Commons (debug 21: 44× Flickr, almost all Norse rune stones). */
+    function aggHighRecallSource(s) {
+      return /wikimedia commons|flickr commons/i.test(String(s));
+    }
+    function reserveAggTitleSlot(w, sourceLabel) {
+      if (!aggHighRecallSource(sourceLabel)) return true;
+      var nk = normalizeAggregatorTitleKey(w.title || '');
+      if (!nk) return true;
+      var tk = String(w._theme || '') + '::' + nk;
+      var maxPer = sectionQuick && N >= 9 ? 1 : 2;
+      if ((seenAggTitle[tk] || 0) >= maxPer) return false;
+      seenAggTitle[tk] = (seenAggTitle[tk] || 0) + 1;
+      return true;
+    }
+    var fewMwThinPool =
+      self.fewMultiWide &&
+      !sectionQuick &&
+      n >= 48 &&
+      self.pool.totalBuckets() < Math.ceil(n * 0.2);
+    function aggSlotCapBase() {
+      var c = Math.max(5, Math.ceil(n * 0.22));
+      if (fewMwThinPool) {
+        c = Math.min(Math.ceil(n * 0.35), Math.ceil(c * 1.45));
+      }
+      // Two rich themes × all archives: keyword + category Commons can flood the pool while other museums stay dry —
+      // keep a stricter ceiling so assembly leaves room for other record sources and forces more interleaving.
+      if (self.microFocus && !self.singleArchive && self.N <= 2) {
+        c = Math.min(c, Math.max(6, Math.ceil(n * 0.2)));
+      }
+      // 9–56 theme section picks: many parallel Commons category merges — cap how many grid slots Commons can take.
+      if (self.sectionQuick && !self.singleArchive && self.N >= 9) {
+        c = Math.min(c, Math.max(7, Math.ceil(n * 0.17)));
+      }
+      return c;
+    }
+    function aggSlotCapRelaxed() {
+      var c = Math.max(5, Math.ceil(n * 0.26));
+      if (fewMwThinPool) {
+        c = Math.min(Math.ceil(n * 0.38), Math.ceil(c * 1.4));
+      }
+      if (self.microFocus && !self.singleArchive && self.N <= 2) {
+        c = Math.min(c, Math.max(8, Math.ceil(n * 0.24)));
+      }
+      if (self.sectionQuick && !self.singleArchive && self.N >= 9) {
+        c = Math.min(c, Math.max(9, Math.ceil(n * 0.22)));
+      }
+      return c;
+    }
     function baseCapForSource(s, denom) {
       var cap = Math.max(2, Math.ceil((n * 0.94) / denom));
-      if (/wikimedia commons/i.test(String(s))) {
-        cap = Math.min(cap, Math.max(5, Math.ceil(n * 0.22)));
+      if (aggHighRecallSource(s)) {
+        cap = Math.min(cap, aggSlotCapBase());
       }
       return cap;
     }
     function relaxedCapForSource(s, denom) {
       var base = baseCapForSource(s, denom);
       var relaxed = base + Math.max(1, Math.ceil(n / 24));
-      if (/wikimedia commons/i.test(String(s))) {
-        relaxed = Math.min(relaxed, Math.max(5, Math.ceil(n * 0.26)));
+      if (aggHighRecallSource(s)) {
+        relaxed = Math.min(relaxed, aggSlotCapRelaxed());
       }
       return relaxed;
     }
@@ -251,16 +318,40 @@ class PoolAssembler {
       if (!singleArchive && srcKeys.length > 1) {
         // When only a handful of sources actually have rows, do not let source balancing block the
         // requested grid size. The user asked for `n`; if 2–3 sources are all we have, use them.
-        if (srcKeys.length <= 3) return n;
-        if (srcKeys.length === 4) return Math.max(Math.ceil(n * 0.75), 6);
+        // Exception: Wikimedia Commons / Flickr Commons are still high-recall aggregators — without a cap,
+        // one bucket (e.g. category merges) can take 40+ slots while other museums only contributed a few rows.
+        // Cap (~35% of grid) keeps a spread while still allowing a full grid when other buckets are tiny.
+        if (srcKeys.length <= 3) {
+          if (aggHighRecallSource(s)) {
+            var hiFew = Math.min(n, Math.max(aggSlotCapRelaxed(), Math.ceil(n * 0.35)));
+            return hiFew;
+          }
+          return n;
+        }
+        if (srcKeys.length === 4) {
+          if (aggHighRecallSource(s)) {
+            return Math.min(Math.max(Math.ceil(n * 0.75), 6), Math.max(aggSlotCapRelaxed(), Math.ceil(n * 0.38)));
+          }
+          return Math.max(Math.ceil(n * 0.75), 6);
+        }
         var distWant = self.minDistinctSourcesForGrid();
-        // If the pool only barely meets the distinct-source bar, source caps can mathematically prevent
-        // the grid from ever reaching `n` even with dozens of unique rows available.
-        if (srcKeys.length <= distWant + 1) return n;
+        // If the pool only barely meets the distinct-source bar, relax caps for *non-aggregator* buckets.
+        // Never return uncapped `n` for Wikimedia/Flickr — that path produced 40/48 Commons when distWant was met (debug 57).
+        if (srcKeys.length <= distWant + 1) {
+          if (aggHighRecallSource(s)) {
+            return Math.min(n, Math.max(aggSlotCapRelaxed(), Math.ceil(n * 0.4)));
+          }
+          return n;
+        }
         var denom = Math.max(srcKeys.length, Math.min(sourcesToQuery.length, distWant));
         var cap = baseCapForSource(s, denom);
-        // If source balancing itself makes the requested grid unreachable, disable the cap.
-        if (cappedSupply(function(key) { return baseCapForSource(key, denom); }) < n) return n;
+        // If source balancing itself makes the requested grid unreachable, loosen — but keep aggregators bounded.
+        if (cappedSupply(function(key) { return baseCapForSource(key, denom); }) < n) {
+          if (aggHighRecallSource(s)) {
+            return Math.min(n, Math.max(aggSlotCapRelaxed(), Math.ceil(n * 0.48)));
+          }
+          return n;
+        }
         return cap;
       }
       var frac = (microFocus && N === 2) ? 0.45 : microFocus ? 0.92 : ((fewThemes || sectionQuick) && N > 1 ? 0.42 : 0.6);
@@ -289,8 +380,10 @@ class PoolAssembler {
           for (var gbj = 0; gbj < bf.length && !placedF; gbj++) {
             var wf = bf[gbj];
             if (wf._theme !== tf) continue;
+            if (aggHighRecallSource(gfs) && (cnt[gfs] || 0) >= aggSlotCapBase()) continue;
             var kf = fk(wf);
             if (seenF[kf]) continue;
+            if (!reserveAggTitleSlot(wf, gfs)) continue;
             seenF[kf] = true;
             out.push(wf);
             cnt[gfs] = (cnt[gfs] || 0) + 1;
@@ -310,7 +403,10 @@ class PoolAssembler {
         while (p2 < buckets[s2].length) {
           var w2 = buckets[s2][p2++];
           ptrs[s2] = p2;
-          if (!seenF[fk(w2)]){ seenF[fk(w2)]=true; out.push(w2); cnt[s2]=(cnt[s2]||0)+1; anyL=true; break; }
+          if (!seenF[fk(w2)]){
+            if (!reserveAggTitleSlot(w2, s2)) continue;
+            seenF[fk(w2)]=true; out.push(w2); cnt[s2]=(cnt[s2]||0)+1; anyL=true; break;
+          }
         }
         if (p2 < buckets[s2].length) anyL = true;
       }
@@ -330,6 +426,7 @@ class PoolAssembler {
             var _wc = buckets[_sc][_pc++];
             ptrs[_sc] = _pc;
             if (!seenF[fk(_wc)]) {
+              if (!reserveAggTitleSlot(_wc, _sc)) continue;
               seenF[fk(_wc)] = true;
               out.push(_wc);
               cnt[_sc] = (cnt[_sc] || 0) + 1;
@@ -347,13 +444,33 @@ class PoolAssembler {
         var base = perSourceCap(s);
         if (srcKeys.length <= 1) return n;
         if (!singleArchive && srcKeys.length > 1) {
-          if (srcKeys.length <= 3) return n;
-          if (srcKeys.length === 4) return Math.max(Math.ceil(n * 0.85), 8);
+          if (srcKeys.length <= 3) {
+            if (aggHighRecallSource(s)) {
+              return Math.min(n, Math.max(aggSlotCapRelaxed(), Math.ceil(n * 0.42)));
+            }
+            return n;
+          }
+          if (srcKeys.length === 4) {
+            if (aggHighRecallSource(s)) {
+              return Math.min(Math.max(Math.ceil(n * 0.85), 8), Math.max(aggSlotCapRelaxed(), Math.ceil(n * 0.45)));
+            }
+            return Math.max(Math.ceil(n * 0.85), 8);
+          }
           var distWantRelaxed = self.minDistinctSourcesForGrid();
-          if (srcKeys.length <= distWantRelaxed + 1) return n;
+          if (srcKeys.length <= distWantRelaxed + 1) {
+            if (aggHighRecallSource(s)) {
+              return Math.min(n, Math.max(aggSlotCapRelaxed(), Math.ceil(n * 0.44)));
+            }
+            return n;
+          }
           var denomRelaxed = Math.max(srcKeys.length, Math.min(sourcesToQuery.length, distWantRelaxed));
           var r = relaxedCapForSource(s, denomRelaxed);
-          if (cappedSupply(function(key) { return relaxedCapForSource(key, denomRelaxed); }) < n) return n;
+          if (cappedSupply(function(key) { return relaxedCapForSource(key, denomRelaxed); }) < n) {
+            if (aggHighRecallSource(s)) {
+              return Math.min(n, Math.max(aggSlotCapRelaxed(), Math.ceil(n * 0.52)));
+            }
+            return n;
+          }
           return r;
         }
         return base;
@@ -370,6 +487,7 @@ class PoolAssembler {
             var _wf = buckets[_sf][_pf++];
             ptrs[_sf] = _pf;
             if (!seenF[fk(_wf)]) {
+              if (!reserveAggTitleSlot(_wf, _sf)) continue;
               seenF[fk(_wf)] = true;
               out.push(_wf);
               cnt[_sf] = (cnt[_sf] || 0) + 1;
@@ -388,6 +506,9 @@ class PoolAssembler {
         var _ls = srcKeys[_lsi];
         var _lb = buckets[_ls];
         for (var _lbi = 0; _lbi < _lb.length && out.length < n; _lbi++) {
+          // Early passes cap aggregators for diversity; only stop here when the grid is almost full —
+          // otherwise we strand short (e.g. 36/48) while hundreds of unique Commons rows remain.
+          if (aggHighRecallSource(_ls) && (cnt[_ls] || 0) >= aggSlotCapBase() && out.length >= Math.floor(n * 0.88)) break;
           var _lw = _lb[_lbi];
           var _lk = fk(_lw);
           if (seenF[_lk]) continue;

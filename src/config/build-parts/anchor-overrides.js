@@ -39,6 +39,10 @@ const ANCHOR_OVERRIDES = {
     'medieval astrology',     'arabic astronomy',
     'zodiac wheel',           'birth chart horoscope',
     'heavenly spheres',       'armillary sphere',
+    // High-recall for museum + Commons (ultraFocus recall list is anchor-only, ≤4 words)
+    'star atlas',             'celestial chart',
+    'celestial map',          'moon phases',
+    'horoscope chart',        'solar eclipse',
   ],
 
   rosicrucian: [
@@ -824,10 +828,10 @@ const ANCHOR_OVERRIDES = {
   // matches to totally unrelated artworks from other cultures.
 
   caroline_islands: [
-    'caroline islands micronesia', 'carolinian navigation',
-    'truk lagoon art',             'chuukese culture',
-    'pohnpei ancient',             'micronesian caroline',
-    'carolinas maritime art',      'ponape ancient',
+    'caroline islands micronesia', 'carolinian navigation tradition',
+    'chuuk lagoon micronesia',     'chuukese traditional culture',
+    'truk lagoon micronesia',      'federated states micronesia art',
+    'ponape island ancient',       'caroline islands canoe',
   ],
 
   cook_islands: [
@@ -860,10 +864,10 @@ const ANCHOR_OVERRIDES = {
   ],
 
   yapese: [
-    'yap island micronesia',       'yapese stone money',
-    'yapese culture art',          'yap men meeting house',
-    'yapese loincloth fabric',     'yap ancient culture',
-    'yapese chief regalia',        'stone money yap',
+    'yap stone money',             'yapese stone money rai',
+    'yap island micronesia',       'yap men meeting house',
+    'yapese weaving',              'yapese chief regalia',
+    'stone money yap',             'yap ethnographic photograph',
   ],
 
   kiribati: [
@@ -874,10 +878,11 @@ const ANCHOR_OVERRIDES = {
   ],
 
   micronesian: [
-    'micronesian navigation art',  'micronesian canoe prow',
-    'carolinian loom fabric',      'micronesian basket art',
-    'palau micronesia ancient',    'pohnpei archaeology art',
-    'chuuk micronesian culture',   'micronesian ancestral figure',
+    'micronesian art',             'marshall islands stick chart',
+    'rebbelib navigation chart',     'palauan storyboard carving',
+    'nan madol ruins',             'yap stone money',
+    'lelu ruins kosrae',           'latte stone guam',
+    'marshallese navigation',      'micronesia ethnographic photograph',
   ],
 
   melanesian: [

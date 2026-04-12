@@ -20,7 +20,7 @@ test('doSearch: thin sectionQuick run invokes mandatory stragglers', async () =>
   const originalSources = {};
   const sourceKeys = [
     'fetchMet', 'fetchChicago', 'fetchCleveland', 'fetchHarvard', 'fetchWellcome', 'fetchRijks',
-    'fetchWikimedia', 'fetchWikimediaCategory', 'fetchDPLA', 'fetchNGA', 'fetchEuropeana',
+    'fetchWikimedia', 'fetchWikimediaCategory', 'fetchMfa', 'fetchDPLA', 'fetchNGA', 'fetchEuropeana',
     'fetchWalters', 'fetchBHL', 'fetchFlickrCommons', 'fetchSmithsonian', 'fetchMIA', 'fetchSMK',
     'fetchDigitalNZ', 'fetchScienceHistory', 'fetchPolona', 'fetchBSB', 'fetchFinna',
     'fetchRISD', 'fetchOpenverse', 'fetchInternetArchive'

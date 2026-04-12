@@ -300,10 +300,10 @@ const MUST_MATCH_OVERRIDES = {
     'playing card','tarot card','horoscope','numerology','tea leaf',
   ],
   witchcraft: [
-    'witch','witchcraft','sorcery','sorceress','sorcerer','magic spell',
+    'witch','witchcraft','witch trial','sorcery','sorceress','sorcerer','magic spell',
     'sabbath','black mass','hex','curse','occult','conjure','conjuring',
     'necromancy','charm','folk magic','grimoire','maleficium','enchant',
-    'warlock','cauldron','broomstick','devil compact',
+    'warlock','cauldron','broomstick','devil compact','hexe','hexen','brujería','brujeria','strega',
   ],
   demonology: [
     'demon','devil','satan','lucifer','fallen angel','demonic','possession',

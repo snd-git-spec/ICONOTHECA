@@ -26,6 +26,7 @@ async function runLastResortRounds(ctx) {
   var ultraFocus = ctx.ultraFocus;
   var fewThemes = ctx.fewThemes;
   var sectionQuick = ctx.sectionQuick;
+  var fewMultiWide = ctx.fewMultiWide;
   var N = ctx.N;
   var lrThemeSkipAt = ctx.lrThemeSkipAt;
   var needPerTheme = ctx.needPerTheme;
@@ -69,7 +70,9 @@ async function runLastResortRounds(ctx) {
     pool.clearSourceCaps();
     if (lr >= 1) {
     }
-    var skipRel = (!singleArchive && !sectionQuick && !fewThemes && N > 1) || (ultraFocus && N > 1)
+    // sectionQuick + fewMultiWide: same relaxed paths as P1/P2 — strict LR starved pools on 3–8 theme picks.
+    var skipRel = (!singleArchive && (sectionQuick || fewMultiWide))
+      || (!singleArchive && !sectionQuick && !fewThemes && N > 1) || (ultraFocus && N > 1)
       || (microFocus && !ultraFocus && lr >= 1) || (lr >= 2) || (N > 16 && !sectionQuick);
     var lrMult = (fewThemes || sectionQuick) ? (lr === 0 ? 4 : lr === 1 ? 6 : 8) : lr === 0 ? 2 : lr === 1 ? 3 : 5;
     var lrN = Math.min(480, fetchN * lrMult);

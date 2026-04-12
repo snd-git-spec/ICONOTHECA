@@ -38,7 +38,14 @@ async function runMandatoryStragglerWaves(ctx) {
   var setEndgameExitReason = typeof ctx.setEndgameExitReason === 'function' ? ctx.setEndgameExitReason : function(){};
   var allowMoreApiWork = typeof ctx.allowMoreApiWork === 'function' ? ctx.allowMoreApiWork : function() { return true; };
 
-  if (singleArchive || assembleResults(count).length >= count || bulkPastSaturationWall()) {
+  pool.markAssemblyCacheDirty();
+  var _axEntry = assembleResults(count);
+  if (singleArchive || bulkPastSaturationWall()) {
+    return 0;
+  }
+  // Do not bail when len>=count but diversity/relevance is still unsatisfied — otherwise we never sweep
+  // extra archives (user: diversityShort with 48 cells, V&A-heavy assembly).
+  if (_axEntry.length >= count && resultsSatisfied(_axEntry)) {
     return 0;
   }
 
@@ -48,8 +55,6 @@ async function runMandatoryStragglerWaves(ctx) {
     ensureBulkSaturationClock();
     var _strWave = 0;
     var _themeCursor = 0;
-    var _startLen = assembleResults(count).length;
-    var _criticalShort = !bulkRecallMode && _startLen < Math.max(8, Math.floor(count * 0.5));
     var _strMaxWaves = bulkRecallMode && keys.length >= 20 && count >= 48
       ? 16
       : bulkRecallMode
@@ -58,12 +63,11 @@ async function runMandatoryStragglerWaves(ctx) {
     setMandatoryStragglerStats(0, _strMaxWaves);
     while (
       _strWave < _strMaxWaves &&
-      (_strWave === 0 && _criticalShort
-        ? Date.now() < wallBudget.allowWorkAbsoluteEnd
-        : Date.now() < Math.min(wallBudget.allowWorkAbsoluteEnd, wallBudget.uxHardEnd)) &&
-      assembleResults(count).length < count &&
+      Date.now() < wallBudget.allowWorkAbsoluteEnd &&
       !bulkPastSaturationWall()
     ) {
+      var _axLoop = assembleResults(count);
+      if (_axLoop.length >= count && resultsSatisfied(_axLoop)) break;
       _strWave++;
       pool.markAssemblyCacheDirty();
       var elapsed = searchT0 ? (Date.now() - searchT0) : 0;
@@ -103,7 +107,7 @@ async function runMandatoryStragglerWaves(ctx) {
         var _k = _themeBatch[_ti];
         var _useBroad = !!(!bulkRecallMode && elapsed > 45000 && sampler && typeof sampler.broadFallbackTerm === 'function');
         var _term = _useBroad ? sampler.broadFallbackTerm(_k)
-          : (bulkRecallMode ? sampler.bulkFillTermPick(_k, _strWave * 41 + _ti) : sampler.randTerm(_k));
+          : sampler.bulkFillTermPick(_k, _strWave * 41 + _ti);
         for (var _si = 0; _si < _sweep.length; _si++) {
           var fnS = _sweep[_si];
           _tasksS.push(makeTask(fnS, _k, _term, _capS, true, _rowS));

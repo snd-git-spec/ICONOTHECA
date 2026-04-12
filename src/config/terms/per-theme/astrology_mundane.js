@@ -196,8 +196,6 @@ module.exports = [
   "relief panel astrology mundane",
   "astrology mundane cameo impression",
   "cameo impression astrology mundane",
-  "astrology mundane gem engraving",
-  "gem engraving astrology mundane",
   "astrology mundane glyptic art",
   "glyptic art astrology mundane",
   "astrology mundane votive offering",

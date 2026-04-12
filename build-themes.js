@@ -103,6 +103,7 @@ function mergeTerms(...arrays) {
 }
 
 const { ANCHOR_OVERRIDES } = require('./src/config/build-parts/anchor-overrides.js');
+const { AUTHORITATIVE_EXTENDED_KEYS } = require('./src/config/build-parts/authoritative-extended-keys.js');
 const { MUST_MATCH_OVERRIDES } = require('./src/config/build-parts/must-match-overrides.js');
 const { MERGE_INTO } = require('./src/config/build-parts/merge-into.js');
 const { NEW_ROWS } = require('./src/config/build-parts/new-rows.js');
@@ -145,7 +146,9 @@ for (const { section, key, label, terms } of rows) {
   // (Anchors were only in THEME_ANCHORS before, so sparse CSV + tiny per-theme/*.js
   //  starved later search rounds — union anchors into the term pool, deduped.)
   const csvTerms      = terms;
-  const existingTerms = (EXISTING_THEMES[key] && EXISTING_THEMES[key].terms) || [];
+  const existingTerms = AUTHORITATIVE_EXTENDED_KEYS.has(key)
+    ? []
+    : ((EXISTING_THEMES[key] && EXISTING_THEMES[key].terms) || []);
   const extTerms      = EXTENDED_TERMS[key] || [];
   const anchorTerms   = THEME_ANCHORS[key] || [];
   const mergedTerms   = mergeTerms(extTerms, existingTerms, csvTerms, anchorTerms);
@@ -293,6 +296,17 @@ return `<!DOCTYPE html>
 <link rel="preconnect" href="https://www.artic.edu" crossorigin>
 <link rel="preconnect" href="https://iiif.wellcomecollection.org" crossorigin>
 <link rel="preconnect" href="https://upload.wikimedia.org" crossorigin>
+<link rel="preconnect" href="https://digital.bodleian.ox.ac.uk" crossorigin>
+<link rel="preconnect" href="https://iiif.bodleian.ox.ac.uk" crossorigin>
+<link rel="preconnect" href="https://data.getty.edu" crossorigin>
+<link rel="preconnect" href="https://media.getty.edu" crossorigin>
+<link rel="preconnect" href="https://collections.library.yale.edu" crossorigin>
+<link rel="preconnect" href="https://data.artmuseum.princeton.edu" crossorigin>
+<link rel="preconnect" href="https://media.artmuseum.princeton.edu" crossorigin>
+<link rel="preconnect" href="https://data.ng.ac.uk" crossorigin>
+<link rel="preconnect" href="https://media.ng-london.org.uk" crossorigin>
+<link rel="preconnect" href="https://media.tate.org.uk" crossorigin>
+<link rel="preconnect" href="https://www.brooklynmuseum.org" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,600;1,300;1,400;1,600&family=Cormorant+SC:wght@300;400;600&family=IM+Fell+English:ital@0;1&display=swap" rel="stylesheet">
 <style>
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
@@ -323,10 +337,7 @@ body::before{content:'';position:fixed;inset:0;background-image:url("data:image/
 @media(max-width:800px){.controls{grid-template-columns:1fr}}
 .control-label{font-family:'Cormorant SC',serif;font-size:9px;font-weight:400;letter-spacing:.35em;color:var(--gold);text-transform:uppercase;display:block;margin-bottom:12px}
 /* theme sections */
-.themes-panel{max-height:520px;overflow-y:auto;border:1px solid var(--goldrule);padding:4px 0;scrollbar-width:thin;scrollbar-color:var(--goldrule) var(--black2)}
-.themes-panel::-webkit-scrollbar{width:6px}
-.themes-panel::-webkit-scrollbar-track{background:var(--black2)}
-.themes-panel::-webkit-scrollbar-thumb{background:var(--goldrule)}
+.themes-panel{border:1px solid var(--goldrule);padding:4px 0}
 .theme-section{border-bottom:1px solid var(--goldrule)}
 .theme-section:last-child{border-bottom:none}
 .theme-section-summary{display:flex;align-items:center;justify-content:space-between;padding:8px 12px;cursor:pointer;list-style:none;font-family:'Cormorant SC',serif;font-size:9px;letter-spacing:.3em;color:var(--gold);background:var(--black2);user-select:none}
@@ -470,10 +481,19 @@ select:hover,select:focus{border-color:var(--gold2)}
 .coll-item-remove{position:absolute;top:4px;right:4px;background:rgba(10,9,8,0.8);border:none;color:var(--parch3);width:20px;height:20px;cursor:pointer;font-size:12px;display:flex;align-items:center;justify-content:center;opacity:0;transition:opacity .15s}
 .coll-item:hover .coll-item-remove{opacity:1}
 .coll-empty{grid-column:1/-1;text-align:center;color:var(--parch3);font-style:italic;font-size:14px;padding:40px 0}
-/* bundles */
-.bundles{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px}
-.bundle-btn{font-family:'Cormorant SC',serif;font-size:9px;letter-spacing:.2em;padding:5px 12px;background:transparent;border:1px solid var(--goldrule);color:var(--parch3);cursor:pointer;transition:all .15s}
+/* curated mood bundles */
+.discover-mood{margin-top:4px;padding-top:14px;border-top:1px solid var(--goldrule)}
+.discover-mood-hint{font-family:'Cormorant Garamond',serif;font-size:11px;color:var(--parch3);line-height:1.45;margin:0 0 12px;letter-spacing:.02em}
+.bundles-wrap{display:flex;flex-direction:column;gap:14px;margin-bottom:12px}
+.bundle-group{display:flex;flex-direction:column;gap:8px}
+.bundle-group-title{font-family:'Cormorant SC',serif;font-size:8px;letter-spacing:.22em;text-transform:uppercase;color:var(--gold);opacity:0.92;padding-bottom:2px;border-bottom:1px solid rgba(184,150,46,0.2)}
+.bundles-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+@media(max-width:520px){.bundles-grid{grid-template-columns:1fr}}
+.bundle-btn{font-family:'Cormorant Garamond',serif;font-size:11px;letter-spacing:.04em;line-height:1.25;padding:8px 10px;background:var(--black3);border:1px solid var(--goldrule);color:var(--parch2);cursor:pointer;transition:all .15s;text-align:left;border-radius:1px}
 .bundle-btn:hover{border-color:var(--gold2);color:var(--parch);background:var(--goldfaint)}
+.bundle-btn:focus-visible{outline:1px solid var(--gold2);outline-offset:2px}
+.daily-discovery-btn{width:100%;padding:10px 14px;margin-top:2px;background:transparent;border:1px solid var(--goldrule);color:var(--parch3);font-family:'Cormorant SC',serif;font-size:9px;letter-spacing:.2em;cursor:pointer;transition:all .15s;border-radius:1px}
+.daily-discovery-btn:hover{border-color:var(--gold2);color:var(--parch);background:var(--goldfaint)}
 /* toolbar */
 .results-toolbar{display:flex;align-items:center;gap:10px;margin-bottom:20px;flex-wrap:wrap}
 .results-toolbar .results-header{margin-bottom:0;flex:1}
@@ -481,6 +501,19 @@ select:hover,select:focus{border-color:var(--gold2)}
 .tool-btn:hover{border-color:var(--gold2);color:var(--parch)}
 /* selected count pill */
 .sel-count{font-family:'Cormorant SC',serif;font-size:8px;letter-spacing:.2em;color:var(--parch3);margin-left:4px}
+/* mosaic — random API, dense grid */
+.view-mosaic{padding:8px 0 48px;margin-left:-32px;margin-right:-32px;padding-left:32px;padding-right:32px;width:calc(100% + 64px);box-sizing:border-box}
+@media(max-width:600px){.view-mosaic{margin-left:-16px;margin-right:-16px;padding-left:16px;padding-right:16px;width:calc(100% + 32px)}}
+.mosaic-toolbar{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:10px;margin-bottom:14px}
+.mosaic-toolbar button{font-family:'Cormorant SC',serif;font-size:9px;letter-spacing:.2em;background:transparent;border:1px solid var(--goldrule);color:var(--gold);padding:8px 16px;cursor:pointer;transition:all .15s}
+.mosaic-toolbar button:hover{border-color:var(--gold2);color:var(--gold2)}
+.mosaic-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:10px;align-items:stretch;width:100%}
+@media(min-width:900px){.mosaic-grid{grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px}}
+.mosaic-cell{position:relative;aspect-ratio:1;overflow:hidden;background:var(--black3);padding:0;border:none;margin:0;cursor:pointer;display:block;width:100%;animation:mosaicIn .38s ease both}
+.mosaic-cell:focus-visible{outline:2px solid var(--gold2);outline-offset:2px}
+.mosaic-cell img{width:100%;height:100%;object-fit:cover;display:block}
+@keyframes mosaicIn{from{opacity:0;transform:scale(0.94)}to{opacity:1;transform:scale(1)}}
+.mosaic-error{text-align:center;color:var(--parch3);font-style:italic;margin-top:12px;max-width:40em}
 </style>
 </head>
 <body>
@@ -492,11 +525,13 @@ select:hover,select:focus{border-color:var(--gold2)}
   <span class="title-main">The <em>Iconotheca</em></span>
   <span class="title-sub">Unearth the world&#8217;s hidden wonders.</span>
   <nav class="site-nav" aria-label="Site">
-    <a href="/" class="site-nav-active">Discover</a>
+    <a href="#" id="navDiscover" class="site-nav-active" onclick="return showAppView('discover');">Discover</a>
+    <a href="#" id="navMosaic" onclick="return showAppView('mosaic');">Mosaic</a>
     <a href="/shop.html">Shop</a>
   </nav>
 </header>
 
+<div id="viewDiscover">
 <div class="controls">
   <div>
     <div style="display:flex;align-items:baseline;gap:12px;margin-bottom:10px;">
@@ -532,8 +567,10 @@ ${themesHtml}
             <option value="nga">National Gallery of Art</option>
             <option value="smithsonian">Smithsonian Institution</option>
             <option value="mia">Minneapolis Institute of Art</option>
+            <option value="mfa">MFA Boston (Wikimedia Commons)</option>
             <option value="smk">SMK National Gallery of Denmark</option>
             <option value="walters">Walters Art Museum</option>
+            <option value="vatican">Vatican Museums (catalogue)</option>
           </optgroup>
           <optgroup label="Libraries &amp; Aggregators">
             <option value="wellcome">Wellcome Collection</option>
@@ -544,6 +581,15 @@ ${themesHtml}
             <option value="archive">Internet Archive</option>
             <option value="openverse">Openverse</option>
             <option value="bhl">BHL / Open Library</option>
+            <option value="brooklyn">Brooklyn Museum (API key)</option>
+            <option value="nypl">NYPL Digital Collections</option>
+            <option value="getty">J. Paul Getty Museum</option>
+            <option value="britishmuseum">British Museum (via Getty)</option>
+            <option value="princeton">Princeton University Art Museum</option>
+            <option value="yale">Yale Library Digital Collections</option>
+            <option value="bodleian">Digital Bodleian (Bodleian Libraries)</option>
+            <option value="nationalgallery">National Gallery, London</option>
+            <option value="tate">Tate (open data, 2014 snapshot)</option>
           </optgroup>
           <optgroup label="Specialist Collections">
             <option value="digitalnz">DigitalNZ (New Zealand)</option>
@@ -552,6 +598,7 @@ ${themesHtml}
             <option value="sciencehistory">Science History Institute</option>
             <option value="polona">Polona (National Library of Poland)</option>
             <option value="bsb">Bayerische Staatsbibliothek</option>
+            <option value="historypin">Historypin</option>
           </optgroup>
         </select>
       </div>
@@ -570,10 +617,14 @@ ${themesHtml}
             <input type="checkbox" class="archive-toggle" id="arch-harvard" value="harvard" checked onchange="onArchiveChange()"><label class="archive-chip" for="arch-harvard">Harvard Art Museums</label>
             <input type="checkbox" class="archive-toggle" id="arch-rijks" value="rijks" checked onchange="onArchiveChange()"><label class="archive-chip" for="arch-rijks">Rijksmuseum</label>
             <input type="checkbox" class="archive-toggle" id="arch-nga" value="nga" checked onchange="onArchiveChange()"><label class="archive-chip" for="arch-nga">National Gallery of Art</label>
+            <input type="checkbox" class="archive-toggle" id="arch-nationalgallery" value="nationalgallery" checked onchange="onArchiveChange()"><label class="archive-chip" for="arch-nationalgallery">National Gallery, London</label>
+            <input type="checkbox" class="archive-toggle" id="arch-tate" value="tate" checked onchange="onArchiveChange()"><label class="archive-chip" for="arch-tate">Tate (open data)</label>
             <input type="checkbox" class="archive-toggle" id="arch-smithsonian" value="smithsonian" checked onchange="onArchiveChange()"><label class="archive-chip" for="arch-smithsonian">Smithsonian Institution</label>
             <input type="checkbox" class="archive-toggle" id="arch-mia" value="mia" checked onchange="onArchiveChange()"><label class="archive-chip" for="arch-mia">Minneapolis Institute of Art</label>
+            <input type="checkbox" class="archive-toggle" id="arch-mfa" value="mfa" checked onchange="onArchiveChange()"><label class="archive-chip" for="arch-mfa">MFA Boston (Commons)</label>
             <input type="checkbox" class="archive-toggle" id="arch-smk" value="smk" checked onchange="onArchiveChange()"><label class="archive-chip" for="arch-smk">SMK National Gallery of Denmark</label>
             <input type="checkbox" class="archive-toggle" id="arch-walters" value="walters" checked onchange="onArchiveChange()"><label class="archive-chip" for="arch-walters">Walters Art Museum</label>
+            <input type="checkbox" class="archive-toggle" id="arch-vatican" value="vatican" checked onchange="onArchiveChange()"><label class="archive-chip" for="arch-vatican">Vatican Museums (catalogue)</label>
           </div>
         </div>
         <div class="archive-group">
@@ -587,6 +638,13 @@ ${themesHtml}
             <input type="checkbox" class="archive-toggle" id="arch-archive" value="archive" checked onchange="onArchiveChange()"><label class="archive-chip" for="arch-archive">Internet Archive</label>
             <input type="checkbox" class="archive-toggle" id="arch-openverse" value="openverse" checked onchange="onArchiveChange()"><label class="archive-chip" for="arch-openverse">Openverse</label>
             <input type="checkbox" class="archive-toggle" id="arch-bhl" value="bhl" checked onchange="onArchiveChange()"><label class="archive-chip" for="arch-bhl">BHL / Open Library</label>
+            <input type="checkbox" class="archive-toggle" id="arch-brooklyn" value="brooklyn" checked onchange="onArchiveChange()"><label class="archive-chip" for="arch-brooklyn">Brooklyn Museum (API key)</label>
+            <input type="checkbox" class="archive-toggle" id="arch-nypl" value="nypl" checked onchange="onArchiveChange()"><label class="archive-chip" for="arch-nypl">NYPL Digital Collections</label>
+            <input type="checkbox" class="archive-toggle" id="arch-getty" value="getty" checked onchange="onArchiveChange()"><label class="archive-chip" for="arch-getty">J. Paul Getty Museum</label>
+            <input type="checkbox" class="archive-toggle" id="arch-britishmuseum" value="britishmuseum" checked onchange="onArchiveChange()"><label class="archive-chip" for="arch-britishmuseum">British Museum (via Getty)</label>
+            <input type="checkbox" class="archive-toggle" id="arch-princeton" value="princeton" checked onchange="onArchiveChange()"><label class="archive-chip" for="arch-princeton">Princeton University Art Museum</label>
+            <input type="checkbox" class="archive-toggle" id="arch-yale" value="yale" checked onchange="onArchiveChange()"><label class="archive-chip" for="arch-yale">Yale Library Digital Collections</label>
+            <input type="checkbox" class="archive-toggle" id="arch-bodleian" value="bodleian" checked onchange="onArchiveChange()"><label class="archive-chip" for="arch-bodleian">Digital Bodleian (Bodleian Libraries)</label>
           </div>
         </div>
         <div class="archive-group">
@@ -598,6 +656,7 @@ ${themesHtml}
             <input type="checkbox" class="archive-toggle" id="arch-sciencehistory" value="sciencehistory" checked onchange="onArchiveChange()"><label class="archive-chip" for="arch-sciencehistory">Science History Institute</label>
             <input type="checkbox" class="archive-toggle" id="arch-polona" value="polona" checked onchange="onArchiveChange()"><label class="archive-chip" for="arch-polona">Polona</label>
             <input type="checkbox" class="archive-toggle" id="arch-bsb" value="bsb" checked onchange="onArchiveChange()"><label class="archive-chip" for="arch-bsb">Bayerische Staatsbibliothek</label>
+            <input type="checkbox" class="archive-toggle" id="arch-historypin" value="historypin" checked onchange="onArchiveChange()"><label class="archive-chip" for="arch-historypin">Historypin</label>
           </div>
         </div>
       </div>
@@ -617,10 +676,13 @@ ${themesHtml}
         <option value="48">48 images</option>
       </select>
     </div>
-    <span class="control-label" style="margin-top:6px">Discover by Mood</span>
-    <div class="bundles" id="bundlesRow"></div>
+    <div class="discover-mood" aria-labelledby="discoverMoodLabel">
+      <span class="control-label" id="discoverMoodLabel" style="margin-top:0">Curated moods</span>
+      <p class="discover-mood-hint">Preset theme mixes—clears your selection and applies one bundle.</p>
+      <div class="bundles-wrap" id="bundlesRow"></div>
+      <button type="button" class="daily-discovery-btn" onclick="doDiscover()">&#10022; Daily discovery</button>
+    </div>
     <button type="button" class="invoke" id="searchBtn" onclick="doSearch()">Search the Archive</button>
-    <button type="button" class="invoke" style="background:transparent;border:1px solid var(--goldrule);color:var(--parch3);margin-top:4px;font-size:9px" onclick="doDiscover()">&#10022; Daily Discovery</button>
   </div>
 </div>
 
@@ -653,6 +715,16 @@ ${themesHtml}
 </details>
 
 <div id="resultsSection"></div>
+</div><!-- #viewDiscover -->
+
+<div id="viewMosaic" class="view-mosaic" hidden>
+  <div class="mosaic-toolbar">
+    <button type="button" id="mosaicBtnPause" onclick="mosaicTogglePause()">Pause</button>
+    <button type="button" onclick="mosaicClear()">Clear</button>
+  </div>
+  <div id="mosaicGrid" class="mosaic-grid" aria-live="polite" aria-label="Random images"></div>
+  <p id="mosaicError" class="mosaic-error" hidden></p>
+</div>
 
 <!-- Collection -->
 <button class="coll-toggle" onclick="toggleCollection()">
@@ -695,6 +767,7 @@ ${themesHtml}
 </div><!-- .wrap -->
 
 <script src="search-diagnostics.js"></script>
+<script src="mosaic-client-fallback.js"></script>
 <script>
 function esc(s){return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
 function stripTagsToPlain(s){
@@ -749,8 +822,8 @@ function setLightboxMedia(w){
   }
 }
 function setStatus(msg,loading){document.getElementById('statusTxt').textContent=msg;document.getElementById('spinner').classList.toggle('on',!!loading);}
-var ARCHIVE_KEYS=['met','chicago','cleveland','harvard','rijks','nga','smithsonian','mia','smk','walters','wellcome','dpla','europeana','wikimedia','flickr','archive','openverse','bhl','digitalnz','finna','risd','sciencehistory','polona','bsb'];
-var ARCHIVE_LABELS={met:'Metropolitan Museum',chicago:'Art Institute of Chicago',cleveland:'Cleveland Museum of Art',harvard:'Harvard Art Museums',rijks:'Rijksmuseum',nga:'National Gallery of Art',smithsonian:'Smithsonian Institution',mia:'Minneapolis Institute of Art',smk:'SMK Denmark',walters:'Walters Art Museum',wellcome:'Wellcome Collection',dpla:'DPLA',europeana:'Europeana',wikimedia:'Wikimedia Commons',flickr:'Flickr Commons',archive:'Internet Archive',openverse:'Openverse',bhl:'BHL / Open Library',digitalnz:'DigitalNZ',finna:'Finna',risd:'RISD Museum',sciencehistory:'Science History Institute',polona:'Polona',bsb:'Bayerische Staatsbibliothek'};
+var ARCHIVE_KEYS=['met','chicago','cleveland','harvard','rijks','nga','nationalgallery','tate','smithsonian','mia','mfa','smk','walters','vatican','wellcome','dpla','europeana','wikimedia','flickr','archive','openverse','bhl','brooklyn','nypl','getty','britishmuseum','princeton','yale','bodleian','digitalnz','finna','risd','sciencehistory','polona','bsb','historypin'];
+var ARCHIVE_LABELS={met:'Metropolitan Museum',chicago:'Art Institute of Chicago',cleveland:'Cleveland Museum of Art',harvard:'Harvard Art Museums',rijks:'Rijksmuseum',nga:'National Gallery of Art',nationalgallery:'National Gallery, London',tate:'Tate (open data)',smithsonian:'Smithsonian Institution',mia:'Minneapolis Institute of Art',mfa:'MFA Boston',smk:'SMK Denmark',walters:'Walters Art Museum',vatican:'Vatican Museums (catalogue)',wellcome:'Wellcome Collection',dpla:'DPLA',europeana:'Europeana',wikimedia:'Wikimedia Commons',flickr:'Flickr Commons',archive:'Internet Archive',openverse:'Openverse',bhl:'BHL / Open Library',brooklyn:'Brooklyn Museum (API key)',nypl:'NYPL Digital Collections',getty:'J. Paul Getty Museum',britishmuseum:'British Museum (via Getty)',princeton:'Princeton University Art Museum',yale:'Yale Library Digital Collections',bodleian:'Digital Bodleian (Bodleian Libraries)',digitalnz:'DigitalNZ',finna:'Finna',risd:'RISD Museum',sciencehistory:'Science History Institute',polona:'Polona',bsb:'Bayerische Staatsbibliothek',historypin:'Historypin'};
 function isArchiveCustomMode(){
   var m=document.querySelector('input[name="archiveMode"]:checked');
   return m&&m.value==='custom';
@@ -897,18 +970,29 @@ var RECENT_IMG_FP_MAX=220;
 var RECENT_EXCLUDE_MAX_CHARS=1900;
 function clientCleanUrl(url){
   if(!url)return'';
-  url=String(url);
-  if(url.toLowerCase().indexOf('/proxy?url=')===0){
-    try{return decodeURIComponent(url.slice('/proxy?url='.length));}catch(e){}
+  var s=String(url).trim();
+  var lower=s.toLowerCase();
+  var marker='/proxy?url=';
+  var at=lower.indexOf(marker);
+  if(at>=0){
+    var enc=s.slice(at+marker.length);
+    var amp=enc.indexOf('&');
+    if(amp>=0) enc=enc.slice(0,amp);
+    try{return decodeURIComponent(enc);}catch(e){}
   }
-  return url;
+  return s;
 }
 function imageUrlFingerprintClient(raw){
   if(!raw)return'';
   var u=clientCleanUrl(raw).trim().toLowerCase();
+  if(u.indexOf('thumbnail-by-url.json')!==-1){
+    if(u.length<=600)return u;
+    return u.slice(0,120)+'::'+u.length+'::'+u.slice(-80);
+  }
   var q=u.indexOf('?');
   if(q>=0)u=u.slice(0,q);
-  return u.slice(0,100);
+  if(u.length<=100)return u;
+  return u.slice(0,100)+'::'+u.length+'::'+u.slice(-48);
 }
 function loadRecentImageFingerprints(){
   try{
@@ -1333,8 +1417,9 @@ function renderCards(works){
 
 // ── Lightbox ──────────────────────────────────────────────────────────────────
 var lbWork=null;
-function openLightbox(idx){
-  var w=currentResults[idx];if(!w)return;lbWork=w;
+function openLightboxFromWork(w){
+  if(!w)return;
+  lbWork=w;
   setLightboxMedia(w);
   document.getElementById('lbSrc').textContent=(w.source||'')+(w._themeLabel?' \\u2014 '+w._themeLabel:'');
   document.getElementById('lbTitle').textContent=w.title||'Untitled';
@@ -1344,6 +1429,471 @@ function openLightbox(idx){
   var arA=document.getElementById('lbArchive');arA.href=w.sourceUrl||'#';arA.style.display=w.sourceUrl?'':'none';
   updateLbSaveBtn();
   document.getElementById('lightbox').classList.add('open');document.body.style.overflow='hidden';
+}
+function openLightbox(idx){
+  var w=currentResults[idx];
+  if(!w)return;
+  openLightboxFromWork(w);
+}
+
+// ── Mosaic (random API — continuous grid) ───────────────────────────────────
+var mosaicWorks=[];
+var mosaicRunning=false;
+/** Bumped on Clear so stale fetch completion handlers do not reschedule a dead pump (fixes one tile after clear). */
+var mosaicPumpGen=0;
+var mosaicEntered=false;
+var MOSAIC_MAX_CELLS=12000;
+var MOSAIC_DEDUP_WINDOW=16000;
+var mosaicDedupOrder=[];
+var mosaicDedupSeen=Object.create(null);
+/** Image URL fingerprints already shown (download + thumb). Source-page keys stay in mosaicDedup* for server exclude only. */
+var mosaicPrimarySeen=Object.create(null);
+/** Cross-session: rolling fingerprints + last Mosaic stint snapshot (see mosaicFlushLeavingMosaic). */
+var MOSAIC_HISTORY_FP_LS='iconotheca_mosaic_seen_img_fp';
+var MOSAIC_PREV_VISIT_LS='iconotheca_mosaic_previous_visit_img_fp';
+var mosaicHistoryFp=[];
+var mosaicPrevVisitBlocklist=[];
+var mosaicThisVisitImageFp=[];
+var _mosaicHistorySaveTimer=null;
+function mosaicLoadHistoryFromStorage(){
+  try{
+    var raw=localStorage.getItem(MOSAIC_HISTORY_FP_LS);
+    var arr=raw?JSON.parse(raw):null;
+    mosaicHistoryFp=Array.isArray(arr)?arr:[];
+    if(mosaicHistoryFp.length>18000) mosaicHistoryFp=mosaicHistoryFp.slice(-18000);
+  }catch(e){ mosaicHistoryFp=[]; }
+}
+function mosaicLoadPrevVisitFromStorage(){
+  try{
+    var raw=localStorage.getItem(MOSAIC_PREV_VISIT_LS);
+    var arr=raw?JSON.parse(raw):null;
+    mosaicPrevVisitBlocklist=Array.isArray(arr)?arr.slice():[];
+  }catch(e){ mosaicPrevVisitBlocklist=[]; }
+}
+function mosaicSeedSeenFromHistory(){
+  var i;
+  for(i=0;i<mosaicHistoryFp.length;i++){
+    if(mosaicHistoryFp[i]) mosaicPrimarySeen[mosaicHistoryFp[i]]=true;
+  }
+}
+function mosaicSeedSeenFromPrevVisit(){
+  var i;
+  for(i=0;i<mosaicPrevVisitBlocklist.length;i++){
+    if(mosaicPrevVisitBlocklist[i]) mosaicPrimarySeen[mosaicPrevVisitBlocklist[i]]=true;
+  }
+}
+function mosaicScheduleHistorySave(){
+  if(_mosaicHistorySaveTimer) clearTimeout(_mosaicHistorySaveTimer);
+  _mosaicHistorySaveTimer=setTimeout(function(){
+    _mosaicHistorySaveTimer=null;
+    try{
+      localStorage.setItem(MOSAIC_HISTORY_FP_LS,JSON.stringify(mosaicHistoryFp));
+    }catch(e){}
+  },350);
+}
+function mosaicNoteVisitFingerprint(fp){
+  if(!fp)return;
+  if(mosaicThisVisitImageFp.indexOf(fp)>=0)return;
+  mosaicThisVisitImageFp.push(fp);
+}
+function mosaicFlushLeavingMosaic(){
+  try{
+    localStorage.setItem(MOSAIC_PREV_VISIT_LS,JSON.stringify(mosaicThisVisitImageFp.slice()));
+  }catch(e){}
+  mosaicLoadPrevVisitFromStorage();
+}
+function mosaicRecordShownFingerprints(w){
+  if(!w)return;
+  var a=mosaicImageUrlFp(w.downloadUrl||'');
+  var b=mosaicImageUrlFp(w.thumbnailUrl||'');
+  mosaicNoteVisitFingerprint(a);
+  if(b&&b!==a) mosaicNoteVisitFingerprint(b);
+  function pushFp(fp){
+    if(!fp)return;
+    var ix=mosaicHistoryFp.indexOf(fp);
+    if(ix>=0) mosaicHistoryFp.splice(ix,1);
+    mosaicHistoryFp.push(fp);
+    while(mosaicHistoryFp.length>18000) mosaicHistoryFp.shift();
+  }
+  pushFp(a);
+  if(b&&b!==a) pushFp(b);
+  mosaicScheduleHistorySave();
+}
+var MOSAIC_PATH='/api/mosaic/next';
+var MOSAIC_BATCH_PATH='/api/mosaic/batch';
+var MOSAIC_BATCH_N=44;
+function mosaicImageUrlFp(raw){
+  if(!raw)return'';
+  var u=clientCleanUrl(String(raw).trim()).toLowerCase();
+  if(u.indexOf('thumbnail-by-url.json')!==-1){
+    if(u.length<=600)return u;
+    return u.slice(0,120)+'::'+u.length+'::'+u.slice(-80);
+  }
+  var q=u.indexOf('?'); if(q>=0)u=u.slice(0,q);
+  if(u.length<=100)return u;
+  return u.slice(0,100)+'::'+u.length+'::'+u.slice(-48);
+}
+mosaicLoadHistoryFromStorage();
+mosaicLoadPrevVisitFromStorage();
+mosaicSeedSeenFromHistory();
+mosaicSeedSeenFromPrevVisit();
+function mosaicSourcePageKey(w){
+  try{
+    var g=w&&w.sourceUrl&&String(w.sourceUrl).trim();
+    if(g&&/^https?:\\/\\//i.test(g)) return 's:'+g.split('?')[0].toLowerCase().slice(0,260);
+  }catch(e){}
+  return '';
+}
+function mosaicDedupKeysForWork(w){
+  var keys=[];
+  var sk=mosaicSourcePageKey(w);
+  if(sk) keys.push(sk);
+  var a=mosaicImageUrlFp(w.downloadUrl||'');
+  var b=mosaicImageUrlFp(w.thumbnailUrl||'');
+  if(a) keys.push(a);
+  if(b&&b!==a) keys.push(b);
+  return keys;
+}
+function mosaicIsDuplicateWork(w){
+  var a=mosaicImageUrlFp(w.downloadUrl||'');
+  var b=mosaicImageUrlFp(w.thumbnailUrl||'');
+  if((a&&mosaicPrimarySeen[a])||(b&&mosaicPrimarySeen[b])) return true;
+  if(a) mosaicPrimarySeen[a]=true;
+  if(b) mosaicPrimarySeen[b]=true;
+  var keys=mosaicDedupKeysForWork(w);
+  var i,k;
+  for(i=0;i<keys.length;i++){
+    k=keys[i];
+    if(!mosaicDedupSeen[k]){
+      mosaicDedupSeen[k]=true;
+      mosaicDedupOrder.push(k);
+    }
+  }
+  while(mosaicDedupOrder.length>MOSAIC_DEDUP_WINDOW){
+    var old=mosaicDedupOrder.shift();
+    delete mosaicDedupSeen[old];
+  }
+  return false;
+}
+function mosaicExcludeQuery(){
+  var combined=mosaicDedupOrder.concat(mosaicHistoryFp).concat(mosaicPrevVisitBlocklist);
+  if(!combined.length) return '';
+  var budget=56000;
+  var maxTry=Math.min(1200, combined.length);
+  var n;
+  var keys;
+  var enc;
+  for(n=maxTry; n>=1; n--){
+    keys=combined.slice(-n);
+    enc=keys.map(function(k){ return encodeURIComponent(k); }).join(',');
+    if(enc.length<=budget) return '?exclude='+enc;
+  }
+  var one=combined[combined.length-1];
+  return one ? '?exclude='+encodeURIComponent(String(one).slice(0,4000)) : '';
+}
+function mosaicBatchQuerySuffix(){
+  var parts=['n='+String(MOSAIC_BATCH_N)];
+  var ex=mosaicExcludeQuery();
+  if(ex&&ex.length>1) parts.push(ex.slice(1));
+  return '?'+parts.join('&');
+}
+function mosaicBatchUrlsToTry(){
+  var suf=mosaicBatchQuerySuffix();
+  var bases=[];
+  function add(b){ if(b&&bases.indexOf(b)<0) bases.push(b); }
+  try{
+    var c=sessionStorage.getItem('iconothecaMosaicOrigin');
+    if(c) add(c.replace(/\\/$/,'')+MOSAIC_BATCH_PATH);
+  }catch(e){}
+  add(MOSAIC_BATCH_PATH);
+  if(typeof window!=='undefined'&&window.__ICONOTHECA_API_ORIGIN__){
+    var bo=String(window.__ICONOTHECA_API_ORIGIN__).replace(/\\/$/,'');
+    if(bo) add(bo+MOSAIC_BATCH_PATH);
+  }
+  try{
+    var meta=document.querySelector('meta[name="iconotheca-api-origin"]');
+    if(meta&&meta.content) add(meta.content.replace(/\\/$/,'')+MOSAIC_BATCH_PATH);
+  }catch(e){}
+  try{
+    var ls=localStorage.getItem('iconothecaApiOrigin');
+    if(ls) add(ls.replace(/\\/$/,'')+MOSAIC_BATCH_PATH);
+  }catch(e){}
+  add('http://127.0.0.1:8000'+MOSAIC_BATCH_PATH);
+  add('http://localhost:8000'+MOSAIC_BATCH_PATH);
+  return bases.map(function(b){ return b+suf; });
+}
+function mosaicUrlsToTry(){
+  var ex=mosaicExcludeQuery();
+  var bases=[];
+  function add(b){ if(b&&bases.indexOf(b)<0) bases.push(b); }
+  try{
+    var c=sessionStorage.getItem('iconothecaMosaicOrigin');
+    if(c) add(c.replace(/\\/$/,'')+MOSAIC_PATH);
+  }catch(e){}
+  add(MOSAIC_PATH);
+  if(typeof window!=='undefined'&&window.__ICONOTHECA_API_ORIGIN__){
+    var bo=String(window.__ICONOTHECA_API_ORIGIN__).replace(/\\/$/,'');
+    if(bo) add(bo+MOSAIC_PATH);
+  }
+  try{
+    var meta=document.querySelector('meta[name="iconotheca-api-origin"]');
+    if(meta&&meta.content) add(meta.content.replace(/\\/$/,'')+MOSAIC_PATH);
+  }catch(e){}
+  try{
+    var ls=localStorage.getItem('iconothecaApiOrigin');
+    if(ls) add(ls.replace(/\\/$/,'')+MOSAIC_PATH);
+  }catch(e){}
+  add('http://127.0.0.1:8000'+MOSAIC_PATH);
+  add('http://localhost:8000'+MOSAIC_PATH);
+  return bases.map(function(b){ return b+ex; });
+}
+function mosaicLooksLikeApiJson(data){
+  return data&&typeof data==='object'&&(typeof data.ok==='boolean'||data.error!=null);
+}
+function mosaicRememberOriginFromRequestUrl(requestUrl){
+  try{
+    var u=new URL(requestUrl,window.location.href);
+    if(u.origin!==window.location.origin) sessionStorage.setItem('iconothecaMosaicOrigin',u.origin);
+    else sessionStorage.removeItem('iconothecaMosaicOrigin');
+  }catch(e){}
+}
+function mosaicFetchNextJson(urls,i){
+  if(i>=urls.length) return Promise.resolve({ httpOk:false, status:0, data:null, exhausted:true });
+  var url=urls[i];
+  return fetch(url,{ credentials:'omit', mode:'cors', cache:'no-store' }).then(function(r){
+    return r.text().then(function(text){
+      var data=null;
+      if(text){ try{ data=JSON.parse(text); }catch(e){} }
+      if(mosaicLooksLikeApiJson(data)){
+        mosaicRememberOriginFromRequestUrl(r.url||url);
+        return { httpOk:r.ok, status:r.status, data:data, exhausted:false };
+      }
+      if(r.status===404||(r.ok&&!mosaicLooksLikeApiJson(data))) return mosaicFetchNextJson(urls,i+1);
+      return { httpOk:r.ok, status:r.status, data:data, exhausted:false };
+    });
+  }).catch(function(){ return mosaicFetchNextJson(urls,i+1); });
+}
+function showAppView(mode){
+  var vd=document.getElementById('viewDiscover');
+  var vm=document.getElementById('viewMosaic');
+  var nd=document.getElementById('navDiscover');
+  var nm=document.getElementById('navMosaic');
+  if(!vd||!vm)return false;
+  if(mode==='mosaic'){
+    vd.hidden=true;vm.hidden=false;
+    if(nd)nd.classList.remove('site-nav-active');
+    if(nm)nm.classList.add('site-nav-active');
+    mosaicLoadPrevVisitFromStorage();
+    mosaicSeedSeenFromPrevVisit();
+    mosaicThisVisitImageFp=[];
+    if(!mosaicEntered)mosaicEntered=true;
+    mosaicRunning=true;
+    mosaicUpdatePauseBtn();
+    if(typeof requestAnimationFrame==='function'){
+      requestAnimationFrame(function(){ mosaicPump(); });
+      var _burstGen=mosaicPumpGen;
+      setTimeout(function(){
+        if(!mosaicRunning)return;
+        if(_burstGen!==mosaicPumpGen)return;
+        mosaicPump();
+      },72);
+    }else{
+      setTimeout(function(){ mosaicPump(); },0);
+    }
+  }else{
+    if(!vm.hidden){ mosaicFlushLeavingMosaic(); }
+    vm.hidden=true;vd.hidden=false;
+    if(nm)nm.classList.remove('site-nav-active');
+    if(nd)nd.classList.add('site-nav-active');
+    mosaicRunning=false;
+  }
+  return false;
+}
+window.addEventListener('pagehide',function(){
+  var vm=document.getElementById('viewMosaic');
+  if(vm&&!vm.hidden){ mosaicFlushLeavingMosaic(); }
+});
+function mosaicUpdatePauseBtn(){
+  var b=document.getElementById('mosaicBtnPause');
+  if(b)b.textContent=mosaicRunning?'Pause':'Resume';
+}
+function mosaicPumpShowMessage(res,errEl){
+  if(res.exhausted){
+    if(errEl){errEl.textContent='No images this try — retrying (Wikimedia Commons / Europeana in the browser, or run node server.js for all archives).';errEl.hidden=false;}
+    return 500;
+  }
+  if(res.httpOk&&res.data&&res.data.ok===false){
+    if(errEl){errEl.textContent='No image this round — trying again.';errEl.hidden=false;}
+    return 200;
+  }
+  if(!res.httpOk){
+    var msg=res.data&&res.data.error?String(res.data.error):('Request failed ('+res.status+').');
+    if(errEl){errEl.textContent=msg;errEl.hidden=false;}
+    return 600;
+  }
+  if(errEl){errEl.textContent='No image this round — trying again.';errEl.hidden=false;}
+  return 150;
+}
+function mosaicPump(){
+  if(!mosaicRunning)return;
+  var vm=document.getElementById('viewMosaic');
+  if(!vm||vm.hidden){mosaicRunning=false;return;}
+  var runGen=mosaicPumpGen;
+  var nextMs=0;
+  var errEl=document.getElementById('mosaicError');
+  function tryClientAfter(res){
+    if(runGen!==mosaicPumpGen) return Promise.resolve();
+    var batchFn=typeof mosaicClientBatchWorks==='function'?mosaicClientBatchWorks:null;
+    var fn=typeof mosaicClientRandomWork==='function'?mosaicClientRandomWork:null;
+    if(batchFn){
+      return batchFn(22).then(function(works){
+        if(runGen!==mosaicPumpGen) return;
+        var added=0,wk;
+        if(works&&works.length){
+          for(wk=0;wk<works.length;wk++){
+            if(mosaicAppendWork(works[wk])) added++;
+          }
+          if(errEl&&added) errEl.hidden=true;
+          if(!added) nextMs=0;
+          return;
+        }
+        if(!fn){
+          nextMs=mosaicPumpShowMessage(res,errEl);
+          return Promise.resolve();
+        }
+        return fn().then(function(w){
+          if(runGen!==mosaicPumpGen) return;
+          if(w){
+            if(mosaicAppendWork(w)){
+              if(errEl)errEl.hidden=true;
+            }else{
+              nextMs=0;
+            }
+            return;
+          }
+          nextMs=mosaicPumpShowMessage(res,errEl);
+        });
+      });
+    }
+    if(!fn){
+      nextMs=mosaicPumpShowMessage(res,errEl);
+      return Promise.resolve();
+    }
+    return fn().then(function(w){
+      if(runGen!==mosaicPumpGen) return;
+      if(w){
+        if(mosaicAppendWork(w)){
+          if(errEl)errEl.hidden=true;
+        }else{
+          nextMs=0;
+        }
+        return;
+      }
+      nextMs=mosaicPumpShowMessage(res,errEl);
+    });
+  }
+  function scheduleContinuation(){
+    if(runGen!==mosaicPumpGen)return;
+    if(!mosaicRunning)return;
+    setTimeout(function(){
+      if(runGen!==mosaicPumpGen)return;
+      if(!mosaicRunning)return;
+      mosaicPump();
+    },nextMs);
+  }
+  mosaicFetchNextJson(mosaicBatchUrlsToTry(),0)
+    .then(function(res){
+      if(runGen!==mosaicPumpGen) return;
+      if(res.httpOk&&res.data&&res.data.ok&&res.data.works&&Array.isArray(res.data.works)){
+        var wj,added=0;
+        if(res.data.works.length){
+          for(wj=0;wj<res.data.works.length;wj++){
+            if(mosaicAppendWork(res.data.works[wj])) added++;
+          }
+          if(errEl&&added) errEl.hidden=true;
+          if(!added) nextMs=0;
+          return;
+        }
+        nextMs=80;
+        return;
+      }
+      if(res.httpOk&&res.data&&res.data.ok&&res.data.work){
+        if(mosaicAppendWork(res.data.work)){
+          if(errEl)errEl.hidden=true;
+        }else{
+          nextMs=0;
+        }
+        return;
+      }
+      return tryClientAfter(res);
+    })
+    .catch(function(){
+      if(runGen!==mosaicPumpGen) return;
+      return tryClientAfter({ exhausted:true, httpOk:false, status:0, data:null });
+    })
+    .then(scheduleContinuation, scheduleContinuation);
+}
+function mosaicAppendWork(w){
+  var grid=document.getElementById('mosaicGrid');
+  if(!grid||!w)return false;
+  var u=(w.thumbnailUrl||w.downloadUrl)||'';
+  if(!u)return false;
+  if(mosaicIsDuplicateWork(w)) return false;
+  mosaicWorks.push(w);
+  var cell=document.createElement('button');
+  cell.type='button';
+  cell.className='mosaic-cell';
+  cell.setAttribute('aria-label',(w.title||'Work')+', '+String(w.source||'').slice(0,80));
+  cell.title=(w.title||'Untitled')+' — '+(w.source||'');
+  (function(work){
+    cell.onclick=function(){openLightboxFromWork(work);};
+  })(w);
+  var img=document.createElement('img');
+  setLbImgReferrerPolicy(img,u);
+  img.src=u;
+  img.alt='';
+  img.decoding='async';
+  img.loading='eager';
+  var _mosU=String(u||'');
+  if(w._mosaicClient&&(_mosU.indexOf('upload.wikimedia.org')>=0||_mosU.indexOf('commons.wikimedia.org/wiki/Special:FilePath')>=0||_mosU.indexOf('api.europeana.eu')>=0)){
+    img.referrerPolicy='no-referrer';
+  }else{
+    img.referrerPolicy='strict-origin-when-cross-origin';
+  }
+  cell.appendChild(img);
+  grid.appendChild(cell);
+  while(grid.children.length>MOSAIC_MAX_CELLS){
+    grid.removeChild(grid.firstChild);
+    mosaicWorks.shift();
+  }
+  return true;
+}
+function mosaicTogglePause(){
+  mosaicRunning=!mosaicRunning;
+  mosaicUpdatePauseBtn();
+  if(mosaicRunning)mosaicPump();
+}
+function mosaicClear(){
+  mosaicPumpGen++;
+  var grid=document.getElementById('mosaicGrid');
+  if(grid)grid.innerHTML='';
+  mosaicWorks=[];
+  mosaicDedupOrder=[];
+  mosaicDedupSeen=Object.create(null);
+  mosaicPrimarySeen=Object.create(null);
+  mosaicLoadPrevVisitFromStorage();
+  mosaicSeedSeenFromHistory();
+  mosaicSeedSeenFromPrevVisit();
+  mosaicThisVisitImageFp=[];
+  var err=document.getElementById('mosaicError');
+  if(err)err.hidden=true;
+  mosaicRunning=true;
+  mosaicUpdatePauseBtn();
+  if(typeof requestAnimationFrame==='function'){
+    requestAnimationFrame(function(){ mosaicPump(); });
+  }else{
+    setTimeout(function(){ mosaicPump(); },0);
+  }
 }
 function closeLightbox(e){if(e.target===document.getElementById('lightbox'))closeLightboxDirect();}
 function closeLightboxDirect(){
@@ -1358,7 +1908,14 @@ function closeLightboxDirect(){
 }
 function lbToggleSave(){if(!lbWork)return;if(isInCollection(lbWork))removeFromCollection(lbWork);else addToCollection(lbWork);updateLbSaveBtn();renderCollection();}
 function updateLbSaveBtn(){var btn=document.getElementById('lbSaveBtn');var s=lbWork&&isInCollection(lbWork);btn.textContent=s?'\\u2665 Saved to Collection':'\\u2661 Save to Collection';btn.classList.toggle('saved',!!s);}
-document.addEventListener('keydown',function(e){if(e.key==='Escape')closeLightboxDirect();});
+document.addEventListener('keydown',function(e){
+  if(e.key==='Escape'){closeLightboxDirect();return;}
+  var lb=document.getElementById('lightbox');
+  if(lb&&lb.classList.contains('open'))return;
+  var vm=document.getElementById('viewMosaic');
+  if(!vm||vm.hidden)return;
+  if(e.key===' '||e.code==='Space'){e.preventDefault();mosaicTogglePause();}
+});
 
 // ── Collection ────────────────────────────────────────────────────────────────
 var collection=[];
@@ -1408,41 +1965,75 @@ function exportCSVData(rows,name){
   var a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='iconotheca-'+name+'.csv';a.click();
 }
 
-// ── Bundles ───────────────────────────────────────────────────────────────────
+// ── Bundles (group = section heading in UI) ───────────────────────────────────
+var BUNDLE_GROUP_ORDER=['Occult & mysticism','Sacred & ancient','Art & nature','Myth & symbol','Shadow & end'];
 var BUNDLES=[
-  {name:'Esoteric Sampler',    themes:['alchemy','astrology','hermetic','gnostic','ceremonial','divination','theosophy']},
-  {name:'Sacred East',         themes:['himalayan','buddhist','hindu','shinto','sufi','jain','mughal']},
-  {name:'Medieval Sacred',     themes:['medieval','manuscripts','byzantine','kabbalah','apocalypse','saints','chivalric']},
-  {name:'Ancient Mysteries',   themes:['ancient_egypt','ancient_greek','mesopotamian','minoan','persian','gnostic','funerary']},
-  {name:'Natural World',       themes:['botanical','zoological','anatomy','maps','bestiaries','prehistoric']},
-  {name:'Dark Arts',           themes:['witchcraft','demonology','monsters','vanitas','ceremonial','divination','romantic']},
-  {name:'Visionary Art',       themes:['romantic','visionary','symbolism','art_nouveau','engraving','mythology','faerie_art']},
-  {name:'Rosicrucian Path',    themes:['rosicrucian','natural_magic','alchemy','hermetic','freemasonry','ceremonial','enochian']},
-  {name:'Occult Revival',      themes:['theosophy','freemasonry','rosicrucian','ceremonial','divination','hermetic','hilma_af_klint']},
-  {name:'World Traditions',    themes:['west_african','mesoamerican','mughal','islamic','celtic','polynesian']},
-  {name:'Signs & Symbols',     themes:['iconography','heraldry','allegory','vanitas','freemasonry','kabbalah','sacred_geometry']},
-  {name:'Death & Beyond',      themes:['funerary','vanitas','demonology','apocalypse','monsters','ritual','underworld_mythology','seven_deadly_sins']},
-  {name:'Print Masters',       themes:['engraving','emblem','symbolism','art_nouveau','durer_passion','rembrandt_series','goya_series_expanded']},
-  {name:'Steppe & Nomad',      themes:['scythian','xiongnu','golden_horde','hunnic','sarmatian','siberian','eurasian_steppe']},
-  {name:'Norse & Slavic',      themes:['norse_mythology','slavic_mythology','celtic_mythology','faerie_art','dragon_serpent','hero_journey','tree_of_life']},
-  {name:'World Mythologies',   themes:['egyptian_mythology','mesopotamian_mythology','mesoamerican_mythology','african_mythology','chinese_mythology','japanese_mythology','hindu_mythology']},
-  {name:'The Sacred Feminine', themes:['great_goddess','faerie_art','paradise_garden','sun_moon_art','tree_of_life','witchcraft','ritual']},
-  {name:'Cosmic Vision',       themes:['cosmological_diagrams','sacred_geometry','tree_of_life','sun_moon_art','astrology','hermetic','labyrinth_symbolism']},
-  {name:'Hero & Monster',      themes:['hero_journey','dragon_serpent','underworld_mythology','monsters','labyrinth_symbolism','apocalypse_eschatology']},
-  {name:'Japanese Traditions', themes:['heian','nara','kamakura','edo','shinto','japanese_mythology']},
-  {name:'Esoteric Rebels',     themes:['chaos_magic','anthroposophy','martinism','enochian','theosophy','ceremonial','hermetic']},
-  {name:'Sin and Judgment',    themes:['seven_deadly_sins','apocalypse_eschatology','vanitas','demonology','funerary','monsters']},
+  {group:'Occult & mysticism',name:'Esoteric sampler',themes:['alchemy','astrology','hermetic','gnostic','ceremonial','divination','theosophy']},
+  {group:'Occult & mysticism',name:'Rosicrucian path',themes:['rosicrucian','alchemy','hermetic','freemasonry','ceremonial']},
+  {group:'Occult & mysticism',name:'Occult revival',themes:['theosophy','freemasonry','rosicrucian','ceremonial','divination','hermetic','visionary']},
+  {group:'Occult & mysticism',name:'Dark arts',themes:['witchcraft','grimoires','monsters','vanitas','ceremonial','divination','romantic']},
+  {group:'Occult & mysticism',name:'Esoteric rebels',themes:['theosophy','ceremonial','hermetic']},
+  {group:'Sacred & ancient',name:'Sacred East',themes:['himalayan','buddhist','hindu','shinto','sufi','jain','mughal']},
+  {group:'Sacred & ancient',name:'Medieval sacred',themes:['medieval','manuscripts','byzantine','kabbalah','apocalypse','saints','chivalric']},
+  {group:'Sacred & ancient',name:'Ancient mysteries',themes:['ancient_egypt','ancient_greek','mesopotamian','persian','gnostic','funerary']},
+  {group:'Sacred & ancient',name:'World traditions',themes:['west_african','mesoamerican','mughal','islamic','celtic','polynesian']},
+  {group:'Sacred & ancient',name:'Japanese traditions',themes:['japanese','shinto','mythology']},
+  {group:'Art & nature',name:'Visionary art',themes:['romantic','visionary','symbolism','art_nouveau','engraving','mythology','faerie_art']},
+  {group:'Art & nature',name:'Print masters',themes:['engraving','symbolism','art_nouveau','romantic']},
+  {group:'Art & nature',name:'Natural world',themes:['botanical','zoological','anatomy','maps','bestiaries','prehistoric']},
+  {group:'Myth & symbol',name:'Norse & Slavic moods',themes:['mythology','faerie_art','dragon_serpent','allegory','sun_moon_art']},
+  {group:'Myth & symbol',name:'World mythologies',themes:['mythology']},
+  {group:'Myth & symbol',name:'Hero & monster',themes:['allegory','dragon_serpent','underworld_mythology','monsters','mythology']},
+  {group:'Myth & symbol',name:'Signs & symbols',themes:['iconography','heraldry','allegory','vanitas','freemasonry','kabbalah','sacred_geometry']},
+  {group:'Myth & symbol',name:'Cosmic vision',themes:['sacred_geometry','sun_moon_art','astrology','hermetic','allegory']},
+  {group:'Myth & symbol',name:'The sacred feminine',themes:['great_goddess','faerie_art','allegory','sun_moon_art','witchcraft','ritual']},
+  {group:'Myth & symbol',name:'Steppe & nomad',themes:['eurasian_steppe']},
+  {group:'Shadow & end',name:'Death & beyond',themes:['funerary','vanitas','grimoires','apocalypse','monsters','ritual','underworld_mythology']},
+  {group:'Shadow & end',name:'Sin & judgment',themes:['mythology','vanitas','grimoires','funerary','monsters']},
 ];
 function initBundles(){
-  var row=document.getElementById('bundlesRow');
+  var wrap=document.getElementById('bundlesRow');
+  if(!wrap)return;
+  var byGroup={};
   BUNDLES.forEach(function(b){
-    var btn=document.createElement('button');btn.className='bundle-btn';btn.textContent=b.name;
-    btn.onclick=function(){
-      document.querySelectorAll('.themes-panel input[type=checkbox]').forEach(function(cb){cb.checked=false;});
-      b.themes.forEach(function(t){var cb=document.querySelector('.themes-panel input[value="'+t+'"]');if(cb)cb.checked=true;});
-      updatePreview();
-    };
-    row.appendChild(btn);
+    var g=b.group||'Curated';
+    if(!byGroup[g])byGroup[g]=[];
+    byGroup[g].push(b);
+  });
+  function addGroup(gn){
+    var list=byGroup[gn];
+    if(!list||!list.length)return;
+    var section=document.createElement('div');
+    section.className='bundle-group';
+    section.setAttribute('role','group');
+    section.setAttribute('aria-label',gn);
+    var h=document.createElement('div');
+    h.className='bundle-group-title';
+    h.textContent=gn;
+    section.appendChild(h);
+    var grid=document.createElement('div');
+    grid.className='bundles-grid';
+    list.forEach(function(b){
+      var btn=document.createElement('button');
+      btn.type='button';
+      btn.className='bundle-btn';
+      btn.textContent=b.name;
+      btn.onclick=function(){
+        document.querySelectorAll('.themes-panel input[type=checkbox]').forEach(function(cb){cb.checked=false;});
+        b.themes.forEach(function(t){
+          var el=document.querySelector('.themes-panel input[value="'+t+'"]');
+          if(el)el.checked=true;
+        });
+        updatePreview();
+      };
+      grid.appendChild(btn);
+    });
+    section.appendChild(grid);
+    wrap.appendChild(section);
+  }
+  BUNDLE_GROUP_ORDER.forEach(addGroup);
+  Object.keys(byGroup).forEach(function(gn){
+    if(BUNDLE_GROUP_ORDER.indexOf(gn)<0)addGroup(gn);
   });
 }
 function doDiscover(){

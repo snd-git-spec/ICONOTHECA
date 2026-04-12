@@ -46,7 +46,7 @@ class SearchBudget {
     var hardMs = singleArchive
       ? (N <= 14 ? 52000 : N <= 40 ? 44000 : 36000)
       : (!singleArchive && N > 12
-        ? (N > 8 && count >= 36 ? (count >= 48 ? 110000 : 95000) : 78000)
+        ? (N > 8 && count >= 36 ? (count >= 48 ? 120000 : 95000) : 78000)
         : (!singleArchive && N > 8 ? 72000 : 68000));
     // Single-theme + all archives: keep a much shorter hard segment; long multi-minute segments
     // were overkill once the pool was already deep and diverse.
@@ -326,20 +326,20 @@ class SearchBudget {
    * Ultra-thin stagnation tiers were stopping runs at ~40–60s with pool≈30 but grid≈9.
    */
   _wideMultiTightDeferStagnation(ctx, snap, count, elapsedMs) {
-    if (!ctx || ctx.singleArchive || ctx.bulkRecallMode || !ctx.wideMultiTightOrchestration) return false;
+    if (!ctx || ctx.singleArchive) return false;
+    // Section / few-multi (wideMultiTightOrchestration) always defer thin-pool stagnation until UX end.
+    // Bulk catalog (57+ themes) used to bail here — stagnation then fired on ultra-thin tiers while APIs warmed.
+    if (!ctx.wideMultiTightOrchestration && !ctx.bulkRecallMode) return false;
     if (!snap || count == null) return false;
     var uxMs = this._uxHardEnd - this._searchT0;
     var asmFloor = Math.max(12, Math.ceil(count * 0.45));
-    if (snap.len < asmFloor && elapsedMs < uxMs - 5000) return true;
+    // While total bucket rows are still short of the grid target, defer stagnation for the whole UX window.
+    // Previous logic used uxMs-5s and few-multi branches that disabled defer after ~14–40s — stagnation then
+    // killed scheduling with pool≪count (user: 6 rows @ 45s).
+    if (snap.tb < count && elapsedMs < uxMs - 1500) return true;
+    if (snap.len < asmFloor && elapsedMs < uxMs - 1500) return true;
     if (snap.tb >= count && snap.len >= count) return false;
-    if (ctx.sectionQuick) {
-      if (snap.tb < Math.ceil(count * 0.7) && elapsedMs >= Math.min(95000, uxMs * 0.5)) return false;
-      if (elapsedMs >= Math.min(62000, uxMs * 0.35)) return false;
-    } else {
-      if (snap.tb < Math.ceil(count * 0.55) && elapsedMs >= Math.min(80000, uxMs * 0.48)) return false;
-      if (elapsedMs >= Math.min(50000, uxMs * 0.32)) return false;
-    }
-    return true;
+    return false;
   }
 
   _noteTotalBuckets(tb) {
@@ -579,7 +579,10 @@ class SearchBudget {
   shouldAbortTasks(ctx) {
     var nowAb0 = Date.now();
     if (nowAb0 >= this._allowWorkAbsoluteEnd) return true;
-    if (nowAb0 >= this._uxHardEnd) return true;
+    // relaxMultiFill / desperate / late saturation (mandatory straggler): must not abort every in-flight task
+    // at the UX wall — that yielded mandatoryStragglerWavesRun=0 and thin grids after ~60s.
+    var _rescuePhase = !!(ctx.relaxMultiFill || ctx.desperateMode || this.lateSaturationPhase);
+    if (nowAb0 >= this._uxHardEnd && !_rescuePhase) return true;
     if (this.bulkPastSaturationWall({
       bulkRecallMode: ctx.bulkRecallMode,
       singleArchive: ctx.singleArchive,

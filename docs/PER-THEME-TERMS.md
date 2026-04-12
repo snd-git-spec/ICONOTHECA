@@ -36,3 +36,7 @@ node scripts/audit-per-theme-term-counts.js
 ```
 
 Lists themes with fewer than N terms after a dry merge (see script header).
+
+## Automation and policy
+
+Bulk term optimization, `policy.json`, facet coverage, auditor columns, and smoke workflow are documented in **[TERM_OPTIMIZATION_PLAYBOOK.md](TERM_OPTIMIZATION_PLAYBOOK.md)**.

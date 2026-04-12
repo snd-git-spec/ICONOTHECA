@@ -1,13 +1,17 @@
 'use strict';
 const { THEMES, MUST_MATCH, WIKIMEDIA_CATEGORIES } = require('../config/themes');
+/** Bump on process restart; used to verify code version in debug JSON. */
+const SEARCH_BUILD_ID = Date.now();
 const {
   shuffle, cleanUrl,
   fetchMet, fetchChicago, fetchCleveland, fetchHarvard, fetchWellcome, fetchRijks,
-  fetchWikimedia, fetchWikimediaCategory, fetchDPLA, fetchNGA, fetchEuropeana,
+  fetchWikimedia, fetchWikimediaCategory, fetchMfa, fetchDPLA, fetchNGA, fetchEuropeana,
   fetchWalters, fetchBHL, fetchFlickrCommons, fetchSmithsonian, fetchMIA, fetchSMK,
   fetchDigitalNZ, fetchScienceHistory, fetchPolona, fetchBSB, fetchFinna,
-  fetchRISD, fetchOpenverse, fetchInternetArchive, setBulkDesperateRelax,
-  setApiDebugSink, clearApiDebugSink
+  fetchRISD, fetchOpenverse, fetchInternetArchive, fetchHistorypin, fetchBrooklyn, fetchNypl, fetchVatican, fetchPrinceton, fetchGetty, fetchBritishMuseumGetty, fetchYale, fetchBodleian,
+  fetchNationalGalleryUk, fetchTate,
+  setBulkDesperateRelax,
+  setApiDebugSink, clearApiDebugSink, setSearchAbortSignal
 } = require('../sources');
 const { buildSearchConfig } = require('./search-config');
 const { withConcurrency } = require('./orchestration/concurrency');
@@ -30,6 +34,7 @@ const { runMandatoryStragglerWaves } = require('./phases/saturation/wave');
 const { runSaturationPreCatPhases } = require('./phases/saturation/pre-cat');
 const { runSaturationPostCatPhases } = require('./phases/saturation/post-cat');
 const { runSeedPhase, runFillPhase, runTopUpPhase } = require('./phases/search-phase-plan');
+const { summarizeApiHttpTrace, refineIncompleteReason } = require('./diagnostics/search-run-diagnostics');
 
 // ── Per-query hard time cap ───────────────────────────────────────────────────
 function timedQuery(fn, args, capMs) {
@@ -42,17 +47,24 @@ function timedQuery(fn, args, capMs) {
 }
 
 // ── doSearch ──────────────────────────────────────────────────────────────────
-async function doSearch({ themes: keys, count, source: src, onProgress, onPartial, onGridReady, traceApi: traceApiOpt, recentUrlKeys: recentUrlKeysOpt }) {
+async function doSearch({ themes: keys, count, source: src, onProgress, onPartial, onGridReady, traceApi: traceApiOpt, recentUrlKeys: recentUrlKeysOpt, searchSeq: searchSeqOpt }) {
   var sampler = new TermSampler({ shuffle: shuffle, keys: keys });
   sampler.reset();
   count = Math.max(1, Math.min(96, parseInt(count, 10) || 24));
   var srcRaw = (src == null || src === '') ? 'all' : String(src).trim();
+  if (srcRaw.toLowerCase() === 'all') srcRaw = 'all';
   if (!keys || !keys.length) {
     return { results: [], sources: {}, requestedCount: count, complete: false, themeCount: 0, archivesQueried: 0, sourceParam: srcRaw };
   }
 
   noiseGuardStats.reset();
   var runSalt = ((Date.now() & 0xffffffff) ^ (Math.random() * 0x100000000 | 0)) >>> 0;
+  var seqRaw = searchSeqOpt;
+  if (Array.isArray(seqRaw)) seqRaw = seqRaw[seqRaw.length - 1];
+  var seqNum = parseInt(seqRaw == null ? '' : String(seqRaw), 10);
+  if (seqNum > 0 && seqNum < 0x7fffffff) {
+    runSalt = (runSalt ^ (seqNum * 0x9e3779b9) ^ (seqNum << 16)) >>> 0;
+  }
   var recentUrlSet = null;
   if (recentUrlKeysOpt instanceof Set && recentUrlKeysOpt.size) {
     recentUrlSet = recentUrlKeysOpt;
@@ -60,8 +72,48 @@ async function doSearch({ themes: keys, count, source: src, onProgress, onPartia
     recentUrlSet = new Set(recentUrlKeysOpt.filter(Boolean));
   }
 
+  /** Per (themeKey, term, fetcher) outcomes for tuning term lists — in-memory for this search only. */
+  var termQueryStats = Object.create(null);
+  function recordTermQueryOutcome(themeKey, termStr, fetcherName, added, ingestMeta) {
+    if (!fetcherName || themeKey == null || themeKey === '') return;
+    var t = termStr != null ? String(termStr).trim().slice(0, 200) : '';
+    var key = themeKey + '\0' + t + '\0' + fetcherName;
+    if (!termQueryStats[key]) {
+      termQueryStats[key] = { themeKey: themeKey, term: t, fetcher: fetcherName, attempts: 0, nonEmpty: 0 };
+    }
+    var row = termQueryStats[key];
+    row.attempts++;
+    var rr = ingestMeta && typeof ingestMeta.rawRows === 'number' ? ingestMeta.rawRows : null;
+    if (added > 0 || (rr != null && rr > 0)) row.nonEmpty++;
+  }
+  function summarizeTermQueryStats() {
+    var arr = [];
+    for (var k in termQueryStats) {
+      var o = termQueryStats[k];
+      if (o.attempts < 1) continue;
+      var rate = o.nonEmpty / o.attempts;
+      arr.push({
+        themeKey: o.themeKey,
+        term: o.term,
+        fetcher: o.fetcher,
+        attempts: o.attempts,
+        nonEmpty: o.nonEmpty,
+        rate: Math.round(rate * 1000) / 1000,
+      });
+    }
+    arr.sort(function(a, b) {
+      var ra = a.nonEmpty / Math.max(1, a.attempts);
+      var rb = b.nonEmpty / Math.max(1, b.attempts);
+      if (ra !== rb) return ra - rb;
+      return b.attempts - a.attempts;
+    });
+    return { trackedQueries: arr.length, lowestYield: arr.slice(0, 120) };
+  }
+
   /** Fetcher cooldowns (ms since epoch) keyed by fn.name. */
   var fetcherCooldownUntil = Object.create(null);
+  /** Schedule omit (set in apiDebugSink for 403 session-dead hosts). Declared early for sink + omitBackendFamily. */
+  var fetcherScheduleOmit = Object.create(null);
   function applyCooldownToFetcher(fetcherName, untilMs) {
     if (!fetcherName || !untilMs) return;
     fetcherCooldownUntil[fetcherName] = Math.max(fetcherCooldownUntil[fetcherName] || 0, untilMs);
@@ -86,11 +138,21 @@ async function doSearch({ themes: keys, count, source: src, onProgress, onPartia
   }
   var traceApi = traceApiOpt === true || (typeof process !== 'undefined' && process.env && process.env.ICONOTHICA_API_TRACE === '1');
   var apiHttpTrace = [];
+  /** Always-on HTTP status tallies for debug JSON (independent of traceApi rolling buffer). */
+  var apiHttpStatusAggregate = { byStatus: Object.create(null), byHost: Object.create(null) };
   // Always listen for API status codes so we can back off on 429/403 even when not tracing.
   // Only retain a rolling trace when explicitly enabled.
     clearApiDebugSink();
     setApiDebugSink(function(ev) {
     if (!ev) return;
+    if (ev.status != null) {
+      var st = String(ev.status);
+      apiHttpStatusAggregate.byStatus[st] = (apiHttpStatusAggregate.byStatus[st] || 0) + 1;
+      var h = ev.host || '_';
+      if (typeof h === 'string' && h.length > 96) h = h.slice(0, 96);
+      if (!apiHttpStatusAggregate.byHost[h]) apiHttpStatusAggregate.byHost[h] = Object.create(null);
+      apiHttpStatusAggregate.byHost[h][st] = (apiHttpStatusAggregate.byHost[h][st] || 0) + 1;
+    }
     if (traceApi) {
       if (apiHttpTrace.length >= 150) apiHttpTrace.shift();
       apiHttpTrace.push(ev);
@@ -101,6 +163,7 @@ async function doSearch({ themes: keys, count, source: src, onProgress, onPartia
     var HOST_TO_FETCHER = {
       'api.si.edu': 'fetchSmithsonian',
       'api.artic.edu': 'fetchChicago',
+      'commons.wikimedia.org': 'fetchWikimedia',
       'collectionapi.metmuseum.org': 'fetchMet',
       'api.wellcomecollection.org': 'fetchWellcome',
       'openaccess-api.clevelandart.org': 'fetchCleveland',
@@ -110,16 +173,38 @@ async function doSearch({ themes: keys, count, source: src, onProgress, onPartia
       'archive.org': 'fetchInternetArchive',
       'api.finna.fi': 'fetchFinna',
       'www.rijksmuseum.nl': 'fetchRijks',
+      'api.repo.nypl.org': 'fetchNypl',
+      'www.historypin.org': 'fetchHistorypin',
+      'catalogo.museivaticani.va': 'fetchVatican',
+      'digital.bodleian.ox.ac.uk': 'fetchBodleian',
+      'iiif.bodleian.ox.ac.uk': 'fetchBodleian',
+      'data.getty.edu': 'fetchGetty',
+      'collections.library.yale.edu': 'fetchYale',
+      'data.artmuseum.princeton.edu': 'fetchPrinceton',
+      'www.brooklynmuseum.org': 'fetchBrooklyn',
+      'data.ng.ac.uk': 'fetchNationalGalleryUk',
+      'media.ng-london.org.uk': 'fetchNationalGalleryUk',
+      'raw.githubusercontent.com': 'fetchTate',
+      'media.tate.org.uk': 'fetchTate',
     };
     var fnName = ev.host && HOST_TO_FETCHER[ev.host] ? HOST_TO_FETCHER[ev.host] : null;
     if (fnName && (ev.status === 429 || ev.status === 403 || ev.status === 400 || ev.status === 422 || ev.status >= 500)) {
       var cdMs = 0;
       if (ev.status === 429) {
-        cdMs = 90000;
+        // Longer backs-off for hosts that were burning section-wide runs (see search-debug 429 tallies).
+        if (h === 'commons.wikimedia.org') {
+          cdMs = 240000;
+        } else if (h === 'api.si.edu') {
+          cdMs = 120000;
+        } else {
+          cdMs = 90000;
+        }
         applyCooldownToBackendFamily(fnName, now + cdMs);
       } else if (ev.status === 403) {
         cdMs = 15 * 60000;
         applyCooldownToBackendFamily(fnName, now + cdMs);
+        // Cloudflare often rejects server-side IIIF/API for Chicago for the whole session — stop rotating.
+        if (h === 'api.artic.edu') fetcherScheduleOmit['fetchChicago'] = true;
       } else if (ev.status === 400 || ev.status === 422) {
         // Query/validation errors should only cool the specific fetcher, not every sibling on the
         // same backend family. Family-wide cooldown here was collapsing fewMultiWide runs to 0-1 rows.
@@ -135,18 +220,27 @@ async function doSearch({ themes: keys, count, source: src, onProgress, onPartia
   var ALL_SOURCES = [
     fetchMet, fetchOpenverse, fetchInternetArchive, fetchFinna, fetchRISD,
     fetchChicago, fetchCleveland, fetchHarvard, fetchWellcome, fetchRijks,
-    fetchWikimedia, fetchDPLA, fetchNGA, fetchEuropeana, fetchWalters,
+    fetchWikimedia, fetchMfa, fetchDPLA, fetchNGA, fetchEuropeana, fetchWalters,
     fetchFlickrCommons, fetchSmithsonian, fetchMIA, fetchSMK, fetchDigitalNZ,
-    fetchScienceHistory, fetchPolona, fetchBSB, fetchBHL
+    fetchScienceHistory, fetchPolona, fetchBSB, fetchBHL,
+    fetchHistorypin, fetchBrooklyn, fetchNypl, fetchVatican, fetchPrinceton, fetchGetty, fetchBritishMuseumGetty, fetchYale, fetchBodleian,
+    fetchNationalGalleryUk, fetchTate
   ];
   shuffle(ALL_SOURCES);
-  // Responsive JSON APIs first; IA / Europeana / some aggregators often tail latency — run them last.
+  // After shuffle, pull “fast” sources to the front in this order:
+  // 1) Native / direct museum & library APIs (Getty, IIIF institutions, aggregators with their own backends)
+  // 2) Heavier broad crawls (Internet Archive)
+  // 3) Europeana-backed stand-ins (retired native APIs — same aggregator, keep distinct labels)
+  // 4) Generic Europeana search last — reduces over-reliance on one API for the first pool slots.
   var FAST_SOURCE_ORDER = [
-    fetchMet, fetchWikimedia, fetchCleveland, fetchChicago, fetchRijks, fetchMIA,
-    fetchFlickrCommons, fetchSMK, fetchPolona, fetchInternetArchive,
-    fetchNGA, fetchSmithsonian, fetchHarvard, fetchWalters, fetchDPLA,
-    fetchBHL, fetchWellcome, fetchOpenverse, fetchFinna, fetchRISD,
-    fetchScienceHistory, fetchDigitalNZ, fetchBSB, fetchEuropeana
+    fetchMet, fetchWikimedia, fetchMfa, fetchCleveland, fetchChicago, fetchMIA,
+    fetchFlickrCommons, fetchHistorypin, fetchSMK, fetchPolona,
+    fetchSmithsonian, fetchWalters, fetchBHL, fetchWellcome, fetchFinna,
+    fetchScienceHistory, fetchBrooklyn, fetchNypl, fetchVatican,
+    fetchPrinceton, fetchGetty, fetchBritishMuseumGetty, fetchYale, fetchBodleian, fetchNationalGalleryUk, fetchTate,
+    fetchInternetArchive,
+    fetchRijks, fetchNGA, fetchDPLA, fetchHarvard, fetchDigitalNZ, fetchOpenverse, fetchRISD, fetchBSB,
+    fetchEuropeana
   ];
   (function reorderFastFirst() {
     var rest = ALL_SOURCES.slice();
@@ -162,11 +256,13 @@ async function doSearch({ themes: keys, count, source: src, onProgress, onPartia
     met: fetchMet, openverse: fetchOpenverse, archive: fetchInternetArchive,
     finna: fetchFinna, risd: fetchRISD, chicago: fetchChicago,
     cleveland: fetchCleveland, harvard: fetchHarvard, wellcome: fetchWellcome,
-    rijks: fetchRijks, wikimedia: fetchWikimedia, dpla: fetchDPLA,
+    rijks: fetchRijks, wikimedia: fetchWikimedia, mfa: fetchMfa, dpla: fetchDPLA,
     nga: fetchNGA, europeana: fetchEuropeana, walters: fetchWalters,
     flickr: fetchFlickrCommons, smithsonian: fetchSmithsonian, mia: fetchMIA,
     smk: fetchSMK, digitalnz: fetchDigitalNZ, sciencehistory: fetchScienceHistory,
-    polona: fetchPolona, bsb: fetchBSB, bhl: fetchBHL
+    polona: fetchPolona, bsb: fetchBSB, bhl: fetchBHL,
+    historypin: fetchHistorypin, brooklyn: fetchBrooklyn, nypl: fetchNypl, vatican: fetchVatican, princeton: fetchPrinceton, getty: fetchGetty, britishmuseum: fetchBritishMuseumGetty, yale: fetchYale, bodleian: fetchBodleian,
+    nationalgallery: fetchNationalGalleryUk, tate: fetchTate
   };
 
   var sourcesToQuery;
@@ -176,13 +272,28 @@ async function doSearch({ themes: keys, count, source: src, onProgress, onPartia
     var srcParts = srcRaw.split(',').map(function(s) { return s.trim(); }).filter(Boolean);
     var picked = [];
     var srcSeen = {};
-    srcParts.forEach(function(k) {
-      if (k === 'all') return;
-      if (SOURCE_MAP[k] && !srcSeen[k]) {
-        srcSeen[k] = true;
-        picked.push(SOURCE_MAP[k]);
+    var explicitRequested = srcParts.filter(function(k) {
+      return k && String(k).toLowerCase() !== 'all';
+    });
+    explicitRequested.forEach(function(k) {
+      var kn = String(k).toLowerCase();
+      if (SOURCE_MAP[kn] && !srcSeen[kn]) {
+        srcSeen[kn] = true;
+        picked.push(SOURCE_MAP[kn]);
       }
     });
+    if (explicitRequested.length > 0 && picked.length === 0) {
+      return {
+        results: [],
+        sources: {},
+        requestedCount: count,
+        complete: false,
+        themeCount: keys.length,
+        archivesQueried: 0,
+        sourceParam: srcRaw,
+        incompleteReason: 'unknown_source',
+      };
+    }
     sourcesToQuery = picked.length ? picked : ALL_SOURCES;
   }
   var singleArchive = sourcesToQuery.length === 1;
@@ -235,16 +346,33 @@ async function doSearch({ themes: keys, count, source: src, onProgress, onPartia
   if (bulkRecallMode && !singleArchive) {
     LATTICE_WAVES = 0;
   }
+  // fewMultiWide (3–8 themes): keep Wikimedia category / slow-source walls tight. Long wikiTimedQueryCap values
+  // can dominate the run (many category tasks each waiting a full wall).
+  if (!singleArchive && fewMultiWide && !bulkRecallMode) {
+    wikiTimedQueryCap = Math.min(wikiTimedQueryCap, 28000);
+  }
   if (!singleArchive && microFocus && !bulkRecallMode) {
+    // Large single-theme grids: search-config sets deep P1/LR — do not crush back to 2×3 (debug 19: fuse at 2 rows).
     if (ultraFocus) {
-      P1_ROUNDS = Math.min(2, P1_ROUNDS);
-      P1_TERMS_PER_ROUND = Math.min(count <= 12 ? 2 : 3, P1_TERMS_PER_ROUND);
-      LR_ROUNDS_USE = Math.min(count <= 12 ? 3 : 4, LR_ROUNDS_USE);
-      fetchN_P1 = Math.min(fetchN_P1, 88);
-      wikiTimedQueryCap = Math.min(wikiTimedQueryCap, 48000);
-      P1_PASS_CAP = Math.min(P1_PASS_CAP, 6500);
-      P1_CAP = Math.min(P1_CAP, 7500);
-      LR_CAP = Math.min(LR_CAP, 10000);
+      if (count < 48) {
+        P1_ROUNDS = Math.min(2, P1_ROUNDS);
+        P1_TERMS_PER_ROUND = Math.min(count <= 12 ? 2 : 3, P1_TERMS_PER_ROUND);
+        LR_ROUNDS_USE = Math.min(count <= 12 ? 3 : 4, LR_ROUNDS_USE);
+        fetchN_P1 = Math.min(fetchN_P1, 88);
+        wikiTimedQueryCap = Math.min(wikiTimedQueryCap, 48000);
+        P1_PASS_CAP = Math.min(P1_PASS_CAP, 6500);
+        P1_CAP = Math.min(P1_CAP, 7500);
+        LR_CAP = Math.min(LR_CAP, 10000);
+      } else {
+        P1_ROUNDS = Math.min(9, Math.max(6, P1_ROUNDS));
+        P1_TERMS_PER_ROUND = Math.min(8, Math.max(6, P1_TERMS_PER_ROUND));
+        LR_ROUNDS_USE = Math.min(10, Math.max(7, LR_ROUNDS_USE));
+        fetchN_P1 = Math.min(120, Math.max(fetchN_P1, 96));
+        wikiTimedQueryCap = Math.min(88000, Math.max(wikiTimedQueryCap, 52000));
+        P1_PASS_CAP = Math.max(P1_PASS_CAP, 11000);
+        P1_CAP = Math.max(P1_CAP, 12000);
+        LR_CAP = Math.max(LR_CAP, 12000);
+      }
     } else {
       P1_ROUNDS = Math.min(P1_ROUNDS, 6);
       P1_TERMS_PER_ROUND = Math.min(P1_TERMS_PER_ROUND, 5);
@@ -273,6 +401,22 @@ async function doSearch({ themes: keys, count, source: src, onProgress, onPartia
     riskProfile: cfg.riskProfile,
   });
   var _searchT0 = wallBudget.t0();
+
+  // Run-level abort: enforce UX hard end by canceling in-flight fetches and stopping new work.
+  var _runAbort = new AbortController();
+  var _runAbortTimer = null;
+  (function armRunAbort() {
+    var msLeft = wallBudget.uxHardEnd - Date.now();
+    if (!(msLeft > 0)) {
+      try { _runAbort.abort(); } catch (e) {}
+      return;
+    }
+    _runAbortTimer = setTimeout(function() {
+      try { _runAbort.abort(); } catch (e) {}
+    }, msLeft);
+  })();
+  setSearchAbortSignal(_runAbort.signal);
+
   var _softUntil = wallBudget.softUntil;
   var _hardUntil = wallBudget.hardUntil;
   function searchSoftOverBudget() {
@@ -296,6 +440,14 @@ async function doSearch({ themes: keys, count, source: src, onProgress, onPartia
     timedQueryErrors: 0,
     timedQueryEmpty: 0,
   };
+  /** Task-level ingest + dry-skip counters for debug export. */
+  var runDiag = {
+    tasksSkippedDryStreak: 0,
+    apiRowsTotal: 0,
+    poolAddsFromTasks: 0,
+    ingestByFetcher: Object.create(null),
+  };
+  var phasePoolGrowth = Object.create(null);
   /** Rows actually added to buckets per fetcher (from makeTask delta). */
   var fetcherRowsAccepted = Object.create(null);
   /** True only when a fetcher actually contributed at least one row to the pool this run. */
@@ -325,6 +477,75 @@ async function doSearch({ themes: keys, count, source: src, onProgress, onPartia
     else if (kind === 'timeout') fetcherQueryStats[fnName].timeouts++;
     else if (kind === 'error') fetcherQueryStats[fnName].errors++;
   }
+  /** Circuit-breaker state: stop scheduling fetchers that repeatedly timeout/return empty. */
+  var fetcherConsecutiveTimeouts = Object.create(null);
+  var fetcherConsecutiveEmpty = Object.create(null);
+  var fetcherCircuitTrippedAt = Object.create(null);
+  function tripFetcherCircuit(fetcherName, why) {
+    if (!fetcherName) return;
+    if (fetcherCircuitTrippedAt[fetcherName]) return;
+    fetcherCircuitTrippedAt[fetcherName] = Date.now();
+    // Also cool down the backend family so sibling endpoints don't burn the same wall in this run.
+    applyCooldownToBackendFamily(fetcherName, Date.now() + 10 * 60000);
+    if (traceApi) {
+      apiHttpTrace.push({ kind: 'circuit', fetcher: fetcherName, why: why || 'tripped', t: Date.now() });
+      if (apiHttpTrace.length >= 150) apiHttpTrace.shift();
+    }
+  }
+  function noteFetcherOutcome(fetcherName, kind) {
+    if (!fetcherName) return;
+    if (kind === 'nonEmpty') {
+      fetcherConsecutiveTimeouts[fetcherName] = 0;
+      fetcherConsecutiveEmpty[fetcherName] = 0;
+      return;
+    }
+    if (kind === 'timeout' || kind === 'error') {
+      fetcherConsecutiveTimeouts[fetcherName] = (fetcherConsecutiveTimeouts[fetcherName] || 0) + 1;
+      fetcherConsecutiveEmpty[fetcherName] = 0;
+    } else if (kind === 'empty') {
+      fetcherConsecutiveEmpty[fetcherName] = (fetcherConsecutiveEmpty[fetcherName] || 0) + 1;
+      fetcherConsecutiveTimeouts[fetcherName] = 0;
+    }
+    var qs = fetcherQueryStats[fetcherName] || null;
+    var elapsed = Date.now() - _searchT0;
+    // Trip fast in multi-archive when a fetcher is clearly dead. Keep single-archive tolerant.
+    if (!singleArchive && qs && !fetcherCircuitTrippedAt[fetcherName]) {
+      var timeouts = qs.timeouts || 0;
+      var empties = qs.empty || 0;
+      var calls = qs.calls || 0;
+      // When the pool is still empty, be extremely aggressive: one slow/timeout-prone source can stall the
+      // entire run before any fast producer seeds the first buckets.
+      var poolIsEmpty = false;
+      try { poolIsEmpty = typeof totalBuckets === 'function' ? (totalBuckets() <= 0) : false; } catch (e) {}
+      if (poolIsEmpty && elapsed >= 8000) {
+        if (timeouts >= 1) {
+          tripFetcherCircuit(fetcherName, 'pool0_timeout');
+          return;
+        }
+        if (empties >= 6 && (qs.nonEmpty || 0) <= 0) {
+          tripFetcherCircuit(fetcherName, 'pool0_empty_streak');
+          return;
+        }
+      }
+      // Timeout-heavy: 3 consecutive timeouts early, or 5 timeouts total.
+      if ((fetcherConsecutiveTimeouts[fetcherName] || 0) >= 3 && elapsed < 60000) {
+        tripFetcherCircuit(fetcherName, '3_consecutive_timeouts_early');
+      } else if (timeouts >= 5 && elapsed < 120000) {
+        tripFetcherCircuit(fetcherName, '>=5_timeouts');
+      } else if (calls >= 12 && timeouts / Math.max(1, calls) >= 0.65) {
+        tripFetcherCircuit(fetcherName, 'timeout_rate_high');
+      } else if (
+        // Empty-only: lots of empties + no contribution: omit so it doesn't repeat across every theme.
+        (fetcherConsecutiveEmpty[fetcherName] || 0) >= 8
+        && elapsed >= 12000
+        && (fetcherRowsAccepted[fetcherName] || 0) <= 0
+        && (qs.nonEmpty || 0) <= 0
+        && empties >= 10
+      ) {
+        tripFetcherCircuit(fetcherName, 'empty_streak_no_contribution');
+      }
+    }
+  }
   /** One settled timedQuery per fetcher (ok, [], timeout, error) — incomplete results must not skip archives. */
   var fetcherAttempted = Object.create(null);
   /** Single-theme × all archives: consecutive tasks that added 0 pool rows — stop burning full timeouts on dead sources. */
@@ -346,14 +567,20 @@ async function doSearch({ themes: keys, count, source: src, onProgress, onPartia
   /** Single-archive and true bulk may exit as soon as the grid is satisfied. Other multi-archive runs must not
    * `return doneResult` after the first satisfied partial — that skipped most P1/P2/LR tasks and left fetchersNeverAttempted long (see diagnostics).
    * Section-quick (9–56 themes) and few-multi-wide (3–8): allow exit when the grid is already length + diversity satisfied — otherwise one fast
-   * museum (e.g. AIC) monopolizes and we never try other archives. Smaller multi picks without those flags still rotate until every fetcher has been attempted. */
+   * museum (e.g. AIC) monopolizes and we never try other archives. Smaller multi picks without those flags still rotate until every fetcher has been attempted.
+   * Do not time-box “all fetchers attempted” for section-quick: a 40s bypass caused runs to short-circuit while the pool was still empty for many themes. */
   function multiArchiveOkToShortCircuit() {
     if (singleArchive) return true;
     if (bulkRecallMode) return true;
     if (sectionQuick && gridAssemblyFull()) {
       var minShortCircuitSources = sourcesToQuery.length >= 6 ? 3 : 2;
       if (!allSourcesHaveHadAttempt()) return false;
-      return currentAssemblyDistinctSources() >= minShortCircuitSources;
+      if (currentAssemblyDistinctSources() < minShortCircuitSources) return false;
+      var minThemedPool = sectionQuickMinThemesWithPoolRows();
+      if (countThemesWithPoolRows() < minThemedPool) {
+        if (Date.now() < wallBudget.uxHardEnd - 12000) return false;
+      }
+      return true;
     }
     if (fewMultiWide && gridAssemblyFull()) {
       if (!allSourcesHaveHadAttempt()) return false;
@@ -370,10 +597,27 @@ async function doSearch({ themes: keys, count, source: src, onProgress, onPartia
     searchStats.timedQueryCalls++;
     var wallMs = capMs;
     var qn = fn && fn.name;
+    // If a fetcher has already tripped its circuit, do not spend more wall time on it.
+    // Note: there may still be in-flight calls scheduled before the trip; this prevents additional ones.
+    if (qn && fetcherCircuitTrippedAt[qn]) {
+      markFetcherAttempted(fn);
+      bumpFetcherQueryStat(qn, 'empty');
+      noteFetcherOutcome(qn, 'empty');
+      searchStats.timedQueryEmpty++;
+      return Promise.resolve([]);
+    }
+    var cdUntil = qn ? (fetcherCooldownUntil[qn] || 0) : 0;
+    if (qn && cdUntil && Date.now() < cdUntil && fetcherAttempted[qn]) {
+      markFetcherAttempted(fn);
+      bumpFetcherQueryStat(qn, 'empty');
+      noteFetcherOutcome(qn, 'empty');
+      searchStats.timedQueryEmpty++;
+      return Promise.resolve([]);
+    }
     if (bulkRecallMode && !singleArchive) {
       // Queued / slow JSON sources used to get 120–150s floors → dozens of concurrent slots each burning
       // well past capMs and stretching section-wide searches to minutes. Keep a modest cushion only.
-      if (qn === 'fetchWikimedia' || qn === 'fetchWikimediaCategory' || qn === 'fetchSmithsonian') {
+      if (qn === 'fetchWikimedia' || qn === 'fetchWikimediaCategory' || qn === 'fetchMfa' || qn === 'fetchSmithsonian') {
         wallMs = Math.min(68000, Math.max(capMs, 16000));
       } else if (
         qn === 'fetchInternetArchive'
@@ -390,14 +634,21 @@ async function doSearch({ themes: keys, count, source: src, onProgress, onPartia
       // Single-theme × all archives: honor capMs — 14–18s floors made every “empty” museum cost far more than P1_PASS_CAP.
       if (N === 1 && !bulkRecallMode) {
         wallMs = capMs;
-      } else if (qn === 'fetchWikimedia' || qn === 'fetchWikimediaCategory' || qn === 'fetchSmithsonian') {
+      } else if (qn === 'fetchWikimedia' || qn === 'fetchWikimediaCategory' || qn === 'fetchMfa' || qn === 'fetchSmithsonian') {
         if (microFocus) {
           wallMs = Math.min(78000, Math.max(capMs, 18000));
         } else if (sectionQuick) {
-          wallMs = Math.min(40000, Math.max(capMs, 10000));
+          // Smithsonian is serial-queued + often slow; a 40s wall matched timedQueryTimeouts while HTTP never ran.
+          wallMs = qn === 'fetchSmithsonian'
+            ? Math.min(95000, Math.max(capMs, 50000))
+            : Math.min(50000, Math.max(capMs, 12000));
         } else if (wideMultiTightOrchestration) {
           // fewMultiWide (3–8 themes) used the else branch → 150–240s floors × many empty wiki tasks → 5+ minute runs.
-          wallMs = Math.min(68000, Math.max(capMs, 16000));
+          if (fewMultiWide && qn === 'fetchSmithsonian') {
+            wallMs = Math.min(16000, capMs);
+          } else {
+            wallMs = Math.min(68000, Math.max(capMs, 16000));
+          }
         } else {
           wallMs = Math.min(240000, Math.max(capMs, 150000));
         }
@@ -409,6 +660,9 @@ async function doSearch({ themes: keys, count, source: src, onProgress, onPartia
         || qn === 'fetchBHL'
       )) {
         wallMs = Math.min(32000, Math.max(capMs, 9500));
+      } else if ((sectionQuick || fewMultiWide) && qn === 'fetchHistorypin') {
+        // Often slow or unresponsive; long walls × many cells dominated section-wide timedQueryTimeouts (search-debug).
+        wallMs = fewMultiWide ? Math.min(12000, Math.max(8000, Math.min(capMs, 12000))) : Math.min(14000, Math.max(capMs, 8000));
       } else if (wideMultiTightOrchestration && (
         qn === 'fetchInternetArchive'
         || qn === 'fetchEuropeana'
@@ -428,12 +682,20 @@ async function doSearch({ themes: keys, count, source: src, onProgress, onPartia
       }
     }
     return new Promise(function(resolve) {
+      if (_runAbort.signal.aborted) {
+        markFetcherAttempted(fn);
+        bumpFetcherQueryStat(qn, 'timeout');
+        noteFetcherOutcome(qn, 'timeout');
+        searchStats.timedQueryTimeouts++;
+        return resolve([]);
+      }
       var settled = false;
       var timer = setTimeout(function() {
         if (!settled) {
           settled = true;
           markFetcherAttempted(fn);
           bumpFetcherQueryStat(qn, 'timeout');
+          noteFetcherOutcome(qn, 'timeout');
           searchStats.timedQueryTimeouts++;
           resolve([]);
         }
@@ -447,9 +709,11 @@ async function doSearch({ themes: keys, count, source: src, onProgress, onPartia
           var arr = Array.isArray(r) ? r : [];
           if (arr.length) {
             bumpFetcherQueryStat(qn, 'nonEmpty');
+            noteFetcherOutcome(qn, 'nonEmpty');
             searchStats.timedQueryNonEmpty++;
           } else {
             bumpFetcherQueryStat(qn, 'empty');
+            noteFetcherOutcome(qn, 'empty');
             searchStats.timedQueryEmpty++;
           }
           resolve(arr);
@@ -460,6 +724,7 @@ async function doSearch({ themes: keys, count, source: src, onProgress, onPartia
           settled = true;
           markFetcherAttempted(fn);
           bumpFetcherQueryStat(qn, 'error');
+          noteFetcherOutcome(qn, 'error');
           searchStats.timedQueryErrors++;
           resolve([]);
         });
@@ -472,12 +737,14 @@ async function doSearch({ themes: keys, count, source: src, onProgress, onPartia
     microFocus: microFocus,
     fewThemesMultiSystematic: !bulkRecallMode && !singleArchive && fewThemes,
     sectionQuickSystematic: !bulkRecallMode && !singleArchive && sectionQuick,
+    /** First N random/jitter term draws use anchors only (single-archive thin-start). */
+    anchorWarmupDraws: singleArchive && !bulkRecallMode ? 3 : 0,
   });
   sampler.setKeys(keys);
-  if (!singleArchive && (bulkRecallMode || fewThemes || sectionQuick)) {
-    sampler.initBulkSystematicTerms(keys);
-    sampler.randomizeBulkCursors();
-  }
+  // Every run: shuffled merged term pools + systematic cursors so all modes (single/multi archive,
+  // one or many themes) get randomized order and comprehensive coverage over the session.
+  sampler.initBulkSystematicTerms(keys);
+  sampler.randomizeBulkCursors();
 
   if (N > 4 || microFocus) {
     console.log('[doSearch] '+N+' themes → singleArchive='+(singleArchive?'1':'0')+' sectionQuick='+(sectionQuick?'1':'0')+' bulkRecall='+(bulkRecallMode?'1':'0')+' concurrency='+CONCURRENCY
@@ -499,15 +766,15 @@ async function doSearch({ themes: keys, count, source: src, onProgress, onPartia
   }
 
   /** Fetchers that hit dry-streak cap: omitted from theme source rings until relax / desperation / late saturation. */
-  var fetcherScheduleOmit = Object.create(null);
   function shouldOmitFetcherFromRing(fn) {
     if (!fn || !fn.name) return false;
     if (relaxMultiFill || desperateMode || wallBudget.lateSaturationPhase) return false;
+    if (fetcherCircuitTrippedAt[fn.name]) return true;
     var cd = fetcherCooldownUntil[fn.name] || 0;
-    // Backend-family cooldowns should not prevent a source from getting its first attempt in the run.
-    // Otherwise one failing alias can starve several sibling fetchers to 0 calls.
+    // Cooldown from 429/403: omit after this fetcher has had at least one attempt, so section-quick runs
+    // do not keep scheduling Wikimedia/Chicago hundreds of times while rate-limited (search-debug).
+    // Family-wide cooldown still allows a sibling fetcher's first attempt (e.g. Harvard) before that fetcher is "attempted".
     if (cd && Date.now() < cd) {
-      if (sectionQuick || fewMultiWide) return false;
       return !!fetcherAttempted[fn.name];
     }
     // Wide multi-archive: once a source has stayed globally dry for several attempts and has never
@@ -548,6 +815,8 @@ async function doSearch({ themes: keys, count, source: src, onProgress, onPartia
     count: count,
     microFocus: microFocus,
     fewThemes: fewThemes || sectionQuick,
+    sectionQuick: sectionQuick,
+    selectedThemeCount: keys.length,
     bucketCapPerSource: bucketCapPerSource,
     bulkRecallMode: bulkRecallMode,
     historicalThemes: HISTORICAL_THEMES,
@@ -574,18 +843,48 @@ async function doSearch({ themes: keys, count, source: src, onProgress, onPartia
   function themeCount(k) {
     return pool.themeCount(k);
   }
+  function countThemesWithPoolRows() {
+    var n = 0;
+    for (var wi = 0; wi < keys.length; wi++) {
+      if (themeCount(keys[wi]) > 0) n++;
+    }
+    return n;
+  }
+  function sectionQuickMinThemesWithPoolRows() {
+    return Math.max(2, Math.min(keys.length, Math.ceil(keys.length * 0.34)));
+  }
 
   // ── Wikimedia category fetches — started in background ──────────────────
   // When the user picks a single non-Wikimedia archive, skip category merges so we
   // do not mark the run "satisfied" from Commons and skip Met/LR passes.
   var catFetches = [];
   var allowWikiCats = srcRaw === 'all' || srcRaw.split(',').map(function(s) { return s.trim(); }).indexOf('wikimedia') !== -1;
+  /** Section-wide (9+ themes): 5 categories × many esoteric themes = tens of Commons-only merges; scale down + hard cap. */
+  var maxCategoryTasks = sectionQuick && N >= 9 ? Math.min(32, 10 + N) : 9999;
+  var catTake;
+  if (N > 8 && !sectionQuick) {
+    catTake = 1;
+  } else if (sectionQuick && N >= 9) {
+    catTake = N >= 28 ? 1 : (N >= 16 ? 2 : 3);
+  } else if (veryFewThemes) {
+    catTake = 5;
+  } else if (fewThemes) {
+    catTake = 5;
+  } else if (sectionQuick) {
+    catTake = 5;
+  } else {
+    catTake = 3;
+  }
   for (var catTheme in WIKIMEDIA_CATEGORIES) {
     if (!allowWikiCats) break;
+    if (catFetches.length >= maxCategoryTasks) break;
     if (keys.indexOf(catTheme) !== -1) {
       (function(ct) {
-        var cats = WIKIMEDIA_CATEGORIES[ct].slice(0, (N > 8 && !sectionQuick) ? 1 : veryFewThemes ? 8 : fewThemes ? 5 : sectionQuick ? 5 : 3);
+        var catPool = WIKIMEDIA_CATEGORIES[ct].slice();
+        shuffle(catPool);
+        var cats = catPool.slice(0, Math.min(catTake, catPool.length));
         cats.forEach(function(cat) {
+          if (catFetches.length >= maxCategoryTasks) return;
           catFetches.push((function(c_, ct_) {
             return function() {
               return timedQueryInstrumented(fetchWikimediaCategory, [c_, fetchN], wikiTimedQueryCap)
@@ -610,7 +909,11 @@ async function doSearch({ themes: keys, count, source: src, onProgress, onPartia
   var queryTermAudit = progress.queryTermAudit;
   var nextQuerySeq = progress.nextQuerySeq;
   var emitQueryStart = progress.emitQueryStart;
-  var emitProgress = progress.emitProgress;
+  var emitProgressBase = progress.emitProgress;
+  var emitProgress = function(fn_, themeKey, termStr, added, querySeq, ingestMeta) {
+    recordTermQueryOutcome(themeKey, termStr, fn_ && fn_.name ? fn_.name : '', added, ingestMeta);
+    return emitProgressBase.call(progress, fn_, themeKey, termStr, added, querySeq, ingestMeta);
+  };
 
   var sourceRing = createThemeSourceRing({
     shuffle: shuffle,
@@ -636,14 +939,65 @@ async function doSearch({ themes: keys, count, source: src, onProgress, onPartia
   function pinInternetArchiveLast() {
     sourceRing.pinInternetArchiveLast();
   }
+  function gridStillShortApprox() {
+    try {
+      if (assembler && typeof assembler.assembleResults === 'function') {
+        return assembler.assembleResults(count).length < count;
+      }
+    } catch (e) {}
+    return totalBuckets() < count;
+  }
   function sourcesForTheme(k) {
     var base = sourceRing.sourcesForTheme(k);
     var elapsed = Date.now() - _searchT0;
-    // Fast-first staging is kept only for true bulk/few-theme-wide runs.
-    // Section-wide searches were exhausting their UX wall before the full source set rotated in.
+    // Diversity-first: when we still don't have enough distinct record-source buckets for the grid,
+    // prioritize sources that have not yet produced any bucket for this theme.
+    // This prevents early wall-clock from being monopolized by 1–2 fast producers (common in ultraFocus).
+    if (
+      !singleArchive &&
+      !relaxMultiFill &&
+      !desperateMode &&
+      !wallBudget.lateSaturationPhase &&
+      elapsed >= 2500 &&
+      elapsed < 90000
+    ) {
+      try {
+        // Single-theme ultra (N=1 ⇒ microFocus): zero-bucket-first spreads every wave across slow archives before
+        // Met/Wikimedia return rows — pool stays ~single digits for a minute. Defer diversity ordering until the
+        // pool is deep enough that fast producers have had room to run.
+        var ultraDeferDiversity =
+          ultraFocus &&
+          N === 1 &&
+          elapsed < 60000 &&
+          totalBuckets() < Math.max(96, Math.ceil(count * 1.2));
+        if (!ultraDeferDiversity && distinctSourcesInBuckets() < minDistinctSourcesForGrid()) {
+          base = sourceRing.sourcesForThemeZeroBucketFirst(k);
+        }
+      } catch (e) {}
+    }
+    // Ultra single-theme: same as below but microFocus used to skip this block — every wave fanned out to ~28 APIs.
+    if (!singleArchive && ultraFocus && N === 1 && !relaxMultiFill && !desperateMode && !wallBudget.lateSaturationPhase) {
+      var poolU = totalBuckets();
+      if (elapsed < 55000 && poolU < Math.max(120, Math.ceil(count * 1.35))) {
+        var limitU = 20;
+        var keepU = Object.create(null);
+        for (var ui = 0; ui < FAST_SOURCE_ORDER.length && Object.keys(keepU).length < limitU; ui++) {
+          if (FAST_SOURCE_ORDER[ui] && FAST_SOURCE_ORDER[ui].name) keepU[FAST_SOURCE_ORDER[ui].name] = true;
+        }
+        var stagedU = base.filter(function(fn) { return fn && fn.name && keepU[fn.name]; });
+        if (stagedU.length >= Math.min(8, base.length)) base = stagedU;
+      }
+    }
+    // Fast-first staging: few-multi + bulk used to hit responsive JSON APIs first. Section-wide (9–56) did not —
+    // 24 shuffled sources × many themes meant the first ~30s often fanned out to slow/empty museums (pool≈0).
     if (!singleArchive && !microFocus && !relaxMultiFill && !desperateMode && !wallBudget.lateSaturationPhase) {
       var wideMulti = bulkRecallMode || (N >= 3 && N <= 8);
-      if (wideMulti && elapsed < 12000 && totalBuckets() < Math.max(count * 1.1, count + 12)) {
+      var sectionBootstrap = sectionQuick && N >= 9 && N <= 56;
+      var poolStillCriticallyLow = totalBuckets() < Math.max(10, Math.ceil(count * 0.22));
+      var manyThemesStillBare = sectionBootstrap
+        && (keys.length - countThemesWithPoolRows()) >= Math.max(4, Math.ceil(N * 0.3));
+      if ((wideMulti && elapsed < 12000 && totalBuckets() < Math.max(count * 1.1, count + 12))
+        || (sectionBootstrap && elapsed < 18000 && poolStillCriticallyLow && !manyThemesStillBare)) {
         var limit = (N >= 96) ? 10 : (N >= 40) ? 12 : (N >= 16) ? 14 : 16;
         var keepByName = Object.create(null);
         for (var fi = 0; fi < FAST_SOURCE_ORDER.length && Object.keys(keepByName).length < limit; fi++) {
@@ -667,7 +1021,7 @@ async function doSearch({ themes: keys, count, source: src, onProgress, onPartia
           var dry = fetcherConsecutiveDryAdds[name] || 0;
           var themeDry = fetcherThemeDryAdds[key] || 0;
           var bucketBonus = fetcherHasAnyBucket(fn) ? 25 : 0;
-          var wikiBonus = (name === 'fetchWikimedia' || name === 'fetchWikimediaCategory') ? 8 : 0;
+          var wikiBonus = (name === 'fetchWikimedia' || name === 'fetchWikimediaCategory' || name === 'fetchMfa') ? 8 : 0;
           return (
             themeAccepted * 1000 +
             globalAccepted * 40 +
@@ -690,13 +1044,66 @@ async function doSearch({ themes: keys, count, source: src, onProgress, onPartia
           if (!fn || !fn.name) return false;
           var name = fn.name;
           var key = name + '::' + k;
-          if (name === 'fetchWikimedia' || name === 'fetchWikimediaCategory') return true;
+          if (name === 'fetchWikimedia' || name === 'fetchWikimediaCategory' || name === 'fetchMfa') return true;
           if ((fetcherThemeRowsAccepted[key] || 0) > 0) return true;
           if ((fetcherRowsAccepted[name] || 0) > 0) return true;
           return false;
         });
         if (focused.length >= Math.min(6, base.length)) base = focused;
       }
+    }
+    // Single-theme × all archives: once the pool is deep enough and diversity is basically satisfied,
+    // stop fanning every wave across the full archive list — hammer only producers + Commons/MFA.
+    if (
+      !singleArchive &&
+      ultraFocus &&
+      N === 1 &&
+      !relaxMultiFill &&
+      !desperateMode &&
+      !wallBudget.lateSaturationPhase &&
+      base.length > 6 &&
+      elapsed >= 12000
+    ) {
+      try {
+        var _tbFocus = totalBuckets();
+        var _distFocus = distinctSourcesInBuckets();
+        var _minDFocus = minDistinctSourcesForGrid();
+        if (
+          _tbFocus >= Math.min(count, Math.max(12, Math.ceil(count * 0.35))) &&
+          _distFocus >= Math.min(_minDFocus, Math.max(3, _minDFocus - 1))
+        ) {
+          var _prod = base.filter(function(fn) {
+            if (!fn || !fn.name) return false;
+            var nm = fn.name;
+            if (nm === 'fetchWikimedia' || nm === 'fetchWikimediaCategory' || nm === 'fetchMfa') return true;
+            var ku = nm + '::' + k;
+            return (fetcherThemeRowsAccepted[ku] || 0) > 0 || (fetcherRowsAccepted[nm] || 0) > 0;
+          });
+          if (_prod.length >= 4) base = _prod;
+        }
+      } catch (e) {}
+    }
+    // Endgame: when we're still short late in the UX wall, stop rotating through dead sources and
+    // prioritize fetchers that have produced (globally or for this theme) in this run.
+    if (
+      !singleArchive &&
+      wideMultiTightOrchestration &&
+      base.length > 1 &&
+      gridStillShortApprox() &&
+      (desperateMode || wallBudget.lateSaturationPhase || Date.now() + 14000 >= wallBudget.uxHardEnd)
+    ) {
+      var producers = base.filter(function(fn) {
+        if (!fn || !fn.name) return false;
+        var name = fn.name;
+        if (name === 'fetchWikimedia' || name === 'fetchWikimediaCategory' || name === 'fetchMfa') return true;
+        var key = name + '::' + k;
+        if ((fetcherThemeRowsAccepted[key] || 0) > 0) return true;
+        if ((fetcherRowsAccepted[name] || 0) > 0) return true;
+        var qs = fetcherQueryStats[name];
+        if (qs && (qs.nonEmpty || 0) > 0) return true;
+        return false;
+      });
+      if (producers.length >= Math.min(6, base.length)) base = producers;
     }
     return base;
   }
@@ -762,6 +1169,23 @@ async function doSearch({ themes: keys, count, source: src, onProgress, onPartia
     emitProgress: emitProgress,
     nextQuerySeq: nextQuerySeq,
     fetcherRowsAccepted: fetcherRowsAccepted,
+    onTaskSkippedDryStreak: function() {
+      runDiag.tasksSkippedDryStreak++;
+    },
+    onTaskIngest: function(ev) {
+      if (!ev) return;
+      var rr = ev.rawRows || 0;
+      var pa = ev.poolAdds || 0;
+      runDiag.apiRowsTotal += rr;
+      runDiag.poolAddsFromTasks += pa;
+      var fnm = ev.fnName;
+      if (!fnm) return;
+      if (!runDiag.ingestByFetcher[fnm]) {
+        runDiag.ingestByFetcher[fnm] = { apiRows: 0, poolAdds: 0 };
+      }
+      runDiag.ingestByFetcher[fnm].apiRows += rr;
+      runDiag.ingestByFetcher[fnm].poolAdds += pa;
+    },
   });
 
   var assembler = new PoolAssembler(pool, {
@@ -773,6 +1197,7 @@ async function doSearch({ themes: keys, count, source: src, onProgress, onPartia
     microFocus: microFocus,
     fewThemes: fewThemes,
     sectionQuick: sectionQuick,
+    fewMultiWide: fewMultiWide,
     sourcesToQuery: sourcesToQuery,
     searchT0: _searchT0,
     allowWorkAbsoluteEnd: wallBudget.allowWorkAbsoluteEnd,
@@ -791,6 +1216,7 @@ async function doSearch({ themes: keys, count, source: src, onProgress, onPartia
 
   /** Snapshot of tuning knobs — surfaced in diagnostics (same intent as startup console.log). */
   var searchProfile = {
+    buildId: SEARCH_BUILD_ID,
     themeCount: N,
     singleArchive: !!singleArchive,
     bulkRecallMode: !!bulkRecallMode,
@@ -849,6 +1275,7 @@ async function doSearch({ themes: keys, count, source: src, onProgress, onPartia
   }
 
   function allowMoreApiWork() {
+    if (_runAbort.signal.aborted) return false;
     return wallBudget.allowMoreApiWork({
       relaxMultiFill: relaxMultiFill,
       desperateMode: desperateMode,
@@ -878,6 +1305,7 @@ async function doSearch({ themes: keys, count, source: src, onProgress, onPartia
   }
 
   function shouldAbortTasks() {
+    if (_runAbort.signal.aborted) return true;
     return wallBudget.shouldAbortTasks({
       singleArchive: singleArchive,
       bulkRecallMode: bulkRecallMode,
@@ -994,6 +1422,18 @@ async function doSearch({ themes: keys, count, source: src, onProgress, onPartia
         : wallBudget.stoppedAtStagnation ? 'assembledShort_stagnation'
         : 'assembledShort')
       : (wallBudget.stoppedAtDiversityChase ? 'diversityShort_cap' : 'diversityShort'));
+    if (!complete) {
+      try {
+        incompleteReason = refineIncompleteReason(
+          incompleteReason,
+          searchStats,
+          { apiRowsTotal: runDiag.apiRowsTotal, poolAddsFromTasks: runDiag.poolAddsFromTasks },
+          !!(wallBudget.stoppedAtFuse || wallBudget.stoppedAtDiversityChase || wallBudget.stoppedAtStagnation || wallBudget.stoppedAtUxWall)
+        );
+      } catch (_e) {
+        /* optional label refinement only — never fail the response */
+      }
+    }
     var usedFrozenGrid = !!(frozenGrid && frozenGrid.length >= count && allResults === frozenGrid);
     if (!complete) {
       var _never = sourcesToQuery.filter(function(f) { return !fetcherAttempted[f.name]; }).map(function(f) { return f.name; });
@@ -1005,7 +1445,7 @@ async function doSearch({ themes: keys, count, source: src, onProgress, onPartia
         minDistinctSourcesRequired: _minDist,
         fetchersNeverAttempted: _never,
         poolStats: poolStats,
-        duplicateRejectApprox: poolStats.duplicateRejectUrl + poolStats.duplicateRejectGlobal + poolStats.duplicateRejectIaDedup + (poolStats.duplicateRejectEuroTitle || 0) + (poolStats.duplicateRejectRecentSession || 0),
+        duplicateRejectApprox: poolStats.duplicateRejectUrl + poolStats.duplicateRejectGlobal + poolStats.duplicateRejectIaDedup + (poolStats.duplicateRejectEuroTitle || 0) + (poolStats.duplicateRejectRecentSession || 0) + (poolStats.duplicateRejectWikimediaArtist || 0) + (poolStats.duplicateRejectAggregatorTitle || 0),
         timedQueryCalls: searchStats.timedQueryCalls,
         timedQueryNonEmpty: searchStats.timedQueryNonEmpty,
         timedQueryTimeouts: searchStats.timedQueryTimeouts,
@@ -1041,6 +1481,17 @@ async function doSearch({ themes: keys, count, source: src, onProgress, onPartia
     if (!effectiveEndgameExitReason && wallBudget && wallBudget.stoppedAtNoPotentialNewSource) {
       effectiveEndgameExitReason = 'noPotentialNewSource';
     }
+    /** Debug-only fields must never throw — omit on failure so results still return. */
+    function tryDebugOptional(label, fn, fallback) {
+      try {
+        return fn();
+      } catch (e) {
+        if (typeof console !== 'undefined' && console.warn) {
+          console.warn('[doSearch] debug optional failed: ' + label, e && e.message);
+        }
+        return fallback;
+      }
+    }
     return {
       results: allResults,
       sources: finalSrcs,
@@ -1058,8 +1509,12 @@ async function doSearch({ themes: keys, count, source: src, onProgress, onPartia
         duplicateRejectIaDedup: poolStats.duplicateRejectIaDedup,
         duplicateRejectEuroTitle: poolStats.duplicateRejectEuroTitle || 0,
         duplicateRejectRecentSession: poolStats.duplicateRejectRecentSession || 0,
+        duplicateRejectWikimediaArtist: poolStats.duplicateRejectWikimediaArtist || 0,
+        duplicateRejectAggregatorTitle: poolStats.duplicateRejectAggregatorTitle || 0,
+        rejectRows: poolStats.rejectRows || null,
+        rejectRowsByFetcher: poolStats.rejectRowsByFetcher || null,
       },
-      duplicateRejectApprox: poolStats.duplicateRejectUrl + poolStats.duplicateRejectGlobal + poolStats.duplicateRejectIaDedup + (poolStats.duplicateRejectEuroTitle || 0) + (poolStats.duplicateRejectRecentSession || 0),
+      duplicateRejectApprox: poolStats.duplicateRejectUrl + poolStats.duplicateRejectGlobal + poolStats.duplicateRejectIaDedup + (poolStats.duplicateRejectEuroTitle || 0) + (poolStats.duplicateRejectRecentSession || 0) + (poolStats.duplicateRejectWikimediaArtist || 0) + (poolStats.duplicateRejectAggregatorTitle || 0),
       sourceParam: srcRaw,
       totalBuckets: _tb,
       distinctSourcesInBuckets: distinctSourcesInBuckets(),
@@ -1094,12 +1549,35 @@ async function doSearch({ themes: keys, count, source: src, onProgress, onPartia
       endgameExitReason: effectiveEndgameExitReason,
       queryTermAudit: queryTermAudit.slice(),
       sourceCountsByFetcher: mergedSourceCountsForProgress(buckets, sourcesToQuery, { allowWikiCats: allowWikiCats }),
+      tasksSkippedDryStreak: runDiag.tasksSkippedDryStreak,
+      taskIngestTotals: {
+        apiRows: runDiag.apiRowsTotal,
+        poolAdds: runDiag.poolAddsFromTasks,
+        pipelineLossApprox: Math.max(0, runDiag.apiRowsTotal - runDiag.poolAddsFromTasks),
+      },
+      ingestByFetcher: runDiag.ingestByFetcher,
+      termQueryStats: summarizeTermQueryStats(),
+      phasePoolGrowth: phasePoolGrowth,
+      apiHttpStatusSummary: apiHttpStatusAggregate.byStatus && Object.keys(apiHttpStatusAggregate.byStatus).length
+        ? {
+          byStatus: apiHttpStatusAggregate.byStatus,
+          byHost: apiHttpStatusAggregate.byHost,
+        }
+        : null,
+      apiHttpTraceSummary: tryDebugOptional('apiHttpTraceSummary', function() {
+        return summarizeApiHttpTrace(traceApi ? apiHttpTrace : null);
+      }, null),
     };
   }
 
   function doneResult() {
     setBulkDesperateRelax(false);
     if (traceApi) clearApiDebugSink();
+    setSearchAbortSignal(null);
+    if (_runAbortTimer) {
+      try { clearTimeout(_runAbortTimer); } catch (e) {}
+      _runAbortTimer = null;
+    }
     return buildSearchResult();
   }
 
@@ -1132,12 +1610,14 @@ async function doSearch({ themes: keys, count, source: src, onProgress, onPartia
   function mergeOneWikimediaCategoryResult(cr) {
     if (!allowWikiCats || !cr || !cr.ct) return;
     cr.set.forEach(function(w) {
+      w._fromCommonsCategoryTheme = true;
       bucketAdd(w, cr.ct, null, true, { name: 'fetchWikimediaCategory' });
     });
     if (emitPartialMaybeShortcutSearch()) stopEarly = true;
     if (shouldSkipP2LrBecauseGridDone() && multiArchiveOkToShortCircuit()) skipP2AndLR = true;
   }
-  var _catConc = (N > 8 && !sectionQuick) ? 1 : (fewThemes || sectionQuick) ? 8 : 3;
+  // Lower concurrency when few themes so P1/LR museum tasks interleave with Commons category merges.
+  var _catConc = (N > 8 && !sectionQuick) ? 1 : (fewThemes || sectionQuick) ? 4 : 3;
   var catResultsPromise = withConcurrency(catFetches, _catConc, undefined, function(_ix, cr) {
     mergeOneWikimediaCategoryResult(cr);
   });
@@ -1216,6 +1696,7 @@ async function doSearch({ themes: keys, count, source: src, onProgress, onPartia
     ultraFocus: ultraFocus,
     microFocus: microFocus,
     fewThemes: fewThemes,
+    fewMultiWide: !!fewMultiWide,
     multiWideChunk: multiWideChunk,
     chunkSzMicroMulti: chunkSzMicroMulti,
     P1_CAP: P1_CAP,
@@ -1274,8 +1755,14 @@ async function doSearch({ themes: keys, count, source: src, onProgress, onPartia
     mandatoryStragglerRan = !!wavesRun;
   }
 
+  var _tbPhase = totalBuckets();
   if (await runSeedPhase(phaseCtx)) return doneResult();
+  phasePoolGrowth.afterSeed = totalBuckets() - _tbPhase;
+  _tbPhase = totalBuckets();
+
   if (await runFillPhase(phaseCtx)) return doneResult();
+  phasePoolGrowth.afterPass1 = totalBuckets() - _tbPhase;
+  _tbPhase = totalBuckets();
 
   // Reserve part of the UX wall for rescue before P2/LR and saturation can spend the whole run.
   // Recent section-wide failures still ended with mandatoryStragglerWavesRun=0, meaning endgame never
@@ -1304,6 +1791,8 @@ async function doSearch({ themes: keys, count, source: src, onProgress, onPartia
   if (searchHardOverBudget() && shouldSkipP2LrBecauseGridDone()) skipP2AndLR = true;
 
   if (await runTopUpPhase(phaseCtx)) return doneResult();
+  phasePoolGrowth.afterPass2LastResort = totalBuckets() - _tbPhase;
+  _tbPhase = totalBuckets();
 
   // Start mandatory rescue before the saturation phases can consume the remaining UX budget.
   // In failing section-wide runs, pre/post-cat loops were reaching the 60s wall first, leaving
@@ -1322,6 +1811,7 @@ async function doSearch({ themes: keys, count, source: src, onProgress, onPartia
     stopEarly = false;
   }
 
+  _tbPhase = totalBuckets();
   var _satPre = await runSaturationPreCatPhases({
     singleArchive: singleArchive,
     bulkRecallMode: bulkRecallMode,
@@ -1366,6 +1856,8 @@ async function doSearch({ themes: keys, count, source: src, onProgress, onPartia
     fetcherHasAnyBucket: fetcherHasAnyBucket,
     makeTask: makeTask,
   });
+  phasePoolGrowth.afterSaturationPre = totalBuckets() - _tbPhase;
+  _tbPhase = totalBuckets();
   if (_satPre) return _satPre;
 
   // Do not leave mandatory straggler waves until after category resolution when the UX wall is close.
@@ -1383,6 +1875,7 @@ async function doSearch({ themes: keys, count, source: src, onProgress, onPartia
 
   await catResultsPromise.catch(function(){});
 
+  _tbPhase = totalBuckets();
   var _satPost = await runSaturationPostCatPhases({
     singleArchive: singleArchive,
     bulkRecallMode: bulkRecallMode,
@@ -1416,13 +1909,17 @@ async function doSearch({ themes: keys, count, source: src, onProgress, onPartia
     shouldAbortTasks: shouldAbortTasks,
     allowMoreApiWork: allowMoreApiWork,
   });
+  phasePoolGrowth.afterSaturationPost = totalBuckets() - _tbPhase;
+  _tbPhase = totalBuckets();
   if (_satPost) return _satPost;
 
   console.log('Buckets:', Object.keys(buckets).map(function(s){
     return s.split(' ')[0]+'('+buckets[s].length+')';
   }).join(' ') || 'EMPTY');
 
+  _tbPhase = totalBuckets();
   await runMandatoryStragglersIfNeeded();
+  phasePoolGrowth.afterFinalStragglers = totalBuckets() - _tbPhase;
 
   pool.markAssemblyCacheDirty();
   var _assembledFinalLen = assembleResults(count).length;
@@ -1433,7 +1930,7 @@ async function doSearch({ themes: keys, count, source: src, onProgress, onPartia
     timedQueryErrors: searchStats.timedQueryErrors,
     timedQueryEmpty: searchStats.timedQueryEmpty,
     poolStats: poolStats,
-    duplicateRejectApprox: poolStats.duplicateRejectUrl + poolStats.duplicateRejectGlobal + poolStats.duplicateRejectIaDedup + (poolStats.duplicateRejectEuroTitle || 0) + (poolStats.duplicateRejectRecentSession || 0),
+    duplicateRejectApprox: poolStats.duplicateRejectUrl + poolStats.duplicateRejectGlobal + poolStats.duplicateRejectIaDedup + (poolStats.duplicateRejectEuroTitle || 0) + (poolStats.duplicateRejectRecentSession || 0) + (poolStats.duplicateRejectWikimediaArtist || 0) + (poolStats.duplicateRejectAggregatorTitle || 0),
     noiseGuardStats: noiseGuardStats.snapshot(),
     assembledLen: _assembledFinalLen,
     totalBuckets: totalBuckets(),

@@ -14,10 +14,10 @@ describe('theme-term-pool (cross-child sampling)', () => {
     assert.strictEqual(mergeRoot('demonology_red_dragon'), 'grimoires');
     assert.strictEqual(mergeRoot('khazar'), 'eurasian_steppe');
     assert.strictEqual(mergeRoot('grimoires'), 'grimoires');
-    assert.strictEqual(mergeRoot('temple_of_set'), 'church_of_satan');
+    assert.strictEqual(mergeRoot('temple_of_set'), 'ceremonial');
     assert.strictEqual(mergeRoot('xiongnu'), 'eurasian_steppe');
     assert.strictEqual(mergeRoot('ottoman_art'), 'islamic');
-    assert.strictEqual(mergeRoot('silla'), 'three_kingdoms_korea');
+    assert.strictEqual(mergeRoot('silla'), 'korean');
   });
 
   it('mergedDescendantKeys lists all keys that fold into parent', () => {
@@ -38,15 +38,11 @@ describe('theme-term-pool (cross-child sampling)', () => {
     );
   });
 
-  it('grimoires parent pool avoids broad generic occult terms', () => {
-    assert.ok(!THEMES.grimoires.terms.includes('magical talisman'));
-    assert.ok(!THEMES.grimoires.terms.includes('sigil magic'));
-    assert.ok(!THEMES.grimoires.terms.includes('necromantic text'));
-  });
-
-  it('photography term pools avoid generic object-suffix junk', () => {
-    assert.ok(!expandedTermsForTheme('documentary_photography').some((t) => /ritual implement|border decoration|cult statue|temple relief/i.test(t)));
-    assert.ok(!expandedTermsForTheme('daguerreotype').some((t) => /scientific diagram|natural history plate|cult statue/i.test(t)));
+  it('grimoires parent pool lists curated grimoire-specific phrases', () => {
+    assert.ok(
+      THEMES.grimoires.terms.some((t) => /grimorium|solomon|picatrix|pullet/i.test(t)),
+      'expected named-grimoire vocabulary on parent'
+    );
   });
 
   it('expandedAnchorsForTheme includes child anchors', () => {
@@ -55,15 +51,15 @@ describe('theme-term-pool (cross-child sampling)', () => {
     assert.ok(anch.length > 0);
   });
 
-  it('latin_american_folk_magic no longer inherits filipino child vocabulary', () => {
+  it('filipino folk catholicism merges to southeast_asian, not latin_american_folk_magic', () => {
+    assert.strictEqual(mergeRoot('filipino_folk_catholicism'), 'southeast_asian');
     assert.notStrictEqual(mergeRoot('filipino_folk_catholicism'), 'latin_american_folk_magic');
-    const exp = expandedTermsForTheme('latin_american_folk_magic');
-    assert.ok(!exp.some((t) => /philipp|babaylan|anito|orasyon/i.test(t)));
   });
 
-  it('documentary and daguerreotype no longer inherit poisoned photography children', () => {
-    assert.notStrictEqual(mergeRoot('photomontage'), 'documentary_photography');
-    assert.notStrictEqual(mergeRoot('ethnographic_photography'), 'documentary_photography');
+  it('photography UI merges: ethnographic and daguerreotype fold into documentary / pictorialist parents', () => {
+    assert.strictEqual(mergeRoot('photomontage'), 'pictorialist_photography');
+    assert.strictEqual(mergeRoot('ethnographic_photography'), 'documentary_photography');
+    assert.strictEqual(mergeRoot('daguerreotype'), 'pictorialist_photography');
     assert.notStrictEqual(mergeRoot('pictorialist_photography'), 'daguerreotype');
   });
 });

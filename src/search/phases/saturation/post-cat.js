@@ -101,7 +101,7 @@ async function runSaturationPostCatPhases(ctx) {
         } else {
           kLast.forEach(function(k) {
             for (var tix = 0; tix < termsPerKLast; tix++) {
-              var tm = sampler.randTerm(k);
+              var tm = sampler.bulkFillTermPick(k, tix + fgx * 128);
               sourcesToQuery.forEach(function(fn_) {
                 tasksLast.push(makeTask(fn_, k, tm, fillCapLast, true, fillNLast));
               });
@@ -181,7 +181,7 @@ async function runSaturationPostCatPhases(ctx) {
         } else {
           kH.forEach(function(k) {
             for (var hi = 0; hi < termsHK; hi++) {
-              var tmh = sampler.randTerm(k);
+              var tmh = sampler.bulkFillTermPick(k, hi + hx * 256);
               sourcesToQuery.forEach(function(fn_) {
                 huntTasks.push(makeTask(fn_, k, tmh, fillCapH, true, fillNH));
               });

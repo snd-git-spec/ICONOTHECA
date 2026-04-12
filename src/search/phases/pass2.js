@@ -19,6 +19,7 @@ async function runPass2Section(ctx) {
   var microFocus = ctx.microFocus;
   var bulkRecallMode = ctx.bulkRecallMode;
   var sectionQuick = ctx.sectionQuick;
+  var fewMultiWide = ctx.fewMultiWide;
   var P2_ENABLED = ctx.P2_ENABLED;
   var totalBuckets = ctx.totalBuckets;
   var maxTotal = ctx.maxTotal;
@@ -53,7 +54,7 @@ async function runPass2Section(ctx) {
   if (!ctx.stopEarly && !ctx.skipP2AndLR && P2_ENABLED && p2Keys.length && _p2shortGate && (totalBuckets() < maxTotal || !singleArchive) && (allowMoreApiWork() || Date.now() < wallBudget.allowWorkAbsoluteEnd)) {
     reshuffleRotSources();
     var p2tasks = [];
-    var p2SkipRel = (!singleArchive && bulkRecallMode) || (ultraFocus && N > 1) || (!singleArchive && sectionQuick);
+    var p2SkipRel = (!singleArchive && bulkRecallMode) || (ultraFocus && N > 1) || (!singleArchive && (sectionQuick || fewMultiWide));
     if (!singleArchive && p2Keys.length > 1) {
       var maxP2 = 0;
       var p2nByKey = {};

@@ -116,7 +116,11 @@ test('runMandatoryStragglerWaves: rotates deterministically through all themes b
         return Promise.resolve();
       };
     },
-    sampler: { randTerm: function(k) { return k; } },
+    sampler: {
+      randTerm: function(k) { return k; },
+      bulkFillTermPick: function(k) { return k; },
+      broadFallbackTerm: function() { return 'broad'; },
+    },
     emitPartialIfBetter: function() {},
     setRelaxMultiFill: function() {},
     setMandatoryStragglerStats: function() {},
@@ -126,7 +130,7 @@ test('runMandatoryStragglerWaves: rotates deterministically through all themes b
   assert.deepStrictEqual(scheduled.slice(0, 8), ['a','b','c','d','e','f','g','h']);
 });
 
-test('runMandatoryStragglerWaves: returns 0 when no wave can start before wall', async () => {
+test('runMandatoryStragglerWaves: completes max waves when assembly stays short of count', async () => {
   var stats = null;
   var ran = await runMandatoryStragglerWaves({
     singleArchive: false,
@@ -150,18 +154,22 @@ test('runMandatoryStragglerWaves: returns 0 when no wave can start before wall',
     CONCURRENCY: 4,
     shouldAbortTasks: function() { return false; },
     makeTask: function() { return function() { throw new Error('should not schedule task'); }; },
-    sampler: { randTerm: function() { return 't'; } },
+    sampler: {
+      randTerm: function() { return 't'; },
+      bulkFillTermPick: function() { return 't'; },
+      broadFallbackTerm: function() { return 'broad'; },
+    },
     emitPartialIfBetter: function() {},
     setRelaxMultiFill: function() {},
     setMandatoryStragglerStats: function(run, cap) { stats = { run: run, cap: cap }; },
     setEndgameExitReason: function() {},
     allowMoreApiWork: function() { return true; },
   });
-  assert.strictEqual(ran, 0);
-  assert.deepStrictEqual(stats, { run: 0, cap: 14 });
+  assert.strictEqual(ran, 14);
+  assert.deepStrictEqual(stats, { run: 14, cap: 14 });
 });
 
-test('runMandatoryStragglerWaves: critically short non-bulk run may start first rescue wave after ux wall', async () => {
+test('runMandatoryStragglerWaves: schedules tasks across waves when assembly stays short of count', async () => {
   var calls = 0;
   var len = 1;
   var ran = await runMandatoryStragglerWaves({
@@ -188,13 +196,17 @@ test('runMandatoryStragglerWaves: critically short non-bulk run may start first 
     makeTask: function() {
       return function() { calls++; len = 2; return Promise.resolve(); };
     },
-    sampler: { randTerm: function() { return 't'; } },
+    sampler: {
+      randTerm: function() { return 't'; },
+      bulkFillTermPick: function() { return 't'; },
+      broadFallbackTerm: function() { return 'broad'; },
+    },
     emitPartialIfBetter: function() {},
     setRelaxMultiFill: function() {},
     setMandatoryStragglerStats: function() {},
     setEndgameExitReason: function() {},
     allowMoreApiWork: function() { return true; },
   });
-  assert.strictEqual(ran, 1);
+  assert.strictEqual(ran, 14);
   assert.ok(calls > 0);
 });

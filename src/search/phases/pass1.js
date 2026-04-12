@@ -24,6 +24,7 @@ async function runPass1Rounds(ctx) {
   var ultraFocus = ctx.ultraFocus;
   var N = ctx.N;
   var sectionQuick = ctx.sectionQuick;
+  var fewMultiWide = ctx.fewMultiWide;
   var fewThemes = ctx.fewThemes;
   var chunkSzMicroMulti = ctx.chunkSzMicroMulti;
   var multiWideChunk = ctx.multiWideChunk;
@@ -40,11 +41,11 @@ async function runPass1Rounds(ctx) {
     if (gridAssemblyFull() && multiArchiveOkToShortCircuit()) break;
     reshuffleRotSources();
     var p1tasks = [];
-    // sectionQuick (9–56 themes): same relaxed multi-archive relevance as mid-width runs — strict
-    // MUST_MATCH alone rejected most API rows for niche ancient themes (thin metadata vs. query terms).
+    // sectionQuick (9–56) + fewMultiWide (3–8): relaxed token/glossary path in passesMultiArchiveRelevance —
+    // strict MUST_MATCH rejected most rows when museum metadata omitted query phrases (user: ~45s, pool < 30).
     var p1SkipRel = (!singleArchive && bulkRecallMode) || (ultraFocus && N > 1) || (N > 1 && !sectionQuick && !fewThemes)
       || (!singleArchive && ultraFocus && N === 1)
-      || (!singleArchive && sectionQuick);
+      || (!singleArchive && (sectionQuick || fewMultiWide));
     if (!singleArchive && N > 1) {
       var keysP1Order = keys.slice();
       shuffle(keysP1Order);
@@ -81,7 +82,7 @@ async function runPass1Rounds(ctx) {
     var chunkSz = chunkSzMicroMulti
       || ((!singleArchive && ultraFocus) ? 36
       : (microFocus || (fewThemes && N <= 4)) ? 10
-      : sectionQuick ? 40
+      : sectionQuick ? 56
       : (singleArchive && N <= 64 ? 40 : (multiWideChunk ? 40 : 18)));
     if (p1tasks.length > chunkSz) {
       if (await runTasksChunked(p1tasks, CONCURRENCY, chunkSz)) return true;

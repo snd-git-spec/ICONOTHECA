@@ -32,7 +32,8 @@ function buildSearchConfig(p) {
   /** 3–8 themes × all archives — same fan-out discipline as sectionQuick (sparse bootstrap, tight dry-skip). */
   var fewMultiWide   = !singleArchive && N >= 3 && N <= 8;
   /** Unified “wide multi-archive” tuning: few-medium theme counts, not bulk catalog. */
-  var wideMultiTightOrchestration = sectionQuick || fewMultiWide;
+  /** Also single-theme × all archives: same producer scoring / endgame focus as few-multi (otherwise every P2/LR wave hits ~28 sources and wall time explodes). */
+  var wideMultiTightOrchestration = sectionQuick || fewMultiWide || (ultraFocus && !singleArchive && N === 1);
 
   // Few themes: ask APIs for many more rows per query — they rank poorly vs MUST_MATCH but fill the pool.
   var fetchN = microFocus
@@ -80,6 +81,10 @@ function buildSearchConfig(p) {
   if (!singleArchive && (bulkRecallMode || sectionQuick) && N > 1) {
     CONCURRENCY = Math.min(36, Math.max(28, CONCURRENCY));
   }
+  // Mid-size section rows (9–28 themes): drain larger P1 chunks without raising per-task HTTP_MS in sources.js.
+  if (!singleArchive && sectionQuick && N >= 9 && N <= 28) {
+    CONCURRENCY = Math.min(44, Math.max(CONCURRENCY, 38));
+  }
   // Few themes: many more passes + huge candidate pool — relevance filters eat most hits.
   // Many themes + single archive: one P1 round only tries one random term per theme — far too few.
   // 2–3 themes: fewer P1 rounds — partials + P2/LR still fill the pool (faster first paint).
@@ -123,6 +128,17 @@ function buildSearchConfig(p) {
   if (!singleArchive && (bulkRecallMode || sectionQuick)) {
     SRCS_PER_THEME = sourcesToQuery.length;
   }
+  // sectionQuick + default “all archives”: the line above forces the full fetcher list (~34). That explodes P1
+  // fan-out (themes × sources × terms × rounds → thousands of timedQueries) and routinely burns the ~110s UX
+  // wall with a shallow pool (e.g. 17 themes × 34 sources × 2 terms × 3 P1 rounds). Cap per theme; rotation +
+  // reshuffle between P1 rounds still surfaces different museums across the run.
+  if (!singleArchive && srcRaw === 'all' && sectionQuick && !bulkRecallMode && N >= 9 && N <= 28) {
+    var _secAllCap = Math.min(
+      sourcesToQuery.length,
+      Math.max(14, Math.min(22, Math.floor(384 / Math.max(N - 2, 1))))
+    );
+    SRCS_PER_THEME = Math.min(SRCS_PER_THEME, _secAllCap);
+  }
   // P2 refills thin themes. Multi-archive: include large section picks (was N<=64 only — dropped P2 for 65+ themes).
   var P2_ENABLED    = (N <= 12) || (singleArchive && N <= 120) || (!singleArchive && N <= 128);
   var LR_ROUNDS     = (singleArchive && N > 8)
@@ -156,6 +172,9 @@ function buildSearchConfig(p) {
   var wikiCapEffective = WIKI_CAP;
   if (!singleArchive && (bulkRecallMode || fewMultiWide)) {
     wikiCapEffective = 32000;
+  } else if (!singleArchive && sectionQuick && count >= 48) {
+    // 16-theme × 48-cell sections: 19s wiki floor + global queue → fetchWikimedia 0 accepts (debug 26).
+    wikiCapEffective = 28000;
   } else if (!singleArchive && sectionQuick) {
     wikiCapEffective = 19000;
   }
@@ -196,6 +215,12 @@ function buildSearchConfig(p) {
       LR_CAP = Math.max(LR_CAP, 28000);
     }
   }
+  // 9–22 themes × all archives: 11.5s P1 floors × hundreds of parallel tasks still pinned wall time near the UX fuse.
+  if (!singleArchive && sectionQuick && !bulkRecallMode && !microFocus && N >= 9 && N <= 22) {
+    P1_PASS_CAP = Math.min(P1_PASS_CAP, 9800);
+    P1_CAP = Math.min(P1_CAP, 9400);
+    LR_CAP = Math.min(LR_CAP, 9200);
+  }
   // Single-theme + all archives: balance queue wait (Commons) vs wall time — prior 10s caps + 36s speed wall → ~2 pool.
   if (ultraFocus && !singleArchive) {
     P1_PASS_CAP = Math.min(15000, Math.max(P1_PASS_CAP, 11000));
@@ -229,9 +254,10 @@ function buildSearchConfig(p) {
     var bulkCap = Math.min(6000, Math.max(count * 20, 1200 + N * 18));
     maxTotal = Math.min(maxTotal, bulkCap);
   }
-  // Single-theme + all archives: when the pool is already deep, we do not need a bulk-style maxTotal.
+  // Single-theme + all archives: cap pool target so P2/LR do not chase catalog depth — but count×12 (~576 for 48)
+  // paired with slow fan-out made “hundreds in pool” unreachable before the UX wall; allow ~900–1200 for large grids.
   if (!singleArchive && ultraFocus) {
-    maxTotal = Math.min(maxTotal, Math.min(800, count * 12));
+    maxTotal = Math.min(maxTotal, Math.min(1400, Math.max(720, count * 16)));
   }
   // Medium multi-archive sections: bounded pool target so P2/LR/saturation do not run for minutes on empty HTTP.
   // 9–19 themes × 48 cells used count×40 (~1920) — same over-chase as old 20+ count×42 (debug: 15 themes, 2k calls, ~4% non-empty).
@@ -246,8 +272,10 @@ function buildSearchConfig(p) {
     }
     maxTotal = Math.max(maxTotal, secFloor);
     // Cap sectionQuick pool depth: deep enough for diversity/relevance, but avoid multi-minute churn.
-    // Scales gently with N; still leaves hundreds+ candidates for 48-cell grids.
-    var secCap = Math.min(1200, Math.max(count * 11, 380 + N * 15));
+    // 9–24 themes × 48 cells: previous secCap (~count×11+N×15) capped maxTotal ~630–750 and P2/LR quit while themes stayed empty.
+    var secCap = (N >= 9 && N <= 28 && count >= 48)
+      ? Math.min(2000, Math.max(count * 14, 420 + N * 22))
+      : Math.min(1200, Math.max(count * 11, 380 + N * 15));
     maxTotal = Math.min(maxTotal, secCap);
   }
   // 3–8 themes × all archives: fewThemes used count×40 (e.g. 1920 for 48 cells) — P2/LR chased depth long after the grid could assemble.
@@ -290,15 +318,17 @@ function buildSearchConfig(p) {
       P1_TERMS_PER_ROUND = Math.max(1, P1_TERMS_PER_ROUND - 1);
     }
   }
-  // sectionQuick + full grid: cap P1 — 3 rounds × 3 terms was still 60–90s+; 2×2 cuts fan-out before P2/LR.
+  // sectionQuick + full grid: all 9–56 theme sections need recall depth; 25–56 used to cap at P1≤3 (debug 26: 16 themes, 2×2 P1, pool 14).
   if (sectionQuick && !microFocus && count >= 48) {
-    P1_ROUNDS = Math.min(P1_ROUNDS, 2);
-    P1_TERMS_PER_ROUND = Math.min(P1_TERMS_PER_ROUND, 2);
+    if (N >= 9 && N <= 56) {
+      P1_ROUNDS = Math.max(4, Math.min(6, P1_ROUNDS));
+      P1_TERMS_PER_ROUND = Math.max(3, Math.min(4, Math.max(P1_TERMS_PER_ROUND, 3)));
+    }
   }
+  // 3–8 themes × 48 cells: was 2 P1 rounds × 2–3 terms + LR≤2 — pools stayed ~3–9 rows before fuse (debug 23–25).
   if (fewMultiWide && !microFocus && count >= 48) {
-    P1_ROUNDS = Math.min(P1_ROUNDS, 2);
-    // Match section-quick style breadth: N≤8 used only 1 term/P1 wave vs 2–4 for N>8 — one museum dominated the pool.
-    P1_TERMS_PER_ROUND = Math.min(3, Math.max(2, P1_TERMS_PER_ROUND));
+    P1_ROUNDS = Math.min(6, Math.max(4, P1_ROUNDS));
+    P1_TERMS_PER_ROUND = Math.max(3, Math.min(4, Math.max(P1_TERMS_PER_ROUND, 3)));
   }
   // Multi + 13+ themes: extra LR wave — section-wide (e.g. all Manuscripts & Books) needs API recall before MUST_MATCH pares the pool.
   var LR_ROUNDS_USE      = ultraFocus ? LR_ROUNDS + 1 : microFocus ? LR_ROUNDS + 1
@@ -322,19 +352,42 @@ function buildSearchConfig(p) {
   if (sectionQuick && !microFocus && count >= 36) {
     LR_ROUNDS_USE = Math.min(7, LR_ROUNDS_USE + 1);
   }
+  // 48-cell section grids need more LR headroom than 16-cell; cap was 6 → LR stuck at 2 in diagnostics.
   if (sectionQuick && !microFocus) {
-    LR_ROUNDS_USE = Math.min(2, LR_ROUNDS_USE);
+    var _lrCapSection = count >= 48 ? 8 : 6;
+    LR_ROUNDS_USE = Math.min(_lrCapSection, LR_ROUNDS_USE);
+  }
+  if (sectionQuick && !microFocus && count >= 48) {
+    LR_ROUNDS_USE = Math.min(8, Math.max(5, LR_ROUNDS_USE));
   }
   if (fewMultiWide && !microFocus && count >= 48) {
-    LR_ROUNDS_USE = Math.min(2, LR_ROUNDS_USE);
+    LR_ROUNDS_USE = Math.min(7, Math.max(5, LR_ROUNDS_USE));
   }
-  // Single theme × all archives: shallow wide P1 (few rounds × few terms × all sources) + higher concurrency —
-  // deep 6×5×#sources P1 serialized across tiny chunks dominated wall time (minutes) before P2/LR ran.
+  // 9–22 themes × all archives: default sectionQuick tuning stacked 3+ P1 rounds and 6+ LR waves on top of full SRCS.
+  if (!singleArchive && sectionQuick && !microFocus && !bulkRecallMode && N >= 9 && N <= 22) {
+    P1_ROUNDS = Math.min(P1_ROUNDS, 2);
+    LR_ROUNDS_USE = Math.min(LR_ROUNDS_USE, 4);
+    LR_ROUNDS = Math.min(LR_ROUNDS, 4);
+  }
+  // Single theme × all archives: tiny grids stay shallow (fast first paint). Large grids (48) used the same 2×3 P1
+  // as 6-cell runs — only ~6 distinct term waves before fuse while randTerms repeated (debug 19: astrology, 2 pool rows).
   if (ultraFocus && !singleArchive) {
-    P1_ROUNDS = Math.min(2, Math.max(2, P1_ROUNDS));
-    P1_TERMS_PER_ROUND = Math.min(3, Math.max(2, P1_TERMS_PER_ROUND));
-    LR_ROUNDS_USE = Math.min(4, Math.max(3, LR_ROUNDS_USE));
-    LR_ROUNDS = Math.min(4, Math.max(3, LR_ROUNDS));
+    if (count >= 48) {
+      P1_ROUNDS = Math.min(8, Math.max(6, P1_ROUNDS));
+      P1_TERMS_PER_ROUND = Math.min(8, Math.max(6, P1_TERMS_PER_ROUND));
+      LR_ROUNDS_USE = Math.min(10, Math.max(7, LR_ROUNDS_USE));
+      LR_ROUNDS = Math.min(8, Math.max(6, LR_ROUNDS));
+    } else if (count >= 36) {
+      P1_ROUNDS = Math.min(6, Math.max(4, P1_ROUNDS));
+      P1_TERMS_PER_ROUND = Math.min(6, Math.max(4, P1_TERMS_PER_ROUND));
+      LR_ROUNDS_USE = Math.min(8, Math.max(5, LR_ROUNDS_USE));
+      LR_ROUNDS = Math.min(6, Math.max(4, LR_ROUNDS));
+    } else {
+      P1_ROUNDS = Math.min(2, Math.max(2, P1_ROUNDS));
+      P1_TERMS_PER_ROUND = Math.min(3, Math.max(2, P1_TERMS_PER_ROUND));
+      LR_ROUNDS_USE = Math.min(4, Math.max(3, LR_ROUNDS_USE));
+      LR_ROUNDS = Math.min(4, Math.max(3, LR_ROUNDS));
+    }
   }
 
   // fetchWikimedia* waits in a global queue (sources.js) before HTTP; timedQuery starts when the task is
@@ -377,19 +430,25 @@ function buildSearchConfig(p) {
     uxSearchWallMs = 30000;              // 30s for any single-archive run
     riskProfile = 'single_archive';
   } else if (ultraFocus) {
-    uxSearchWallMs = 60000;              // 60s for N=1 multi-archive: do not cut single-theme runs off at 20s
+    // 48-cell single-theme needs time for many P1/LR waves + slow museums / wiki queue (was 60s fuse at ~62s empty APIs).
+    uxSearchWallMs = count >= 48 ? 120000 : 60000;
     riskProfile = 'ultra_focus_wide';
   } else if (microFocus) {
-    uxSearchWallMs = 30000;              // 30s for N=2
+    // N=2 × all archives: 30s completion fuse was stopping while timedQuery was still ~97% empty
+    // (slow museums + wiki queue); align with ultraFocus 60s so more sources can land before fuse.
+    uxSearchWallMs = 60000;
     riskProfile = 'micro_focus_wide';
   } else if (veryFewThemes) {
-    uxSearchWallMs = 35000;              // ≤3 themes
+    // 35–45s walls stranded multi-archive runs at pool≈6 while APIs were still warming (user: 44s, pool 6).
+    uxSearchWallMs = 100000;
     riskProfile = 'very_few_multi';
   } else if (fewMultiWide) {
-    uxSearchWallMs = 45000;              // 3–8 themes across all archives
+    // Large grid: match single-theme 48-cell ceiling so _clampFusesToUxWall does not end at ~60s (debug 23–26).
+    uxSearchWallMs = count >= 48 ? 120000 : 100000;
     riskProfile = 'few_multi_wide';
   } else if (sectionQuick) {
-    uxSearchWallMs = 60000;              // 9–56 themes (section picks, moods)
+    // 48-cell whole rows (9–56 themes): 60s / 110s both stranded sparse APIs + 16-theme 2×2 P1 (debug 26).
+    uxSearchWallMs = count >= 48 ? 120000 : (N >= 9 ? 110000 : 60000);
     riskProfile = 'section_quick';
   } else if (bulkRecallMode) {
     uxSearchWallMs = 120000;             // true bulk catalog (57+ themes)

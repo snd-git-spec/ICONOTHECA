@@ -27,7 +27,7 @@ function buildRiskPolicy(cfg) {
     closeEnoughRatio: closeEnoughRatio,
     stragglerThemeCap: stragglerThemeCap,
     p2TailMs: cfg.sectionQuick ? 36000 : (cfg.singleArchive ? 16000 : 70000),
-    bootstrapEnabled: !cfg.singleArchive && (cfg.bulkRecallMode || cfg.sectionQuick || cfg.fewMultiWide),
+    bootstrapEnabled: !cfg.singleArchive && (cfg.bulkRecallMode || cfg.sectionQuick || cfg.fewMultiWide || cfg.ultraFocus),
     latticeEnabled: !!cfg.LATTICE_WAVES,
     preP1VocabEnabled: !!(cfg.bulkRecallMode && !cfg.singleArchive && cfg.N <= 14),
     labelSweepEnabled: !(cfg.bulkRecallMode && !cfg.singleArchive && cfg.N > 14),
@@ -38,7 +38,7 @@ function buildRiskPolicy(cfg) {
 
 function getDryCaps(policy, fetcherName) {
   var tier = (policy && policy.dryTier) || 'balanced';
-  var isWiki = fetcherName === 'fetchWikimedia' || fetcherName === 'fetchWikimediaCategory';
+  var isWiki = fetcherName === 'fetchWikimedia' || fetcherName === 'fetchWikimediaCategory' || fetcherName === 'fetchMfa';
 
   if (tier === 'section_tight') {
     return { wiki: 4, other: 4, selected: isWiki ? 4 : 4 };

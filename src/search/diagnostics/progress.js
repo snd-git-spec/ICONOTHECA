@@ -30,13 +30,30 @@ function createSearchProgress(opts) {
     return ++_querySeq;
   }
 
-  function emitQueryStart(fn_, themeKey, termStr, querySeq) {
+  function patchQueryAuditBySeq(seq, fields) {
+    if (seq == null || !fields) return;
+    for (var i = queryTermAudit.length - 1; i >= 0; i--) {
+      if (queryTermAudit[i].seq === seq) {
+        Object.assign(queryTermAudit[i], fields);
+        return;
+      }
+    }
+  }
+
+  /**
+   * @param {string} [originalTermOpt] — curator term before fetcher jitter (effective term is termStr)
+   */
+  function emitQueryStart(fn_, themeKey, termStr, querySeq, originalTermOpt) {
     if (queryTermAudit.length >= max) queryTermAudit.shift();
+    var eff = termStr != null && termStr !== '' ? String(termStr).slice(0, 160) : '';
+    var orig = originalTermOpt != null && originalTermOpt !== '' ? String(originalTermOpt).slice(0, 160) : '';
     queryTermAudit.push({
       source: sourceLabelFor(fn_),
       themeKey: themeKey || '',
       themeLabel: (themeKey && THEMES[themeKey] && THEMES[themeKey].label) ? THEMES[themeKey].label : (themeKey || ''),
-      term: termStr != null && termStr !== '' ? String(termStr).slice(0, 160) : '',
+      term: eff,
+      originalTerm: orig || eff,
+      termJittered: !!(orig && eff && orig !== eff),
       ms: Date.now() - searchT0,
       seq: querySeq,
     });
@@ -56,7 +73,21 @@ function createSearchProgress(opts) {
     onProgress(payload);
   }
 
-  function emitProgress(fn_, themeKey, termStr, added, querySeq) {
+  /**
+   * @param {{ rawRows?: number }} [ingestMeta] — merged into queryTermAudit row for this seq
+   */
+  function emitProgress(fn_, themeKey, termStr, added, querySeq, ingestMeta) {
+    if (ingestMeta && querySeq != null) {
+      var patch = { poolAdds: added };
+      if (ingestMeta.rawRows != null) {
+        patch.apiRows = ingestMeta.rawRows;
+        patch.rowsLostToPipeline =
+          ingestMeta.rawRows != null && added != null
+            ? Math.max(0, ingestMeta.rawRows - added)
+            : undefined;
+      }
+      patchQueryAuditBySeq(querySeq, patch);
+    }
     if (!onProgress) return;
     var payload = {
       phase: 'query',

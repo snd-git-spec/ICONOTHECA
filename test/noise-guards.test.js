@@ -20,6 +20,10 @@ describe('noise-guards', () => {
       assert.strictEqual(astrologyNoiseReject('Zodiac Man homo signorum Wellcome manuscript'), false);
       assert.strictEqual(astrologyNoiseReject('Tycho Brahe uranienborg star chart'), false);
     });
+    it('keeps astrological / Indian zodiac wording that failed the old positive-only gate', () => {
+      assert.strictEqual(astrologyNoiseReject('Astrological chart North Indian manuscript'), false);
+      assert.strictEqual(astrologyNoiseReject('Karka rāśi Cancer sign jyotish diagram'), false);
+    });
     it('drops IK Sirius sports metadata', () => {
       assert.strictEqual(astrologyNoiseReject('IK Sirius bandy team photo Uppsala'), true);
     });

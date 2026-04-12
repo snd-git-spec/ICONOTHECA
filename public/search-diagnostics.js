@@ -96,6 +96,24 @@
     var fna = d.fetchersNeverAttempted;
     html += row('fetchersNeverAttempted', Array.isArray(fna) ? (fna.length ? fna.join(', ') : '\u2014') : fna);
     html += row('incompleteReason', d.incompleteReason);
+    if (d.taskIngestTotals && typeof d.taskIngestTotals === 'object') {
+      html += row(
+        'ingest apiRows / poolAdds / pipelineLoss (approx)',
+        [d.taskIngestTotals.apiRows, d.taskIngestTotals.poolAdds, d.taskIngestTotals.pipelineLossApprox].map(cell).join(' / ')
+      );
+    }
+    if (d.tasksSkippedDryStreak != null) {
+      html += row('tasksSkippedDryStreak', d.tasksSkippedDryStreak);
+    }
+    if (ps.rejectRows && typeof ps.rejectRows === 'object') {
+      html += row('pool rejectRows (relevance / common / dup / …)', esc(JSON.stringify(ps.rejectRows)));
+    }
+    if (d.phasePoolGrowth && typeof d.phasePoolGrowth === 'object') {
+      html += row('phasePoolGrowth (rows added per stage)', esc(JSON.stringify(d.phasePoolGrowth)));
+    }
+    if (d.apiHttpStatusSummary && d.apiHttpStatusSummary.byStatus) {
+      html += row('HTTP status counts (all APIs)', esc(JSON.stringify(d.apiHttpStatusSummary.byStatus)));
+    }
     html += row('usedFrozenGrid', d.usedFrozenGrid);
     if (d.uniqueUrlsInPool != null && d.totalBuckets != null) {
       html += row('uniqueUrlsInPool / totalBuckets', cell(d.uniqueUrlsInPool) + ' / ' + cell(d.totalBuckets));

@@ -3,12 +3,20 @@
 var SOURCE_LABELS = {
   fetchMet: 'Met Museum', fetchChicago: 'Art Institute', fetchCleveland: 'Cleveland',
   fetchHarvard: 'Harvard', fetchWellcome: 'Wellcome', fetchRijks: 'Rijksmuseum',
-  fetchWikimedia: 'Wikimedia Commons', fetchDPLA: 'DPLA', fetchNGA: 'NGA',
+  fetchWikimedia: 'Wikimedia Commons', fetchMfa: 'MFA Boston', fetchDPLA: 'DPLA', fetchNGA: 'NGA',
   fetchEuropeana: 'Europeana', fetchWalters: 'Walters', fetchBHL: 'BHL',
   fetchFlickrCommons: 'Flickr', fetchSmithsonian: 'Smithsonian', fetchMIA: 'Minneapolis',
   fetchSMK: 'SMK Denmark', fetchDigitalNZ: 'Digital NZ', fetchScienceHistory: 'Sci. History',
   fetchPolona: 'Polona', fetchBSB: 'BSB Munich', fetchFinna: 'Finna',
   fetchRISD: 'RISD', fetchOpenverse: 'Openverse', fetchInternetArchive: 'Internet Archive',
+  fetchHistorypin: 'Historypin', fetchBrooklyn: 'Brooklyn Museum', fetchNypl: 'NYPL', fetchVatican: 'Vatican Museums',
+  fetchGetty: 'Getty Museum',
+  fetchBritishMuseumGetty: 'British Museum (Getty)',
+  fetchPrinceton: 'Princeton Art Museum',
+  fetchYale: 'Yale Library',
+  fetchBodleian: 'Digital Bodleian',
+  fetchNationalGalleryUk: 'National Gallery London',
+  fetchTate: 'Tate (open data)',
   // Same display label as fetchWikimedia — both hit Commons; category API is a different query path only.
   fetchWikimediaCategory: 'Wikimedia Commons',
 };
@@ -22,6 +30,7 @@ var RECORD_SOURCES_BY_FETCHER = {
   fetchRijks: ['Rijksmuseum'],
   fetchWikimedia: ['Wikimedia Commons'],
   fetchWikimediaCategory: ['Wikimedia Commons'],
+  fetchMfa: ['Museum of Fine Arts, Boston'],
   fetchDPLA: ['Europeana (Nordic Heritage)'],
   fetchNGA: ['Europeana (European Heritage)'],
   fetchEuropeana: ['Europeana'],
@@ -39,6 +48,17 @@ var RECORD_SOURCES_BY_FETCHER = {
   fetchRISD: ['Europeana (Central European Heritage)'],
   fetchOpenverse: null,
   fetchInternetArchive: ['Internet Archive'],
+  fetchHistorypin: ['Historypin'],
+  fetchBrooklyn: ['Brooklyn Museum'],
+  fetchNypl: ['NYPL Digital Collections'],
+  fetchVatican: ['Vatican Museums'],
+  fetchGetty: ['J. Paul Getty Museum'],
+  fetchBritishMuseumGetty: ['British Museum (via Getty)'],
+  fetchPrinceton: ['Princeton University Art Museum'],
+  fetchYale: ['Yale University Library'],
+  fetchBodleian: ['Digital Bodleian'],
+  fetchNationalGalleryUk: ['National Gallery, London'],
+  fetchTate: ['Tate collection (open data)'],
 };
 
 var BACKEND_FAMILY_BY_FETCHER = {
@@ -50,6 +70,7 @@ var BACKEND_FAMILY_BY_FETCHER = {
   fetchRijks: 'rijks',
   fetchWikimedia: 'wikimedia',
   fetchWikimediaCategory: 'wikimedia',
+  fetchMfa: 'wikimedia',
   fetchDPLA: 'europeana',
   fetchNGA: 'europeana',
   fetchEuropeana: 'europeana',
@@ -67,6 +88,17 @@ var BACKEND_FAMILY_BY_FETCHER = {
   fetchRISD: 'europeana',
   fetchOpenverse: 'europeana',
   fetchInternetArchive: 'internetarchive',
+  fetchHistorypin: 'historypin',
+  fetchBrooklyn: 'brooklyn',
+  fetchNypl: 'nypl',
+  fetchVatican: 'vatican',
+  fetchGetty: 'getty',
+  fetchBritishMuseumGetty: 'getty',
+  fetchPrinceton: 'princeton',
+  fetchYale: 'yale',
+  fetchBodleian: 'bodleian',
+  fetchNationalGalleryUk: 'nationalgallery',
+  fetchTate: 'tate',
 };
 
 function backendFamilyForFetcher(fetcherOrName) {
@@ -100,6 +132,7 @@ function recordSourceMatchesFetcher(fetcherFn, sourceStr) {
 function sourceLabelFor(fn_) {
   var nm = fn_ && fn_.name;
   if (nm === 'fetchWikimedia' || nm === 'fetchWikimediaCategory') return 'Wikimedia Commons';
+  if (nm === 'fetchMfa') return 'MFA Boston';
   return SOURCE_LABELS[nm] || (nm ? String(nm).replace(/^fetch/, '') : '');
 }
 

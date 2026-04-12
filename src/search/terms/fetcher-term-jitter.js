@@ -1,7 +1,81 @@
 'use strict';
 
-const { expandedTermsForTheme } = require('../../config/theme-term-pool');
+const { expandedTermsForTheme, expandedAnchorsForTheme } = require('../../config/theme-term-pool');
 const { backendFamilyForFetcher } = require('../orchestration/source-selector');
+
+/** @type {Record<string, string[]>} */
+var _recallCandidatesMemo = Object.create(null);
+
+/** Max recall strings per theme — ultraFocus hashes into this list for every museum wave. */
+var RECALL_CANDIDATES_MAX = 96;
+
+/**
+ * Museum / IIIF recall list for **ultraFocus** (and non-wide `museumRecallPick`): anchors first,
+ * then **short lines** from the full merged term pool (same cap as wide-backend jitter: ≤4 words, ≤52 chars).
+ * Anchor-only starved depth/variety: the big per-theme lists never reached Elasticsearch / IIIF APIs.
+ */
+function recallCandidatesForTheme(themeKey) {
+  if (_recallCandidatesMemo[themeKey]) return _recallCandidatesMemo[themeKey];
+  var seen = Object.create(null);
+  var out = [];
+  function pushOne(t) {
+    var s = String(t || '').trim();
+    if (!s) return;
+    var k = s.toLowerCase();
+    if (seen[k]) return;
+    var words = s.split(/\s+/).filter(Boolean).length;
+    if (words > 4 || s.length > 52) return;
+    seen[k] = true;
+    out.push(s);
+  }
+  var anch = expandedAnchorsForTheme(themeKey);
+  var ai;
+  for (ai = 0; ai < anch.length; ai++) {
+    pushOne(anch[ai]);
+    if (out.length >= RECALL_CANDIDATES_MAX) break;
+  }
+  if (out.length < RECALL_CANDIDATES_MAX) {
+    var poolTerms = expandedTermsForTheme(themeKey);
+    var scored = [];
+    var pi;
+    for (pi = 0; pi < poolTerms.length; pi++) {
+      var raw = String(poolTerms[pi] || '').trim();
+      if (!raw) continue;
+      var w = raw.split(/\s+/).filter(Boolean).length;
+      if (w > 4 || raw.length > 52) continue;
+      var kl = raw.toLowerCase();
+      if (seen[kl]) continue;
+      scored.push({ s: raw, words: w, len: raw.length });
+    }
+    scored.sort(function(a, b) {
+      if (a.words !== b.words) return a.words - b.words;
+      return a.len - b.len;
+    });
+    for (pi = 0; pi < scored.length && out.length < RECALL_CANDIDATES_MAX; pi++) {
+      pushOne(scored[pi].s);
+    }
+  }
+  if (!out.length) out.push(String(themeKey).replace(/_/g, ' '));
+  _recallCandidatesMemo[themeKey] = out;
+  return out;
+}
+
+/**
+ * Tight museum / library APIs: vary query per fetcher (and per sampler base term) using recall list.
+ * Avoids 20 parallel sources all sending the same niche merged-child phrase (slow empty grids).
+ */
+function museumRecallPick(themeKey, fetcherName, runSalt, base) {
+  var cands = recallCandidatesForTheme(themeKey);
+  if (!cands.length) return base;
+  var h = fnv1a32(String(runSalt) + '\0' + fetcherName + '\0' + themeKey + '\0' + String(base || ''));
+  var idx = h % cands.length;
+  var pick = cands[idx];
+  var baseLow = String(base || '').toLowerCase();
+  if (String(pick).toLowerCase() === baseLow && cands.length > 1) {
+    pick = cands[(idx + 1 + ((h >>> 12) % (cands.length - 1))) % cands.length];
+  }
+  return pick != null ? pick : base;
+}
 
 function fnv1a32(str) {
   var h = 2166136261;
@@ -16,25 +90,34 @@ function fnv1a32(str) {
 /**
  * Per-fetcher query string so concurrent APIs are not all identical (reduces duplicate hits across museums).
  * Stable for a given (runSalt, fetcherName, baseTerm, themeKey).
+ * @param {{ ultraFocus?: boolean }} [opts] — if ultraFocus, all backends use anchor-hash recall (wide APIs
+ *   otherwise keep the niche base string ~82% of the time and return empty hits).
  */
-function effectiveQueryTerm(themeKey, baseTerm, fetcherName, runSalt) {
+function effectiveQueryTerm(themeKey, baseTerm, fetcherName, runSalt, opts) {
   if (!themeKey || !fetcherName) return baseTerm;
   var base = baseTerm != null && baseTerm !== '' ? String(baseTerm) : '';
   if (!base) return baseTerm;
+  // N=1 single-theme: Europeana / IA / Openverse / Wikimedia used to pass through the niche sampler term
+  // most waves — same UI string for every source and pool 0 for half a minute.
+  if (opts && opts.ultraFocus) {
+    return museumRecallPick(themeKey, fetcherName, runSalt, base);
+  }
   var pool = expandedTermsForTheme(themeKey);
   if (!pool || pool.length < 2) return baseTerm;
   var family = backendFamilyForFetcher(fetcherName);
-  // Museum/library APIs are much more brittle than Wikimedia-style search; keep them on the selected
-  // broad term and only vary aggressively on the wider-text backends.
-  if (
-    family !== 'wikimedia' &&
-    family !== 'openlibrary' &&
-    family !== 'internetarchive' &&
-    family !== 'europeana' &&
-    family !== 'openverse'
-  ) {
-    return baseTerm;
+  var wideText =
+    family === 'wikimedia' ||
+    family === 'openlibrary' ||
+    family === 'internetarchive' ||
+    family === 'europeana' ||
+    family === 'openverse';
+
+  // Museum / IIIF / single-institution APIs: stable hash pick from short recall list so concurrent
+  // fetchers do not all send identical niche strings (merged child terms are often 0-hit).
+  if (!wideText) {
+    return museumRecallPick(themeKey, fetcherName, runSalt, base);
   }
+
   var h = fnv1a32(String(runSalt) + '\0' + fetcherName + '\0' + themeKey + '\0' + base);
   var varyPct = family === 'wikimedia' ? 42 : 18;
   if ((h % 100) >= varyPct) return baseTerm;
@@ -55,4 +138,4 @@ function effectiveQueryTerm(themeKey, baseTerm, fetcherName, runSalt) {
   return pick != null ? pick : baseTerm;
 }
 
-module.exports = { effectiveQueryTerm, fnv1a32 };
+module.exports = { effectiveQueryTerm, fnv1a32, recallCandidatesForTheme };

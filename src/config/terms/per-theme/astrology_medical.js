@@ -200,8 +200,6 @@ module.exports = [
   "relief panel astrology medical",
   "astrology medical cameo impression",
   "cameo impression astrology medical",
-  "astrology medical gem engraving",
-  "gem engraving astrology medical",
   "astrology medical glyptic art",
   "glyptic art astrology medical",
   "astrology medical votive offering"

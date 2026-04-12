@@ -2,9 +2,14 @@
 
 const test = require('node:test');
 const assert = require('node:assert');
-const { BucketPool, normalizedSeriesWorkTitle } = require('../src/search/pool/bucket-pool');
+const {
+  BucketPool,
+  normalizedSeriesWorkTitle,
+  normalizeAggregatorTitleKey,
+} = require('../src/search/pool/bucket-pool');
 
-function makePool() {
+function makePool(opts) {
+  opts = opts || {};
   return new BucketPool({
     singleArchive: false,
     count: 9,
@@ -15,6 +20,8 @@ function makePool() {
       return { relaxMultiFill: false, desperateMode: false };
     },
     skipGlobalUrlDedup: true,
+    sectionQuick: !!opts.sectionQuick,
+    selectedThemeCount: typeof opts.selectedThemeCount === 'number' ? opts.selectedThemeCount : 1,
   });
 }
 
@@ -71,4 +78,40 @@ test('normalizedSeriesWorkTitle keeps distinct manuscript works separate', funct
   var a = normalizedSeriesWorkTitle('Folio 269 (recto), from a Gospel Book with Commentaries');
   var b = normalizedSeriesWorkTitle('Folio 12 (verso), from a Psalter');
   assert.notStrictEqual(a, b);
+});
+
+test('normalizeAggregatorTitleKey merges crop/detail variants', function() {
+  var a = normalizeAggregatorTitleKey('Hermetic emblem scroll from Prague (detail)');
+  var b = normalizeAggregatorTitleKey('Hermetic emblem scroll from Prague — detail 2');
+  assert.strictEqual(a, b);
+  assert.ok(a.length >= 12);
+});
+
+test('aggregator title dedup rejects second Wikimedia row with same normalized title', function() {
+  var p = makePool({ sectionQuick: true, selectedThemeCount: 12 });
+  var base = {
+    source: 'Wikimedia Commons',
+    description: '',
+    artist: '',
+    medium: '',
+  };
+  p.add(
+    Object.assign({}, base, {
+      title: 'Macrocosm diagram from Utriusque cosmi historiae (1)',
+      downloadUrl: 'https://commons.wikimedia.org/wiki/Special:FilePath/A.jpg',
+    }),
+    'alchemy',
+    'macrocosm utriusque',
+    true
+  );
+  p.add(
+    Object.assign({}, base, {
+      title: 'Macrocosm diagram from Utriusque cosmi historiae (2)',
+      downloadUrl: 'https://commons.wikimedia.org/wiki/Special:FilePath/B.jpg',
+    }),
+    'alchemy',
+    'macrocosm utriusque',
+    true
+  );
+  assert.strictEqual(p.totalBuckets(), 1);
 });

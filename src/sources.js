@@ -1,5 +1,26 @@
 'use strict';
 
+const crypto = require('crypto');
+
+/** Uniform [0, maxExclusive) — crypto when available so API offsets aren’t tied to Math.random’s PRNG. */
+function randomIntBelow(maxExclusive) {
+  if (maxExclusive <= 0) return 0;
+  if (typeof crypto.randomInt === 'function') {
+    try {
+      return crypto.randomInt(0, maxExclusive);
+    } catch (e) {}
+  }
+  return Math.floor(Math.random() * maxExclusive);
+}
+
+/** Uniform [0, n] inclusive */
+function randomInt0Through(nInclusive) {
+  if (nInclusive < 0) return 0;
+  return randomIntBelow(nInclusive + 1);
+}
+
+var iiifImage2FullDefaultJpeg = require('./sources/iiif-presets').iiifImage2FullDefaultJpeg;
+
 // ── Wikimedia rate-limiter ────────────────────────────────────────────────────
 // Previously: strictly one fetch every 800ms. Multi-theme × all sources queued *thousands* of wiki
 // calls; `timedQueryInstrumented` in search.js starts its timeout when the task *enters* the queue, so
@@ -7,8 +28,8 @@
 // image in the grid). Use a small parallel pool + short stagger so the queue drains before timeouts fire.
 var _wikiQueue = [];
 var _wikiActive = 0;
-var WIKI_MAX_PARALLEL = 12;
-var WIKI_STAGGER_MS = 65;
+var WIKI_MAX_PARALLEL = 5;
+var WIKI_STAGGER_MS = 95;
 function wikiRateLimit(fn) {
   return new Promise(function(resolve, reject) {
     _wikiQueue.push({ fn: fn, resolve: resolve, reject: reject });
@@ -30,7 +51,15 @@ function _wikiPump() {
 var _siQueue = [];
 var _siActive = 0;
 var SI_MAX_PARALLEL = 1;
-var SI_STAGGER_MS = 1100;
+/** Space out queued SI requests — was 1.8s; DEMO_KEY still tripped 429 under multi-theme fan-out. */
+var SI_STAGGER_MS = 2600;
+/** After sustained 429, pause the whole SI queue so concurrent search tasks do not hammer the API. */
+var _siCooldownUntil = 0;
+function siCooldownWait() {
+  var w = _siCooldownUntil - Date.now();
+  if (w <= 0) return Promise.resolve();
+  return new Promise(function(r) { setTimeout(r, Math.min(w, 90000)); });
+}
 function siRateLimit(fn) {
   return new Promise(function(resolve, reject) {
     _siQueue.push({ fn: fn, resolve: resolve, reject: reject });
@@ -48,8 +77,65 @@ function _siPump() {
   }
 }
 
+/** Trim / cap Europeana Lucene query strings — empty or overlong queries yield HTTP 400. */
+function normalizeEuropeanaQuery(term) {
+  var q = String(term || '').replace(/[\x00-\x1f]+/g, ' ').replace(/\s+/g, ' ').trim();
+  if (!q) return '';
+  if (q.length > 400) q = q.slice(0, 400).trim();
+  return q;
+}
+
+function shortenEuropeanaQuery(q, maxWords) {
+  var w = q.split(/\s+/).filter(Boolean);
+  var m = typeof maxWords === 'number' ? maxWords : 6;
+  if (w.length <= m) return q;
+  return w.slice(0, m).join(' ');
+}
+
+// Avoid repeating query shapes that Europeana rejects (HTTP 400/422).
+var _euBadQueryUntil = Object.create(null);
+function markEuropeanaBadQuery(q, ttlMs) {
+  var k = String(q || '').trim().toLowerCase();
+  if (!k) return;
+  _euBadQueryUntil[k] = Date.now() + (ttlMs || 120000);
+}
+function europeanaQueryIsBad(q) {
+  var k = String(q || '').trim().toLowerCase();
+  if (!k) return false;
+  var until = _euBadQueryUntil[k] || 0;
+  if (until && Date.now() < until) return true;
+  if (until) delete _euBadQueryUntil[k];
+  return false;
+}
+
+/**
+ * Europeana Record API JSON — tolerates HTML error bodies, `{ success: false }`, and HTTP 4xx.
+ * @returns {{ httpOk: boolean, items: object[] }}
+ */
+async function fetchEuropeanaSearchJson(url, timeoutMs) {
+  var ms = timeoutMs == null ? HTTP_MS : timeoutMs;
+  var r = await fetchWithTimeout(url, ms);
+  var data = null;
+  try {
+    data = await r.json();
+  } catch (e) {
+    return { httpOk: false, status: r && r.status, items: [] };
+  }
+  if (!r.ok) return { httpOk: false, status: r.status, items: [], raw: data };
+  if (data && data.success === false) return { httpOk: false, status: r.status, items: [], raw: data };
+  var items = data && data.items;
+  if (!items || !items.length) return { httpOk: true, status: r.status, items: [] };
+  return { httpOk: true, status: r.status, items: items };
+}
+
 var HTTP_BROWSER_UA = 'Mozilla/5.0 (compatible; ICONOTHICA/1.0; +https://www.artic.edu/open-access/public-api)';
 var JSON_ACCEPT = { Accept: 'application/json', 'User-Agent': HTTP_BROWSER_UA };
+var BROOKLYN_API_HEADERS = Object.assign({}, JSON_ACCEPT, {
+  Referer: 'https://www.brooklynmuseum.org/opencollection/',
+  Accept: 'application/json, text/plain, */*',
+});
+// Art Institute Cloudflare sometimes returns 403 without a browser-like Referer on busy multi-source runs.
+var CHICAGO_HEADERS = Object.assign({}, JSON_ACCEPT, { Referer: 'https://www.artic.edu/' });
 
 function shuffle(a) {
   for (var i = a.length - 1; i > 0; i--) {
@@ -78,15 +164,90 @@ function setApiDebugSink(fn) {
 function clearApiDebugSink() {
   _apiDebugSink = null;
 }
-function fetchWithTimeout(url, ms, headers) {
+
+// ── Search-run abort (set by search/index.js) ────────────────────────────────
+var _searchAbortSignal = null;
+function setSearchAbortSignal(sig) {
+  _searchAbortSignal = sig || null;
+}
+
+function _combinedFetchSignal(ms, extraSignal) {
+  var timeoutSignal = AbortSignal.timeout(ms);
+  if (!extraSignal) return timeoutSignal;
+  // Node 22 supports AbortSignal.any(); fall back to the extra signal if not present.
+  if (typeof AbortSignal.any === 'function') return AbortSignal.any([timeoutSignal, extraSignal]);
+  return extraSignal;
+}
+
+// ── Host-level concurrency caps ───────────────────────────────────────────────
+// Global search concurrency can be high (e.g. ultraFocus multi-archive). Without per-host caps, we
+// self-inflict 429/403 storms that destroy diversity and waste the wall-clock.
+var _hostQueues = Object.create(null);
+var _hostActive = Object.create(null);
+var HOST_MAX_PARALLEL = {
+  'api.si.edu': 1,
+  // Mosaic batch hits Commons alongside other hosts; 4 parallel was too easy to saturate the queue.
+  'commons.wikimedia.org': 12,
+  'upload.wikimedia.org': 6,
+  'api.europeana.eu': 4,
+  'archive.org': 2,
+  'openlibrary.org': 2,
+  'api.vam.ac.uk': 4,
+  'openaccess-api.clevelandart.org': 6,
+  'api.wellcomecollection.org': 6,
+  'api.artic.edu': 2,
+  'digital.bodleian.ox.ac.uk': 3,
+  'iiif.bodleian.ox.ac.uk': 4,
+  'data.getty.edu': 2,
+  'collections.library.yale.edu': 2,
+  'data.artmuseum.princeton.edu': 3,
+  'www.brooklynmuseum.org': 2,
+  'data.ng.ac.uk': 3,
+  'media.ng-london.org.uk': 4,
+  'raw.githubusercontent.com': 1,
+};
+function hostRateLimit(host, fn) {
+  var lim = HOST_MAX_PARALLEL[host];
+  if (!lim || lim <= 0) return fn();
+  if (!_hostQueues[host]) _hostQueues[host] = [];
+  if (_hostActive[host] == null) _hostActive[host] = 0;
+  return new Promise(function(resolve, reject) {
+    _hostQueues[host].push({ fn: fn, resolve: resolve, reject: reject });
+    _hostPump(host);
+  });
+}
+function _hostPump(host) {
+  var lim = HOST_MAX_PARALLEL[host] || 0;
+  if (!lim) return;
+  var q = _hostQueues[host];
+  if (!q || !q.length) return;
+  while ((_hostActive[host] || 0) < lim && q.length) {
+    _hostActive[host] = (_hostActive[host] || 0) + 1;
+    var job = q.shift();
+    job.fn().then(job.resolve, job.reject).finally(function() {
+      _hostActive[host] = Math.max(0, (_hostActive[host] || 1) - 1);
+      _hostPump(host);
+    });
+  }
+}
+
+function fetchWithTimeout(url, ms, headers, body) {
   var t0 = Date.now();
   var host = '';
   try {
     host = new URL(String(url)).hostname;
   } catch (e) {}
-  var init = { signal: AbortSignal.timeout(ms) };
+  var init = { signal: _combinedFetchSignal(ms, _searchAbortSignal) };
   if (headers && typeof headers === 'object') init.headers = headers;
-  return fetch(url, init)
+  if (body != null && String(body).length) {
+    init.method = 'POST';
+    init.body = body;
+  }
+  var doFetch = function() { return fetch(url, init); };
+  if (_searchAbortSignal && _searchAbortSignal.aborted) {
+    return Promise.reject(Object.assign(new Error('Search aborted'), { name: 'AbortError' }));
+  }
+  return hostRateLimit(host, doFetch)
     .then(function(r) {
       if (_apiDebugSink) {
         try {
@@ -107,6 +268,8 @@ function fetchWithTimeout(url, ms, headers) {
 // Inner per-request caps (5–7s) were aborting while outer timedQuery still had budget — looked like empty APIs.
 var HTTP_MS = 14000;
 var HTTP_MS_MET_OBJECT = 12000;
+/** Tate collection CSV (~24MB) — needs a longer read than typical JSON APIs. */
+var TATE_CSV_MS = 120000;
 
 /** Set from search.js during bulk + desperate phases — relaxes strict year/date gates on aggregators. */
 var _bulkDesperateRelax = false;
@@ -168,6 +331,13 @@ function wikimediaImageProxyUrl(url) {
   if (lower.indexOf('commons.wikimedia.org') !== -1 && lower.indexOf('special:filepath') !== -1) {
     return proxyImageUrl(url);
   }
+  return url;
+}
+
+/** National Gallery London IIIF — direct CDN URLs often 403 / placeholder in-browser (Cloudflare); same-origin proxy fixes grid + download. */
+function nationalGalleryLondonImageUrl(url) {
+  if (!url || typeof url !== 'string') return url;
+  if (url.toLowerCase().indexOf('media.ng-london.org.uk') !== -1) return proxyImageUrl(url);
   return url;
 }
 
@@ -255,19 +425,34 @@ function isUsableEuropeanaImageUrl(url) {
 
 function cleanUrl(url) {
   if (!url) return '';
-  if (url.toLowerCase().indexOf('/proxy?url=') === 0) {
-    try { return decodeURIComponent(url.slice('/proxy?url='.length)); } catch(e) {}
+  var s = String(url).trim();
+  var lower = s.toLowerCase();
+  var marker = '/proxy?url=';
+  var at = lower.indexOf(marker);
+  if (at >= 0) {
+    var enc = s.slice(at + marker.length);
+    var amp = enc.indexOf('&');
+    if (amp >= 0) enc = enc.slice(0, amp);
+    try { return decodeURIComponent(enc); } catch (e) {}
   }
-  return url;
+  return s;
 }
 
 /** Normalised URL key for cross-search dedup (matches bucket-pool multi-archive path). */
 function imageUrlFingerprint(raw) {
   if (!raw) return '';
   var u = cleanUrl(String(raw).trim()).toLowerCase();
+  // Europeana (and same-origin /proxy?url=… wrappers): every thumb shares one path; identity is only in ?uri=…
+  if (u.indexOf('thumbnail-by-url.json') !== -1) {
+    if (u.length <= 600) return u;
+    return u.slice(0, 120) + '::' + u.length + '::' + u.slice(-80);
+  }
   var q = u.indexOf('?');
   if (q >= 0) u = u.slice(0, q);
-  return u.slice(0, 100);
+  if (u.length <= 100) return u;
+  // Long CDN paths often share a 100+ char prefix; keep head for stability plus tail so distinct assets
+  // do not collapse (pool-assembler "long URLs sharing first 100 chars" regression).
+  return u.slice(0, 100) + '::' + u.length + '::' + u.slice(-48);
 }
 
 // ── API FETCHERS ─────────────────────────────────────────
@@ -315,11 +500,11 @@ async function fetchChicago(term, n) {
   try {
     var base = 'https://api.artic.edu/api/v1/artworks/search?q='+encodeURIComponent(term)+'&limit='+(n*4)+'&fields=id,title,artist_display,date_display,medium_display,image_id,is_public_domain';
     var page = Math.floor(Math.random()*6)+1; // pages 1-6
-    var r1 = await fetchWithTimeout(base+'&page='+page, HTTP_MS, JSON_ACCEPT);
-    if (!r1.ok) r1 = await fetchWithTimeout(base+'&page=1', HTTP_MS, JSON_ACCEPT);
+    var r1 = await fetchWithTimeout(base+'&page='+page, HTTP_MS, CHICAGO_HEADERS);
+    if (!r1.ok) r1 = await fetchWithTimeout(base+'&page=1', HTTP_MS, CHICAGO_HEADERS);
     var d = r1.ok ? await r1.json() : null;
     if (!d || !d.data || !d.data.length) {
-      var r2 = await fetchWithTimeout(base+'&page=1', HTTP_MS, JSON_ACCEPT);
+      var r2 = await fetchWithTimeout(base+'&page=1', HTTP_MS, CHICAGO_HEADERS);
       d = r2.ok ? await r2.json() : null;
     }
     if (!d || !d.data) return [];
@@ -358,19 +543,44 @@ async function fetchHarvard(term, n) {
   // returns 0 items (Harvard not indexed in Europeana). Using Europeana Germany
   // (Deutsche Fotothek / Bayerische Staatsbibliothek) at page 2 to complement fetchBSB.
   try {
+    var eqH = normalizeEuropeanaQuery(term);
+    if (!eqH) return [];
     var start = Math.floor(Math.random() * 5) * n + n + 1; // random offset past BSB's first page
     var url = 'https://api.europeana.eu/record/v2/search.json?wskey=apidemo&profile=rich'
-      +'&reusability=open&media=true&query='+encodeURIComponent(term)
+      +'&reusability=open&media=true&query='+encodeURIComponent(eqH)
       +'&qf=TYPE:IMAGE&qf=COUNTRY:germany&rows='+(n*3)+'&start='+start;
-    var d = await fetchWithTimeout(url, HTTP_MS).then(function(r){ return r.json(); });
-    if (!d.items||!d.items.length) {
-      // Fallback: broad Europeana at same offset
-      var d2 = await fetchWithTimeout(
-        'https://api.europeana.eu/record/v2/search.json?wskey=apidemo&profile=rich&reusability=open&media=true&query='+encodeURIComponent(term)+'&qf=TYPE:IMAGE&rows='+(n*3)+'&start='+start, HTTP_MS
-      ).then(function(r){ return r.json(); });
-      if (!d2.items||!d2.items.length) return [];
-      d = d2;
+    var hr = await fetchEuropeanaSearchJson(url);
+    var d = { items: hr.items };
+    if (!d.items || !d.items.length) {
+      // Previously three sequential Europeana calls (up to ~3×HTTP_MS) — second searches felt stuck at "pool 0".
+      var eqHs = shortenEuropeanaQuery(eqH, 6);
+      var urlShortDe =
+        eqHs !== eqH
+          ? 'https://api.europeana.eu/record/v2/search.json?wskey=apidemo&profile=rich'
+              + '&reusability=open&media=true&query='
+              + encodeURIComponent(eqHs)
+              + '&qf=TYPE:IMAGE&qf=COUNTRY:germany&rows='
+              + n * 3
+              + '&start='
+              + start
+          : null;
+      var urlBroad =
+        'https://api.europeana.eu/record/v2/search.json?wskey=apidemo&profile=rich&reusability=open&media=true&query='
+        + encodeURIComponent(eqH)
+        + '&qf=TYPE:IMAGE&rows='
+        + n * 3
+        + '&start='
+        + start;
+      var parallel = [fetchEuropeanaSearchJson(urlBroad)];
+      if (urlShortDe) parallel.unshift(fetchEuropeanaSearchJson(urlShortDe));
+      var batches = await Promise.all(parallel);
+      var merged = [];
+      for (var bi = 0; bi < batches.length; bi++) {
+        if (batches[bi].items && batches[bi].items.length) merged = merged.concat(batches[bi].items);
+      }
+      d = { items: merged };
     }
+    if (!d.items || !d.items.length) return [];
     var items = d.items.filter(function(i){ return i.edmIsShownBy&&i.edmIsShownBy[0]&&isUsableEuropeanaImageUrl(i.edmIsShownBy[0]); });
     shuffle(items);
     var results = [];
@@ -394,11 +604,29 @@ async function fetchHarvard(term, n) {
 
 async function fetchWellcome(term, n) {
   try {
+    // Catalogue API rejects pageSize > 100 with HTTP 400 ("integer < 100" in schema).
+    var pageSize = Math.min(100, Math.max(12, n * 4));
     var wPage = Math.floor(Math.random()*6)+1; // pages 1-6
-    var d=await fetchWithTimeout('https://api.wellcomecollection.org/catalogue/v2/works?query='+encodeURIComponent(term)+'&workType=k&availabilities=online&pageSize='+(n*4)+'&page='+wPage, HTTP_MS).then(function(r){return r.json();});
-    if (!d.results||!d.results.length) // retry page 1 if random page empty
-      d=await fetchWithTimeout('https://api.wellcomecollection.org/catalogue/v2/works?query='+encodeURIComponent(term)+'&workType=k&availabilities=online&pageSize='+(n*4), HTTP_MS).then(function(r){return r.json();});
-    if (!d.results) return [];
+    var urlBooks = function(page) {
+      return 'https://api.wellcomecollection.org/catalogue/v2/works?query='+encodeURIComponent(term)
+        +'&workType=k&availabilities=online&pageSize='+pageSize+'&page='+page;
+    };
+    var urlBroad = function(page) {
+      return 'https://api.wellcomecollection.org/catalogue/v2/works?query='+encodeURIComponent(term)
+        +'&availabilities=online&pageSize='+pageSize+'&page='+page;
+    };
+    var r = await fetchWithTimeout(urlBooks(wPage), HTTP_MS, JSON_ACCEPT);
+    if (!r.ok) r = await fetchWithTimeout(urlBooks(1), HTTP_MS, JSON_ACCEPT);
+    var d = r.ok ? await r.json() : null;
+    if (!d || !d.results || !d.results.length) {
+      r = await fetchWithTimeout(urlBooks(1), HTTP_MS, JSON_ACCEPT);
+      d = r.ok ? await r.json() : null;
+    }
+    if (!d || !d.results || !d.results.length) {
+      r = await fetchWithTimeout(urlBroad(1), HTTP_MS, JSON_ACCEPT);
+      d = r.ok ? await r.json() : null;
+    }
+    if (!d || !d.results) return [];
     var items=d.results.filter(function(w){return w.thumbnail&&w.thumbnail.url;}); shuffle(items);
     // Wellcome has very rich descriptions that cause false matches - prefer title matches
     items.sort(function(a,b){
@@ -427,13 +655,26 @@ async function fetchRijks(term, n, themeKey) {
   // We fall back to Europeana filtered to Rijksmuseum as data provider,
   // which returns the same open-access works in JSON format.
   try {
-    var q = encodeURIComponent(term) + '&qf=DATA_PROVIDER:"Rijksmuseum"';
+    var eqRk = normalizeEuropeanaQuery(term);
+    if (!eqRk) return [];
+    var q = encodeURIComponent(eqRk) + '&qf=DATA_PROVIDER:"Rijksmuseum"';
     var rijksStart = Math.floor(Math.random()*8)*n;
     var url = 'https://api.europeana.eu/record/v2/search.json?wskey=apidemo&profile=rich'
       +'&reusability=open&media=true&query='+q
       +'&qf=TYPE:IMAGE&rows='+(n*3)+'&start='+(rijksStart+1);
-    var d = await fetchWithTimeout(url, HTTP_MS).then(function(r){ return r.json(); });
-    if (!d.items||!d.items.length) return [];
+    var rkr = await fetchEuropeanaSearchJson(url);
+    if (!rkr.items||!rkr.items.length) {
+      var eqRks = shortenEuropeanaQuery(eqRk, 6);
+      if (eqRks !== eqRk) {
+        q = encodeURIComponent(eqRks) + '&qf=DATA_PROVIDER:"Rijksmuseum"';
+        url = 'https://api.europeana.eu/record/v2/search.json?wskey=apidemo&profile=rich'
+          +'&reusability=open&media=true&query='+q
+          +'&qf=TYPE:IMAGE&rows='+(n*3)+'&start='+(rijksStart+1);
+        rkr = await fetchEuropeanaSearchJson(url);
+      }
+    }
+    if (!rkr.items||!rkr.items.length) return [];
+    var d = { items: rkr.items };
     var items = d.items.filter(function(i){ return i.edmIsShownBy&&i.edmIsShownBy[0]&&isUsableEuropeanaImageUrl(i.edmIsShownBy[0]); });
     shuffle(items);
     var results = [];
@@ -512,7 +753,8 @@ var WIKIMEDIA_CATEGORIES = {
   demonology:    ['Christian_demonology','Angels_in_art','Demons_in_art'],
   divination:    ['Tarot','Tarot_cards','Chiromancy'],
   // ── Art traditions ────────────────────────────────────────────────────────────
-  slavic:        ['Ivan_Bilibin','Viktor_Vasnetsov','Slavic_mythology_in_art','Russian_folk_art','Russian_lubok'],
+  slavic:        ['Slavic_mythology_in_art','Russian_folk_art','Russian_lubok','Ivan_Bilibin','Medieval_Russian_art',
+                  'Folklore_of_Russia','Baba_Yaga','Viktor_Vasnetsov'],
   shinto:        ['Shinto_art','Japanese_mythology_in_art','Kami'],
   sikh:          ['Sikh_art','Guru_Nanak'],
   sufi:          ['Sufism_in_art','Rumi','Islamic_mysticism'],
@@ -536,7 +778,10 @@ var WIKIMEDIA_CATEGORIES = {
   polynesian:    ['Māori_art','Hawaiian_art','Pacific_Island_art'],
 };
 
-async function fetchWikimedia(term, n) {
+async function fetchWikimedia(term, n, opts) {
+  opts = opts || {};
+  var sourceLabel = opts.source || 'Wikimedia Commons';
+  var mfaDeep = !!opts.mfaCollectionsDeep;
   try {
     // Hard exclusions — modern photography and digital media
     var BAD_CATS = ['photographs taken','flickr','digital art','computer art','svg files',
@@ -544,27 +789,67 @@ async function fetchWikimedia(term, n) {
       'photographs by','photos by'];
     var BAD_NAMES = ['foto_','_foto_','photo_by_','foto_by_'];
 
-    // Search with bitmap filter and exclude photograph categories
-    var q = term + ' -incategory:"Photographs" -incategory:"SVG files" filetype:bitmap';
+    var termBase = mfaDeep
+      ? (String(term || '').trim() || 'painting')
+      : String(term || '');
+    // Search with bitmap filter and exclude photograph categories (MFA: Commons deepcategory — no public MFA API)
+    var q;
+    var fallbackSearch;
+    if (mfaDeep) {
+      q = termBase + ' deepcategory:"Collections of the Museum of Fine Arts, Boston" filetype:bitmap -incategory:"Photographs" -incategory:"SVG files"';
+      fallbackSearch = termBase + ' deepcategory:"Collections of the Museum of Fine Arts, Boston" filetype:bitmap';
+    } else {
+      q = termBase + ' -incategory:"Photographs" -incategory:"SVG files" filetype:bitmap';
+      fallbackSearch = termBase + ' filetype:bitmap';
+    }
     // Random offset so repeat terms / section-wide searches don't all pull the same first page of hits
     // (per-search URL dedup then discarded everything else as "duplicate").
+    // sroffset can land past totalhits → empty `search` even when Commons has many matches; retry offset 0.
     var srLim = Math.min(50, Math.max(20, n * 4));
-    var srOff = Math.floor(Math.random() * (_bulkDesperateRelax ? 42 : 28)) * 40;
-    var d = await wikiApiFetchJson('https://commons.wikimedia.org/w/api.php?action=query&list=search&srsearch='+encodeURIComponent(q)+'&srnamespace=6&srlimit='+srLim+'&sroffset='+srOff+'&format=json&origin=*', HTTP_MS);
+    var maxRandSlot = _bulkDesperateRelax ? 90 : 72;
+    /** Mosaic batch passes mosaicSrOffsetBump so repeat queries don’t all land on the same sr window. */
+    var srBump = opts.mosaicSrOffsetBump != null ? (Math.abs(opts.mosaicSrOffsetBump | 0) % 8001) : 0;
+    var srOff = randomInt0Through(maxRandSlot) * 40 + srBump;
+
+    function wikiListSearch(srsearch, offset) {
+      return wikiApiFetchJson(
+        'https://commons.wikimedia.org/w/api.php?action=query&list=search&srsearch=' + encodeURIComponent(srsearch) +
+          '&srnamespace=6&srlimit=' + srLim + '&sroffset=' + offset + '&format=json&origin=*',
+        HTTP_MS
+      );
+    }
+
+    var d = await wikiListSearch(q, srOff);
     if (!d) return [];
-    if (!d.query||!d.query.search||!d.query.search.length) {
-      // Fallback: search without category exclusions
-      d = await wikiApiFetchJson('https://commons.wikimedia.org/w/api.php?action=query&list=search&srsearch='+encodeURIComponent(term)+'+filetype:bitmap&srnamespace=6&srlimit='+srLim+'&sroffset='+srOff+'&format=json&origin=*', HTTP_MS);
+    var th = (d.query && d.query.searchinfo && typeof d.query.searchinfo.totalhits === 'number')
+      ? d.query.searchinfo.totalhits
+      : null;
+    if (th != null && th > 0 && srOff >= th) {
+      d = await wikiListSearch(q, 0);
+      if (!d) return [];
+    }
+    if (!d.query || !d.query.search || !d.query.search.length) {
+      if (srOff > 0) {
+        d = await wikiListSearch(q, 0);
+        if (!d) return [];
+      }
+    }
+    if (!d.query || !d.query.search || !d.query.search.length) {
+      // Fallback: search without category exclusions (offset 0 — avoids empty page when srOff was past totalhits)
+      d = await wikiListSearch(fallbackSearch, 0);
     }
     if (!d) return [];
-    if (!d.query||!d.query.search||!d.query.search.length) return [];
+    if (!d.query || !d.query.search || !d.query.search.length) return [];
 
     // One imageinfo round-trip per search when possible: multi-batch walks (14 titles × many chunks) each
     // hit the global wiki queue serially → section-wide runs exceeded ~90s (debug 21). Use a random
     // contiguous window up to 50 titles (API limit) for diversity; second window only in desperate/bulk relax.
     var poolTitles = d.query.search.map(function(r) { return r.title; });
-    var wikiDateCutoff = _bulkDesperateRelax ? 1995 : 1960;
-    function rowFromWikiPage(page) {
+    var wikiDateCutoff = _bulkDesperateRelax ? 2005 : 1995;
+    /** Primary pass: keep sharp grid assets. Fallback (only if strict pass yields 0 rows): allow smaller historical scans. */
+    var wikiMinWidthStrict = _bulkDesperateRelax ? 680 : 800;
+    var wikiMinWidthRelaxed = 640;
+    function rowFromWikiPage(page, relaxWidth) {
       if (!page.imageinfo || !page.imageinfo[0]) return null;
       var ii = page.imageinfo[0];
       if (!ii.url) return null;
@@ -573,12 +858,22 @@ async function fetchWikimedia(term, n) {
       if (mime.indexOf('pdf') !== -1 || mime.indexOf('djvu') !== -1) return null;
       var isTiff = mime.indexOf('tiff') !== -1 || mime.indexOf('tif') !== -1;
       if (isTiff && (!ii.thumburl || ii.thumburl === ii.url)) return null;
-      if (!ii.width || ii.width < 1000) return null;
+      var minW = relaxWidth ? wikiMinWidthRelaxed : wikiMinWidthStrict;
+      if (!ii.width || ii.width < minW) return null;
 
       var meta = ii.extmetadata || {};
       var dateStr = (meta.DateTimeOriginal&&meta.DateTimeOriginal.value)||'';
       var yr = dateStr.match(/(19[6-9][0-9]|20[0-9][0-9])/);
-      if (yr && parseInt(yr[1], 10) > wikiDateCutoff) return null;
+      if (yr) {
+        var y = parseInt(yr[1], 10);
+        if (y > wikiDateCutoff) {
+          // Date is often **scan/upload** year (2010+) for historical prints — do not drop if the file title
+          // still reads like celestial / manuscript / early print material.
+          var tlow = (page.title || '').toLowerCase();
+          var histCue = /(zodiac|celest|astrol|horoscope|chart|atlas|map|diagram|engrav|woodcut|manuscript|folio|plate|firmament|uranometria|calendar|sphere|eclipse|constellation|ptolemy|kepler|cellarius|fludd|tetrabiblos|almagest|moon|sun|star|planet|medieval|1[0-9]{3}|16th|17th|18th|19th)/i.test(tlow);
+          if (!histCue) return null;
+        }
+      }
 
       var cats = (page.categories||[]).map(function(cat){ return cat.title.toLowerCase(); });
       if (cats.some(function(cat){
@@ -606,7 +901,7 @@ async function fetchWikimedia(term, n) {
         title: (page.title||'').replace('File:','').replace(/\.\w+$/,'').replace(/_/g,' '),
         artist: cleanWikiMeta((meta.Artist&&meta.Artist.value)||'Unknown').slice(0,100),
         date: dateStr.slice(0,50),
-        source: 'Wikimedia Commons',
+        source: sourceLabel,
         description: cleanWikiMeta((meta.ImageDescription&&meta.ImageDescription.value)||'').slice(0,200),
         downloadUrl: wikimediaImageProxyUrl(dlUrl),
         thumbnailUrl: wikimediaImageProxyUrl(thumbUrl),
@@ -622,7 +917,22 @@ async function fetchWikimedia(term, n) {
         var pages = Object.values(info.query.pages);
         shuffle(pages);
         for (var pi = 0; pi < pages.length && out.length < n; pi++) {
-          var row = rowFromWikiPage(pages[pi]);
+          var row = rowFromWikiPage(pages[pi], false);
+          if (row) out.push(row);
+        }
+        return out;
+      });
+    }
+
+    function collectFromTitlesRelaxed(titleSlice) {
+      if (!titleSlice || !titleSlice.length) return Promise.resolve([]);
+      return wikiApiFetchJson('https://commons.wikimedia.org/w/api.php?action=query&titles='+encodeURIComponent(titleSlice.join('|'))+'&prop=imageinfo|categories&iiprop=url|size|mime|extmetadata&iiurlwidth=800&clshow=!hidden&cllimit=20&format=json&origin=*', HTTP_MS).then(function(info) {
+        var out = [];
+        if (!info || !info.query || !info.query.pages) return out;
+        var pages = Object.values(info.query.pages);
+        shuffle(pages);
+        for (var pi = 0; pi < pages.length && out.length < n; pi++) {
+          var row = rowFromWikiPage(pages[pi], true);
           if (row) out.push(row);
         }
         return out;
@@ -631,9 +941,18 @@ async function fetchWikimedia(term, n) {
 
     var win = Math.min(50, poolTitles.length, Math.max(Math.min(n * 3, 45), 22));
     var maxStart = Math.max(0, poolTitles.length - win);
-    var start = maxStart === 0 ? 0 : Math.floor(Math.random() * (maxStart + 1));
+    var start = maxStart === 0 ? 0 : randomInt0Through(maxStart);
     var sliceA = poolTitles.slice(start, start + win);
     var results = await collectFromTitles(sliceA);
+    // Random window can be all filtered by rowFromWikiPage; top search hits usually pass relevance filters.
+    if (!results.length && poolTitles.length && (start > 0 || sliceA.length < poolTitles.length)) {
+      var sliceTop = poolTitles.slice(0, Math.min(win, poolTitles.length));
+      results = await collectFromTitles(sliceTop);
+    }
+    if (!results.length && poolTitles.length) {
+      var sliceRel = poolTitles.slice(0, Math.min(28, poolTitles.length));
+      results = await collectFromTitlesRelaxed(sliceRel);
+    }
 
     if (results.length < n && _bulkDesperateRelax && poolTitles.length > win) {
       var startB = Math.min(maxStart, start + Math.max(1, Math.floor(win / 3)));
@@ -650,6 +969,11 @@ async function fetchWikimedia(term, n) {
     shuffle(results);
     return results;
   } catch(e){ console.warn("fetchWikimedia error:", e.message||e); return []; }
+}
+
+/** MFA Boston has no stable public collections JSON API; scope Wikimedia Commons to MFA’s collection tree. */
+async function fetchMfa(term, n) {
+  return fetchWikimedia(term, n, { mfaCollectionsDeep: true, source: 'Museum of Fine Arts, Boston' });
 }
 
 async function fetchWikimediaCategory(category, n) {
@@ -675,7 +999,7 @@ async function fetchWikimediaCategory(category, n) {
     if (!members.length) return [];
     var needWin = Math.min(members.length, Math.max(n * 4, 16));
     var maxStart = Math.max(0, members.length - needWin);
-    var cStart = maxStart === 0 ? 0 : Math.floor(Math.random() * (maxStart + 1));
+    var cStart = maxStart === 0 ? 0 : randomInt0Through(maxStart);
     var winMem = members.slice(cStart, cStart + needWin);
     var titles = winMem.slice(0, n * 3).map(function(m){return m.title;}).join('|');
     // Fetch categories alongside imageinfo so we can apply CAT_BAD_CATS filtering
@@ -693,8 +1017,8 @@ async function fetchWikimediaCategory(category, n) {
       var mime = (ii.mime||'').toLowerCase();
       if (mime.indexOf('svg') !== -1 || mime.indexOf('tiff') !== -1 ||
           mime.indexOf('pdf') !== -1 || mime.indexOf('djvu') !== -1) return;
-      // Hi-res only
-      if (!ii.width || ii.width < 1000) return;
+      // Hi-res only (align with fetchWikimedia — many scans are sub-1000px)
+      if (!ii.width || ii.width < (_bulkDesperateRelax ? 640 : 800)) return;
       // Category check — reject modern photography and portrait categories
       var cats = (p.categories||[]).map(function(c){ return c.title.toLowerCase(); });
       if (cats.some(function(c){ return CAT_BAD_CATS.some(function(b){ return c.indexOf(b) !== -1; }); })) return;
@@ -730,21 +1054,34 @@ async function fetchDPLA(term, n) {
   // DPLA API key expired. Use Europeana (Swedish/Nordic heritage collections)
   // as an alternative European aggregator that complements the German/Dutch sources.
   try {
+    var eqD = normalizeEuropeanaQuery(term);
+    if (!eqD) return [];
     // Rotate through Nordic countries to maximise variety across searches
     var countries = ['sweden','norway','denmark','finland','estonia','latvia'];
     var country = countries[Math.floor(Math.random()*countries.length)];
     var url = 'https://api.europeana.eu/record/v2/search.json?wskey=apidemo&profile=rich'
-      +'&reusability=open&media=true&query='+encodeURIComponent(term)
+      +'&reusability=open&media=true&query='+encodeURIComponent(eqD)
       +'&qf=TYPE:IMAGE&qf=COUNTRY:'+country+'&rows='+(n*3);
-    var d = await fetchWithTimeout(url, HTTP_MS).then(function(r){ return r.json(); });
+    var dpr = await fetchEuropeanaSearchJson(url);
+    var d = { items: dpr.items };
+    if (!d.items||!d.items.length) {
+      var eqDs = shortenEuropeanaQuery(eqD, 6);
+      if (eqDs !== eqD) {
+        url = 'https://api.europeana.eu/record/v2/search.json?wskey=apidemo&profile=rich'
+          +'&reusability=open&media=true&query='+encodeURIComponent(eqDs)
+          +'&qf=TYPE:IMAGE&qf=COUNTRY:'+country+'&rows='+(n*3);
+        dpr = await fetchEuropeanaSearchJson(url);
+        d = { items: dpr.items };
+      }
+    }
     if (!d.items||!d.items.length) {
       // Fallback: broad Europeana with start offset for variety
       var start = Math.floor(Math.random() * 8) * n + 1;
-      var d2 = await fetchWithTimeout(
-        'https://api.europeana.eu/record/v2/search.json?wskey=apidemo&profile=rich&reusability=open&media=true&query='+encodeURIComponent(term)+'&qf=TYPE:IMAGE&rows='+(n*3)+'&start='+start, HTTP_MS
-      ).then(function(r){ return r.json(); });
-      if (!d2.items||!d2.items.length) return [];
-      d = d2;
+      var d2r = await fetchEuropeanaSearchJson(
+        'https://api.europeana.eu/record/v2/search.json?wskey=apidemo&profile=rich&reusability=open&media=true&query='+encodeURIComponent(eqD)+'&qf=TYPE:IMAGE&rows='+(n*3)+'&start='+start
+      );
+      if (!d2r.items||!d2r.items.length) return [];
+      d = { items: d2r.items };
     }
     var items = d.items.filter(function(i){ return i.edmIsShownBy&&i.edmIsShownBy[0]&&isUsableEuropeanaImageUrl(i.edmIsShownBy[0]); });
     shuffle(items);
@@ -771,21 +1108,34 @@ async function fetchNGA(term, n) {
   // NGA JSON API is no longer available (404 as of 2025).
   // Use Europeana with Italian/Spanish heritage, which complements the Northern European sources.
   try {
+    var eqN = normalizeEuropeanaQuery(term);
+    if (!eqN) return [];
     // Rotate through Southern European countries
     var countries = ['italy','spain','portugal','greece','czech_republic','hungary','austria'];
     var country = countries[Math.floor(Math.random()*countries.length)];
     var url = 'https://api.europeana.eu/record/v2/search.json?wskey=apidemo&profile=rich'
-      +'&reusability=open&media=true&query='+encodeURIComponent(term)
+      +'&reusability=open&media=true&query='+encodeURIComponent(eqN)
       +'&qf=TYPE:IMAGE&qf=COUNTRY:'+country+'&rows='+(n*3);
-    var d = await fetchWithTimeout(url, HTTP_MS).then(function(r){ return r.json(); });
+    var ngr = await fetchEuropeanaSearchJson(url);
+    var d = { items: ngr.items };
+    if (!d.items||!d.items.length) {
+      var eqNs = shortenEuropeanaQuery(eqN, 6);
+      if (eqNs !== eqN) {
+        url = 'https://api.europeana.eu/record/v2/search.json?wskey=apidemo&profile=rich'
+          +'&reusability=open&media=true&query='+encodeURIComponent(eqNs)
+          +'&qf=TYPE:IMAGE&qf=COUNTRY:'+country+'&rows='+(n*3);
+        ngr = await fetchEuropeanaSearchJson(url);
+        d = { items: ngr.items };
+      }
+    }
     if (!d.items||!d.items.length) {
       // Fallback: Europeana with different start offset
       var start = Math.floor(Math.random() * 12) * n + 1;
-      var d2 = await fetchWithTimeout(
-        'https://api.europeana.eu/record/v2/search.json?wskey=apidemo&profile=rich&reusability=open&media=true&query='+encodeURIComponent(term)+'&qf=TYPE:IMAGE&rows='+(n*3)+'&start='+start, HTTP_MS
-      ).then(function(r){ return r.json(); });
-      if (!d2.items||!d2.items.length) return [];
-      d = d2;
+      var d2r = await fetchEuropeanaSearchJson(
+        'https://api.europeana.eu/record/v2/search.json?wskey=apidemo&profile=rich&reusability=open&media=true&query='+encodeURIComponent(eqN)+'&qf=TYPE:IMAGE&rows='+(n*3)+'&start='+start
+      );
+      if (!d2r.items||!d2r.items.length) return [];
+      d = { items: d2r.items };
     }
     var items = d.items.filter(function(i){ return i.edmIsShownBy&&i.edmIsShownBy[0]&&isUsableEuropeanaImageUrl(i.edmIsShownBy[0]); });
     shuffle(items);
@@ -807,24 +1157,56 @@ async function fetchNGA(term, n) {
     return results;
   } catch(e){console.warn("fetchNGA error:",e.message||e);return [];}
 }
-async function fetchEuropeana(term, n) {
+async function fetchEuropeana(term, n, opts) {
+  opts = opts || {};
   try {
-    // Wider page offset so repeat queries do not hit the same ranked slice.
+    var q0 = normalizeEuropeanaQuery(term);
+    if (!q0) return [];
+    if (europeanaQueryIsBad(q0)) return [];
     var pageRows = Math.min(100, Math.max(n * 10, 40));
-    var euStart = Math.floor(Math.random() * 45) * Math.max(1, n) + 1;
-    var d = await fetchWithTimeout(
-      'https://api.europeana.eu/record/v2/search.json?wskey=apidemo&profile=rich&reusability=open&media=true&query='
-        + encodeURIComponent(term) + '&qf=TYPE:IMAGE&rows=' + pageRows + '&start=' + euStart,
-      HTTP_MS
-    ).then(function(r){ return r.json(); });
-    if (!d.items || !d.items.length) {
-      d = await fetchWithTimeout(
-        'https://api.europeana.eu/record/v2/search.json?wskey=apidemo&profile=rich&reusability=open&media=true&query='
-          + encodeURIComponent(term) + '&qf=TYPE:IMAGE&rows=' + pageRows,
-        HTTP_MS
-      ).then(function(r){ return r.json(); });
+    var euBump = opts.euStartBump != null ? (Math.abs(opts.euStartBump | 0) % 25001) : 0;
+    var euStart = randomIntBelow(160) * Math.max(1, n) + randomIntBelow(Math.max(1, n * 3)) + 1 + euBump;
+    var urlPaged = 'https://api.europeana.eu/record/v2/search.json?wskey=apidemo&profile=rich&reusability=open&media=true&query='
+      + encodeURIComponent(q0) + '&qf=TYPE:IMAGE&rows=' + pageRows + '&start=' + euStart;
+    var res = await fetchEuropeanaSearchJson(urlPaged);
+    if (!res.httpOk && (res.status === 400 || res.status === 422)) {
+      markEuropeanaBadQuery(q0, 180000);
     }
-    if (!d.items || !d.items.length) return [];
+    if (!res.items || !res.items.length || !res.httpOk) {
+      var qTry = q0.split(/\s+/).length > 6 ? shortenEuropeanaQuery(q0, 6) : q0;
+      if (qTry !== q0) {
+        if (europeanaQueryIsBad(qTry)) return [];
+        urlPaged = 'https://api.europeana.eu/record/v2/search.json?wskey=apidemo&profile=rich&reusability=open&media=true&query='
+          + encodeURIComponent(qTry) + '&qf=TYPE:IMAGE&rows=' + pageRows + '&start=' + euStart;
+        res = await fetchEuropeanaSearchJson(urlPaged);
+        if (!res.httpOk && (res.status === 400 || res.status === 422)) {
+          markEuropeanaBadQuery(qTry, 180000);
+        }
+      }
+    }
+    // If Europeana is rejecting the query shape, don't keep retrying variants that will 400.
+    if (!res.httpOk && (res.status === 400 || res.status === 422)) return [];
+
+    if (!res.items || !res.items.length) {
+      var urlNoStart = 'https://api.europeana.eu/record/v2/search.json?wskey=apidemo&profile=rich&reusability=open&media=true&query='
+        + encodeURIComponent(q0) + '&qf=TYPE:IMAGE&rows=' + pageRows;
+      res = await fetchEuropeanaSearchJson(urlNoStart);
+    }
+    if ((!res.items || !res.items.length) && q0.split(/\s+/).length > 4) {
+      var qShort = shortenEuropeanaQuery(q0, 5);
+      if (qShort !== q0) {
+        if (europeanaQueryIsBad(qShort)) return [];
+        var urlShort = 'https://api.europeana.eu/record/v2/search.json?wskey=apidemo&profile=rich&reusability=open&media=true&query='
+          + encodeURIComponent(qShort) + '&qf=TYPE:IMAGE&rows=' + pageRows;
+        res = await fetchEuropeanaSearchJson(urlShort);
+        if (!res.httpOk && (res.status === 400 || res.status === 422)) {
+          markEuropeanaBadQuery(qShort, 180000);
+          return [];
+        }
+      }
+    }
+    if (!res.items || !res.items.length) return [];
+    var d = { items: res.items };
     var items = d.items.filter(function(i){
       return i.edmIsShownBy && i.edmIsShownBy[0] && isUsableEuropeanaImageUrl(i.edmIsShownBy[0]);
     });
@@ -855,24 +1237,28 @@ async function fetchWalters(term, n) {
   // Walters Art Museum API was retired (404). Replaced with Victoria & Albert Museum
   // — 1.8M objects, strong decorative arts, manuscripts, prints. Free JSON API, no key.
   try {
-    // V&A rejects page_size > 100 (422). Bulk search passes large `n` → n*3 must be capped.
+    var q = (term || '').trim();
+    if (!q) return [];
+    // V&A rejects page_size > 100 (422). Requesting `page` beyond the last page also returns 422 — do not
+    // randomize page up-front (was a major source of empty [] + apiHttpTrace 422 spam on section-wide runs).
     var pageSize = Math.min(100, Math.max(12, n * 3));
-    // Use a random page offset so repeated searches don't always return the same
-    // top-ranked item (e.g. the same Masonic chair for every Freemasonry search).
-    var randPage = Math.floor(Math.random() * 4) + 1;
-    var d = await fetchWithTimeout(
-      'https://api.vam.ac.uk/v2/objects/search?q='+encodeURIComponent(term)
-      +'&images_exist=1&page_size='+pageSize+'&page='+randPage, HTTP_MS
-    ).then(function(r){ return r.json(); });
-    // Fall back to page 1 if the random page returned no results
-    if (!d.records||!d.records.length) {
-      d = await fetchWithTimeout(
-        'https://api.vam.ac.uk/v2/objects/search?q='+encodeURIComponent(term)
-        +'&images_exist=1&page_size='+pageSize, HTTP_MS
-      ).then(function(r){ return r.json(); });
+    var base = 'https://api.vam.ac.uk/v2/objects/search?q='+encodeURIComponent(q)
+      +'&images_exist=1&page_size='+pageSize;
+    async function vaJson(pageNum) {
+      var r = await fetchWithTimeout(base + '&page=' + pageNum, HTTP_MS);
+      if (!r.ok) return null;
+      return r.json();
     }
-    if (!d.records||!d.records.length) return [];
+    var d = await vaJson(1);
+    if (!d || !d.records || !d.records.length) return [];
     var items = d.records.filter(function(o){ return o._primaryImageId; });
+    var pages = (d.info && d.info.pages) ? d.info.pages : 1;
+    if (items.length < n && pages > 1) {
+      var d2 = await vaJson(2);
+      if (d2 && d2.records && d2.records.length) {
+        items = items.concat(d2.records.filter(function(o){ return o._primaryImageId; }));
+      }
+    }
     shuffle(items);
     return items.slice(0,n).map(function(o){
       var imgId = o._primaryImageId||'';
@@ -975,16 +1361,26 @@ async function fetchSmithsonian(term, n) {
         +'&rows='+(n*4)+'&start='+start+'&online_media_type=Images&api_key=DEMO_KEY';
     };
     async function siGet(start) {
+      await siCooldownWait();
+      var delays = [4500, 10000, 17000];
+      var attempt = 0;
       var r = await siRateLimit(function() {
         return fetchWithTimeout(siUrl(start), HTTP_MS, JSON_ACCEPT);
       });
-      if (r.status === 429) {
-        await new Promise(function(res) { setTimeout(res, 2800); });
+      while (r && r.status === 429 && attempt < delays.length) {
+        _siCooldownUntil = Math.max(_siCooldownUntil, Date.now() + 38000 + attempt * 9000);
+        await new Promise(function(res) { setTimeout(res, delays[attempt]); });
+        attempt++;
+        await siCooldownWait();
         r = await siRateLimit(function() {
           return fetchWithTimeout(siUrl(start), HTTP_MS, JSON_ACCEPT);
         });
       }
-      if (!r.ok) return null;
+      if (r && r.status === 429) {
+        _siCooldownUntil = Math.max(_siCooldownUntil, Date.now() + 65000);
+        return null;
+      }
+      if (!r || !r.ok) return null;
       return r.json();
     }
     var d = await siGet(siStart);
@@ -1013,22 +1409,34 @@ async function fetchSmithsonian(term, n) {
       if (results.length) return results;
     }
     // Fallback: Europeana Belgium/Netherlands when DEMO_KEY is rate-limited
+    var eqSi = normalizeEuropeanaQuery(term);
+    if (!eqSi) return [];
     var fallbackCountries = ['belgium','netherlands','luxembourg'];
     var fc = fallbackCountries[Math.floor(Math.random()*fallbackCountries.length)];
-    var eu = await fetchWithTimeout(
-      'https://api.europeana.eu/record/v2/search.json?wskey=apidemo&profile=rich'
-      +'&reusability=open&media=true&query='+encodeURIComponent(term)
-      +'&qf=TYPE:IMAGE&qf=COUNTRY:'+fc+'&rows='+(n*3), HTTP_MS
-    ).then(function(r){ return r.json(); });
-    if (!eu.items||!eu.items.length) {
-      // Last fallback: broad Europeana with a random offset
-      var start2 = Math.floor(Math.random()*15)*n+1;
-      var eu2 = await fetchWithTimeout(
-        'https://api.europeana.eu/record/v2/search.json?wskey=apidemo&profile=rich&reusability=open&media=true&query='+encodeURIComponent(term)+'&qf=TYPE:IMAGE&rows='+(n*3)+'&start='+start2, HTTP_MS
-      ).then(function(r){ return r.json(); });
-      if (!eu2.items||!eu2.items.length) return [];
-      eu = eu2;
+    var euUrlA = 'https://api.europeana.eu/record/v2/search.json?wskey=apidemo&profile=rich'
+      +'&reusability=open&media=true&query='+encodeURIComponent(eqSi)
+      +'&qf=TYPE:IMAGE&qf=COUNTRY:'+fc+'&rows='+(n*3);
+    var erA = await fetchEuropeanaSearchJson(euUrlA);
+    var euItems = erA.items;
+    if (!euItems.length && eqSi.split(/\s+/).length > 5) {
+      var eqShort = shortenEuropeanaQuery(eqSi, 5);
+      if (eqShort !== eqSi) {
+        euUrlA = 'https://api.europeana.eu/record/v2/search.json?wskey=apidemo&profile=rich'
+          +'&reusability=open&media=true&query='+encodeURIComponent(eqShort)
+          +'&qf=TYPE:IMAGE&qf=COUNTRY:'+fc+'&rows='+(n*3);
+        erA = await fetchEuropeanaSearchJson(euUrlA);
+        euItems = erA.items;
+      }
     }
+    if (!euItems.length) {
+      var start2 = Math.floor(Math.random()*15)*n+1;
+      var euUrlB = 'https://api.europeana.eu/record/v2/search.json?wskey=apidemo&profile=rich&reusability=open&media=true&query='
+        + encodeURIComponent(shortenEuropeanaQuery(eqSi, 6)) + '&qf=TYPE:IMAGE&rows='+(n*3)+'&start='+start2;
+      var erB = await fetchEuropeanaSearchJson(euUrlB);
+      euItems = erB.items;
+    }
+    if (!euItems.length) return [];
+    var eu = { items: euItems };
     var eitems = eu.items.filter(function(i){ return i.edmIsShownBy&&i.edmIsShownBy[0]&&isUsableEuropeanaImageUrl(i.edmIsShownBy[0]); });
     shuffle(eitems);
     return eitems.slice(0,n).map(function(item){
@@ -1123,19 +1531,32 @@ async function fetchDigitalNZ(term, n) {
   // DigitalNZ API key invalid. Using Europeana Germany at a different page offset
   // to complement fetchBSB, plus a Europeana broad fallback.
   try {
+    var eqZ = normalizeEuropeanaQuery(term);
+    if (!eqZ) return [];
     // Use a mid-range random offset to get different Deutsche Fotothek items than BSB/Harvard
     var start = Math.floor(Math.random() * 10) * n + (n * 3) + 1;
     var url = 'https://api.europeana.eu/record/v2/search.json?wskey=apidemo&profile=rich'
-      +'&reusability=open&media=true&query='+encodeURIComponent(term)
+      +'&reusability=open&media=true&query='+encodeURIComponent(eqZ)
       +'&qf=TYPE:IMAGE&qf=COUNTRY:germany&rows='+(n*3)+'&start='+start;
-    var d = await fetchWithTimeout(url, HTTP_MS).then(function(r){ return r.json(); });
+    var dzr = await fetchEuropeanaSearchJson(url);
+    var d = { items: dzr.items };
+    if (!d.items||!d.items.length) {
+      var eqZs = shortenEuropeanaQuery(eqZ, 6);
+      if (eqZs !== eqZ) {
+        url = 'https://api.europeana.eu/record/v2/search.json?wskey=apidemo&profile=rich'
+          +'&reusability=open&media=true&query='+encodeURIComponent(eqZs)
+          +'&qf=TYPE:IMAGE&qf=COUNTRY:germany&rows='+(n*3)+'&start='+start;
+        dzr = await fetchEuropeanaSearchJson(url);
+        d = { items: dzr.items };
+      }
+    }
     if (!d.items||!d.items.length) {
       // Fallback: Europeana Rijksmuseum (Netherlands - different from COUNTRY:germany)
-      var d2 = await fetchWithTimeout(
-        'https://api.europeana.eu/record/v2/search.json?wskey=apidemo&profile=rich&reusability=open&media=true&query='+encodeURIComponent(term)+'&qf=TYPE:IMAGE&qf=DATA_PROVIDER:"Rijksmuseum"&rows='+(n*3), HTTP_MS
-      ).then(function(r){ return r.json(); });
-      if (!d2.items||!d2.items.length) return [];
-      d = d2;
+      var d2r = await fetchEuropeanaSearchJson(
+        'https://api.europeana.eu/record/v2/search.json?wskey=apidemo&profile=rich&reusability=open&media=true&query='+encodeURIComponent(eqZ)+'&qf=TYPE:IMAGE&qf=DATA_PROVIDER:"Rijksmuseum"&rows='+(n*3)
+      );
+      if (!d2r.items||!d2r.items.length) return [];
+      d = { items: d2r.items };
     }
     var items = d.items.filter(function(i){ return i.edmIsShownBy&&i.edmIsShownBy[0]&&isUsableEuropeanaImageUrl(i.edmIsShownBy[0]); });
     shuffle(items);
@@ -1162,21 +1583,28 @@ async function fetchScienceHistory(term, n) {
   // Science History Institute site is timing out. Replaced with V&A science/chemistry
   // objects — the Science Museum Group also included in V&A API scope.
   try {
-    var vPage = Math.floor(Math.random()*5)+1;
-    var d = await fetchWithTimeout(
-      'https://api.vam.ac.uk/v2/objects/search?q='+encodeURIComponent(term)
-      +'&images_exist=1&page_size='+(n*3)+'&kw_object_type=book&page='+vPage,
-      HTTP_MS).then(function(r){ return r.json(); });
-    if (!(d.records&&d.records.length)) d = await fetchWithTimeout(
-      'https://api.vam.ac.uk/v2/objects/search?q='+encodeURIComponent(term)
-      +'&images_exist=1&page_size='+(n*3)+'&kw_object_type=book',
-      HTTP_MS).then(function(r){ return r.json(); });
-    // Also try without kw_object_type for broader results
-    var d2 = await fetchWithTimeout(
-      'https://api.vam.ac.uk/v2/objects/search?q='+encodeURIComponent(term+' illustration')
-      +'&images_exist=1&page_size='+(n*2)+'&page='+vPage, HTTP_MS
-    ).then(function(r){ return r.json(); });
-    var combined = (d.records||[]).concat(d2.records||[]);
+    var q = (term || '').trim();
+    if (!q) return [];
+    // V&A rejects page_size > 100 with HTTP 422; invalid/out-of-range `page` returns 422 — always start at page 1.
+    var vPageSize = Math.min(100, Math.max(12, n * 3));
+    async function vaGet(url) {
+      var r = await fetchWithTimeout(url, HTTP_MS);
+      if (!r.ok) return null;
+      return r.json();
+    }
+    var bookUrl = 'https://api.vam.ac.uk/v2/objects/search?q='+encodeURIComponent(q)
+      +'&images_exist=1&page_size='+vPageSize+'&kw_object_type=book&page=1';
+    var d = await vaGet(bookUrl);
+    if (!d || !d.records || !d.records.length) {
+      d = await vaGet('https://api.vam.ac.uk/v2/objects/search?q='+encodeURIComponent(q)
+        +'&images_exist=1&page_size='+vPageSize+'&page=1');
+    }
+    // Also try without kw_object_type for broader results (page 1 only).
+    var d2 = await vaGet(
+      'https://api.vam.ac.uk/v2/objects/search?q='+encodeURIComponent(q+' illustration')
+      +'&images_exist=1&page_size='+Math.min(100, n * 2)+'&page=1'
+    );
+    var combined = (d && d.records ? d.records : []).concat(d2 && d2.records ? d2.records : []);
     var items = combined.filter(function(o){ return o._primaryImageId; });
     // Dedupe by systemNumber
     var seen = {};
@@ -1206,13 +1634,15 @@ async function fetchPolona(term, n) {
   // Polona - National Digital Library of Poland - manuscripts, prints, maps
   // polona.pl/api was retired; use polona2.pl/api which has the same content.
   try {
+    // API returns 400 when size > 100.
+    var polonaSize = Math.min(100, Math.max(12, n * 3));
     var polonaFrom = Math.floor(Math.random()*8)*n;
     var d = await fetchWithTimeout(
       'https://polona2.pl/api/entities/?query='+encodeURIComponent(term)
-      +'&size='+(n*3)+'&from='+polonaFrom,
+      +'&size='+polonaSize+'&from='+polonaFrom,
       HTTP_MS).then(function(r){ return r.json(); });
     if (!(d.hits&&d.hits.length)) d = await fetchWithTimeout(
-      'https://polona2.pl/api/entities/?query='+encodeURIComponent(term)+'&size='+(n*3),
+      'https://polona2.pl/api/entities/?query='+encodeURIComponent(term)+'&size='+polonaSize,
       HTTP_MS).then(function(r){ return r.json(); });
     var hits = d.hits || [];
     if (!hits.length) return [];
@@ -1296,16 +1726,18 @@ async function fetchFinna(term, n) {
   // Finna - Finnish archives, libraries and museums aggregator
   // 9M records, CORS open, no key required
   try {
+    // Per Finna API, limit > 100 returns HTTP 400.
+    var finnaLimit = Math.min(100, Math.max(10, n * 3));
     var finnaPage = Math.floor(Math.random()*6)+1; // pages 1-6
     var url = 'https://api.finna.fi/v1/search?lookfor='+encodeURIComponent(term)
       +'&type=AllFields&filter[]=~format:0/Image/'
-      +'&limit='+(n*3)+'&page='+finnaPage+'&field[]=title&field[]=authors&field[]=year'
+      +'&limit='+finnaLimit+'&page='+finnaPage+'&field[]=title&field[]=authors&field[]=year'
       +'&field[]=images&field[]=id&field[]=summary&field[]=onlineURLs';
     var d = await fetchWithTimeout(url, HTTP_MS).then(function(r){return r.json();});
     if (!d.records||!d.records.length) {
       url = 'https://api.finna.fi/v1/search?lookfor='+encodeURIComponent(term)
         +'&type=AllFields&filter[]=~format:0/Image/'
-        +'&limit='+(n*3)+'&field[]=title&field[]=authors&field[]=year'
+        +'&limit='+finnaLimit+'&field[]=title&field[]=authors&field[]=year'
         +'&field[]=images&field[]=id&field[]=summary&field[]=onlineURLs';
       d = await fetchWithTimeout(url, HTTP_MS).then(function(r){return r.json();});
     }
@@ -1347,20 +1779,33 @@ async function fetchRISD(term, n) {
   // Replaced with Europeana Czech Republic / Hungary / Poland / Slovakia —
   // Central European heritage that complements the Western/Nordic sources.
   try {
+    var eqR = normalizeEuropeanaQuery(term);
+    if (!eqR) return [];
     var countries = ['czech_republic','hungary','poland','slovakia','slovenia','croatia','romania'];
     var country = countries[Math.floor(Math.random()*countries.length)];
     var url = 'https://api.europeana.eu/record/v2/search.json?wskey=apidemo&profile=rich'
-      +'&reusability=open&media=true&query='+encodeURIComponent(term)
+      +'&reusability=open&media=true&query='+encodeURIComponent(eqR)
       +'&qf=TYPE:IMAGE&qf=COUNTRY:'+country+'&rows='+(n*3);
-    var d = await fetchWithTimeout(url, HTTP_MS).then(function(r){ return r.json(); });
+    var risr = await fetchEuropeanaSearchJson(url);
+    var d = { items: risr.items };
+    if (!d.items||!d.items.length) {
+      var eqRs = shortenEuropeanaQuery(eqR, 6);
+      if (eqRs !== eqR) {
+        url = 'https://api.europeana.eu/record/v2/search.json?wskey=apidemo&profile=rich'
+          +'&reusability=open&media=true&query='+encodeURIComponent(eqRs)
+          +'&qf=TYPE:IMAGE&qf=COUNTRY:'+country+'&rows='+(n*3);
+        risr = await fetchEuropeanaSearchJson(url);
+        d = { items: risr.items };
+      }
+    }
     if (!d.items||!d.items.length) {
       // Fallback: broad Europeana at a large random offset
       var start = Math.floor(Math.random()*20)*n+1;
-      var d2 = await fetchWithTimeout(
-        'https://api.europeana.eu/record/v2/search.json?wskey=apidemo&profile=rich&reusability=open&media=true&query='+encodeURIComponent(term)+'&qf=TYPE:IMAGE&rows='+(n*3)+'&start='+start, HTTP_MS
-      ).then(function(r){ return r.json(); });
-      if (!d2.items||!d2.items.length) return [];
-      d = d2;
+      var d2r = await fetchEuropeanaSearchJson(
+        'https://api.europeana.eu/record/v2/search.json?wskey=apidemo&profile=rich&reusability=open&media=true&query='+encodeURIComponent(eqR)+'&qf=TYPE:IMAGE&rows='+(n*3)+'&start='+start
+      );
+      if (!d2r.items||!d2r.items.length) return [];
+      d = { items: d2r.items };
     }
     var items = d.items.filter(function(i){ return i.edmIsShownBy&&i.edmIsShownBy[0]&&isUsableEuropeanaImageUrl(i.edmIsShownBy[0]); });
     shuffle(items);
@@ -1388,21 +1833,34 @@ async function fetchOpenverse(term, n) {
   // Openverse API is behind Cloudflare bot protection (403). Replaced with
   // Europeana broad search — returns diverse European cultural heritage images.
   try {
+    var eqO = normalizeEuropeanaQuery(term);
+    if (!eqO) return [];
     // Rotate across countries to get variety across searches
     var countries = ['netherlands','italy','spain','belgium','austria','sweden','denmark','portugal'];
     var country = countries[Math.floor(Math.random()*countries.length)];
     var url = 'https://api.europeana.eu/record/v2/search.json?wskey=apidemo&profile=rich'
-      +'&reusability=open&media=true&query='+encodeURIComponent(term)
+      +'&reusability=open&media=true&query='+encodeURIComponent(eqO)
       +'&qf=TYPE:IMAGE&qf=COUNTRY:'+country+'&rows='+(n*3);
-    var d = await fetchWithTimeout(url, HTTP_MS).then(function(r){ return r.json(); });
+    var ovr = await fetchEuropeanaSearchJson(url);
+    var d = { items: ovr.items };
+    if (!d.items||!d.items.length) {
+      var eqOs = shortenEuropeanaQuery(eqO, 6);
+      if (eqOs !== eqO) {
+        url = 'https://api.europeana.eu/record/v2/search.json?wskey=apidemo&profile=rich'
+          +'&reusability=open&media=true&query='+encodeURIComponent(eqOs)
+          +'&qf=TYPE:IMAGE&qf=COUNTRY:'+country+'&rows='+(n*3);
+        ovr = await fetchEuropeanaSearchJson(url);
+        d = { items: ovr.items };
+      }
+    }
     if (!d.items||!d.items.length) {
       // Fallback: try United Kingdom
-      var d2 = await fetchWithTimeout(
+      var d2r = await fetchEuropeanaSearchJson(
         'https://api.europeana.eu/record/v2/search.json?wskey=apidemo&profile=rich&reusability=open&media=true&query='
-        +encodeURIComponent(term)+'&qf=TYPE:IMAGE&qf=COUNTRY:united_kingdom&rows='+(n*3), HTTP_MS
-      ).then(function(r){ return r.json(); });
-      if (!d2.items||!d2.items.length) return [];
-      d = d2;
+        + encodeURIComponent(eqO) + '&qf=TYPE:IMAGE&qf=COUNTRY:united_kingdom&rows=' + (n * 3)
+      );
+      if (!d2r.items||!d2r.items.length) return [];
+      d = { items: d2r.items };
     }
     var items = d.items.filter(function(i){ return i.edmIsShownBy&&i.edmIsShownBy[0]&&isUsableEuropeanaImageUrl(i.edmIsShownBy[0]); });
     shuffle(items);
@@ -1538,6 +1996,1225 @@ async function fetchInternetArchive(term, n) {
   } catch(e){ console.warn("fetchInternetArchive error:", e.message||e); return []; }
 }
 
+/** Larger derivative from Historypin thumb path (listing only returns /services/thumb/.../dim/320x300/...). */
+function historypinPhotoUrls(imagePath) {
+  if (!imagePath || String(imagePath).indexOf('/services/thumb/') !== 0) return null;
+  var base = 'https://www.historypin.org';
+  var p = String(imagePath);
+  var fullPath = p
+    .replace(/dim\/[^/]+/, 'dim/1600x1600')
+    .replace(/quality\/\d+/, 'quality/88')
+    .replace(/crop\/\d+/, 'crop/0');
+  var thumbPath = p
+    .replace(/dim\/[^/]+/, 'dim/800x800')
+    .replace(/quality\/\d+/, 'quality/78');
+  return { full: base + fullPath, thumb: base + thumbPath };
+}
+
+/**
+ * Historypin — geotagged historical photos (read-only listing API; no key required).
+ * https://historypin.github.io/api-docs/ — search uses comma-separated key:value pairs.
+ */
+async function fetchHistorypin(term, n) {
+  try {
+    var kw = String(term || '').trim().replace(/:/g, ' ').replace(/\s+/g, ' ').slice(0, 120);
+    if (!kw.length) return [];
+    var searchInner = 'special:photo,keyword:' + kw;
+    var sorts = ['date_taken', '-recent', 'popular'];
+    var sort = sorts[Math.floor(Math.random() * sorts.length)];
+    var limit = Math.min(50, Math.max(12, n * 3));
+    var page = Math.floor(Math.random() * 12) + 1;
+    var url = 'https://www.historypin.org/en/api/pin/listing.json?search='
+      + encodeURIComponent(searchInner) + '&limit=' + limit + '&page=' + page + '&sort=' + encodeURIComponent(sort);
+    var d = await fetchWithTimeout(url, HTTP_MS, JSON_ACCEPT).then(function(r){ return r.json(); });
+    if (!d || !d.results || !d.results.length) {
+      url = 'https://www.historypin.org/en/api/pin/listing.json?search='
+        + encodeURIComponent(searchInner) + '&limit=' + limit + '&page=1&sort=date_taken';
+      d = await fetchWithTimeout(url, HTTP_MS, JSON_ACCEPT).then(function(r){ return r.json(); });
+    }
+    if (!d || !d.results || !d.results.length) return [];
+    var items = d.results.filter(function(p){
+      return p && p.type === 'photo' && p.image && p.id;
+    });
+    shuffle(items);
+    var results = [];
+    for (var i = 0; i < items.length && results.length < n; i++) {
+      var pin = items[i];
+      var urls = historypinPhotoUrls(pin.image);
+      if (!urls) continue;
+      var cap = pin.caption || pin.desc || '';
+      var uname = (pin.user && pin.user.name) ? pin.user.name : 'Unknown';
+      results.push({
+        title: cap.slice(0, 300) || 'Untitled',
+        artist: uname,
+        date: '',
+        source: 'Historypin',
+        description: (pin.project ? pin.project + ' · ' : '') + (pin.desc || '').slice(0, 200),
+        downloadUrl: urls.full,
+        thumbnailUrl: urls.thumb,
+        sourceUrl: 'https://www.historypin.org/en/explore/pin/' + pin.id
+      });
+    }
+    return results;
+  } catch (e) { console.warn('fetchHistorypin error:', e.message || e); return []; }
+}
+
+var _nyplTokenWarned = false;
+var _brooklynKeyWarned = false;
+
+function nyplParseSearchCaptures(json) {
+  var api = json && json.nyplAPI;
+  if (!api || !api.response) return [];
+  var resp = api.response;
+  var hdr = resp.headers;
+  if (hdr && (String(hdr.status || '').toLowerCase() === 'error' || hdr.code)) return [];
+  var raw = resp.capture;
+  if (raw == null) raw = resp.result;
+  if (raw == null && resp.results) raw = resp.results;
+  if (!raw) return [];
+  return Array.isArray(raw) ? raw : [raw];
+}
+
+function nyplCaptureTitle(cap) {
+  var t = cap.title;
+  if (typeof t === 'string') return t;
+  if (Array.isArray(t) && t.length) return String(t[0]);
+  return 'Untitled';
+}
+
+function nyplCaptureImageId(cap) {
+  return cap.imageID || cap.imageId || cap.image_id || '';
+}
+
+function brooklynApiKey() {
+  if (typeof process === 'undefined' || !process.env) return '';
+  return String(process.env.OPENCOLLECTION_API_KEY || process.env.BROOKLYN_MUSEUM_API_KEY || '').trim();
+}
+
+function brooklynFirstImageRecord(obj) {
+  if (!obj || !obj.images) return null;
+  var imgs = obj.images;
+  if (Array.isArray(imgs)) return imgs[0] || null;
+  if (typeof imgs === 'object') return imgs['0'] || imgs[0] || null;
+  return null;
+}
+
+function brooklynImageUrls(img) {
+  if (!img || typeof img !== 'object') return { full: '', thumb: '' };
+  var full = img.image_uri || img.zoom_uri || img.large_uri || img.web_uri || img.thumb_uri || '';
+  var thumb = img.thumb_uri || img.image_uri || full;
+  return { full: String(full).trim(), thumb: String(thumb).trim() };
+}
+
+function brooklynFlattenItems(items) {
+  var out = [];
+  if (!items || !items.length) return out;
+  for (var i = 0; i < items.length; i++) {
+    var it = items[i];
+    if (!it) continue;
+    if (it.type === 'artist' && it.objects && it.objects.length) {
+      for (var j = 0; j < it.objects.length; j++) {
+        var o = it.objects[j];
+        if (o) out.push({ object: o, artistFallback: it.name });
+      }
+    } else {
+      out.push({ object: it, artistFallback: null });
+    }
+  }
+  return out;
+}
+
+/**
+ * Brooklyn Museum — OpenCollection JSON API (`collection.search`), same pattern as
+ * [brooklynmuseum-api-examples](https://github.com/brooklynmuseum/brooklynmuseum-api-examples).
+ *
+ * **API keys:** The live site often serves the generic “Collection” marketing page for `/opencollection/api/*` URLs,
+ * so a self-service key form may not appear (regardless of `?api_type=`). If no form exists, email
+ * **bkmcollections@brooklynmuseum.org** (also linked from their collection pages under image/research services) and
+ * ask for an OpenCollection API key for programmatic access. Set `OPENCOLLECTION_API_KEY` or `BROOKLYN_MUSEUM_API_KEY`
+ * when you have a key.
+ */
+async function fetchBrooklyn(term, n) {
+  try {
+    var key = brooklynApiKey();
+    if (!key) {
+      if (!_brooklynKeyWarned) {
+        _brooklynKeyWarned = true;
+        console.warn('Brooklyn Museum OpenCollection: set OPENCOLLECTION_API_KEY or BROOKLYN_MUSEUM_API_KEY — the website often hides the old key form; request a key from bkmcollections@brooklynmuseum.org if needed.');
+      }
+      return [];
+    }
+    var want = Math.max(1, Math.min(96, parseInt(n, 10) || 24));
+    var q = String(term || '').trim();
+    if (!q) return [];
+    var limit = Math.min(50, Math.max(12, want * 4));
+    var url = 'https://www.brooklynmuseum.org/opencollection/api/?method=collection.search&version=1&format=json'
+      + '&api_key=' + encodeURIComponent(key)
+      + '&results_limit=' + limit
+      + '&keyword=' + encodeURIComponent(q)
+      + '&name=' + encodeURIComponent(q);
+    var r = await fetchWithTimeout(url, HTTP_MS, BROOKLYN_API_HEADERS);
+    if (!r.ok) return [];
+    var data = null;
+    try {
+      data = await r.json();
+    } catch (e) {
+      return [];
+    }
+    var items = data && data.response && data.response.resultset && data.response.resultset.items;
+    if (!items || !items.length) return [];
+    var flat = brooklynFlattenItems(items);
+    shuffle(flat);
+    var results = [];
+    for (var i = 0; i < flat.length && results.length < want; i++) {
+      var row = flat[i];
+      var o = row.object;
+      if (!o) continue;
+      var imgRec = brooklynFirstImageRecord(o);
+      var urls = brooklynImageUrls(imgRec);
+      if (!urls.full && !urls.thumb) continue;
+      var downloadUrl = urls.full || urls.thumb;
+      var thumbnailUrl = urls.thumb || urls.full;
+      var artist = row.artistFallback || '';
+      if (!artist && o.artists && o.artists.length && o.artists[0]) {
+        artist = o.artists[0].name || o.artists[0].display_name || '';
+      }
+      if (!artist) artist = 'Unknown';
+      var uri = o.uri || '';
+      if (uri && uri.indexOf('http') !== 0) uri = 'https://www.brooklynmuseum.org' + uri;
+      results.push({
+        title: (o.title || 'Untitled').toString().slice(0, 300),
+        artist: String(artist).slice(0, 200),
+        date: (o.object_date || o.date || '').toString().slice(0, 80),
+        source: 'Brooklyn Museum',
+        description: (o.medium || '').toString().slice(0, 200),
+        downloadUrl: downloadUrl,
+        thumbnailUrl: thumbnailUrl,
+        sourceUrl: uri || 'https://www.brooklynmuseum.org/opencollection/',
+      });
+    }
+    return results;
+  } catch (e) {
+    console.warn('fetchBrooklyn error:', e.message || e);
+    return [];
+  }
+}
+
+/**
+ * NYPL Digital Collections (public-domain images only). Requires a free API token:
+ * https://api.repo.nypl.org/sign_up — set env NYPL_REPO_API_TOKEN (Authorization: Token token=…).
+ * Deprecation: API scheduled to end Aug 2026 per NYPL; no public replacement announced.
+ */
+async function fetchNypl(term, n) {
+  try {
+    var token = (typeof process !== 'undefined' && process.env && process.env.NYPL_REPO_API_TOKEN) || '';
+    if (!token) {
+      if (!_nyplTokenWarned) {
+        _nyplTokenWarned = true;
+        console.warn('NYPL Digital Collections: set NYPL_REPO_API_TOKEN to enable (https://api.repo.nypl.org/sign_up)');
+      }
+      return [];
+    }
+    var perPage = Math.min(100, Math.max(10, n * 3));
+    var page = Math.floor(Math.random() * 10) + 1;
+    var q = encodeURIComponent(String(term || '').trim());
+    if (!q.length) return [];
+    var auth = 'Token token=' + token;
+    var url = 'https://api.repo.nypl.org/api/v2/items/search?q=' + q
+      + '&publicDomainOnly=true&per_page=' + perPage + '&page=' + page;
+    var r = await fetchWithTimeout(url, HTTP_MS, Object.assign({}, JSON_ACCEPT, { Authorization: auth }));
+    if (!r.ok) return [];
+    var json = await r.json();
+    var caps = nyplParseSearchCaptures(json);
+    if (!caps.length) {
+      r = await fetchWithTimeout(
+        'https://api.repo.nypl.org/api/v2/items/search?q=' + q + '&publicDomainOnly=true&per_page=' + perPage + '&page=1',
+        HTTP_MS,
+        Object.assign({}, JSON_ACCEPT, { Authorization: auth })
+      );
+      if (!r.ok) return [];
+      json = await r.json();
+      caps = nyplParseSearchCaptures(json);
+    }
+    if (!caps.length) return [];
+    shuffle(caps);
+    var results = [];
+    for (var i = 0; i < caps.length && results.length < n; i++) {
+      var cap = caps[i];
+      var imageId = nyplCaptureImageId(cap);
+      var downloadUrl = '';
+      var thumbnailUrl = '';
+      if (imageId) {
+        thumbnailUrl = 'https://images.nypl.org/index.php?id=' + encodeURIComponent(imageId) + '&t=r';
+        downloadUrl = 'https://images.nypl.org/index.php?id=' + encodeURIComponent(imageId) + '&t=v';
+      } else if (cap.imageLinks && cap.imageLinks.imageLink) {
+        var links = cap.imageLinks.imageLink;
+        var arr = Array.isArray(links) ? links : [links];
+        var pick = function(code) {
+          for (var j = 0; j < arr.length; j++) {
+            if (String(arr[j].$ || arr[j].type || '') === code) return arr[j].url || arr[j]._;
+          }
+          return '';
+        };
+        downloadUrl = pick('v') || pick('q') || pick('w') || '';
+        thumbnailUrl = pick('r') || pick('w') || downloadUrl;
+      }
+      if (!downloadUrl) continue;
+      var itemLink = cap.itemLink || cap.item_link || '';
+      if (itemLink && itemLink.indexOf('http') !== 0) itemLink = 'https://digitalcollections.nypl.org' + itemLink;
+      results.push({
+        title: nyplCaptureTitle(cap),
+        artist: 'New York Public Library',
+        date: '',
+        source: 'NYPL Digital Collections',
+        description: (cap.typeOfResource || '').toString().slice(0, 200),
+        downloadUrl: downloadUrl,
+        thumbnailUrl: thumbnailUrl || downloadUrl,
+        sourceUrl: itemLink || 'https://digitalcollections.nypl.org/'
+      });
+    }
+    return results;
+  } catch (e) { console.warn('fetchNypl error:', e.message || e); return []; }
+}
+
+/**
+ * Vatican Museums — [Online Catalogue](https://catalogo.museivaticani.va/) (CollectiveAccess).
+ * No public JSON API; we parse HTML from the keyword search results page.
+ * Images are served over HTTP; use same-origin /proxy for the UI.
+ */
+async function fetchVatican(term, n) {
+  var VATICAN_ORIGIN = 'https://catalogo.museivaticani.va';
+  try {
+    var q = String(term || '').trim();
+    if (!q) return [];
+    var searchUrl = VATICAN_ORIGIN + '/index.php/Search/objects?search=' + encodeURIComponent(q);
+    var html = await fetchWithTimeout(searchUrl, HTTP_MS, {
+      'User-Agent': 'Mozilla/5.0 (compatible; Iconothica/1.0)',
+      Accept: 'text/html,application/xhtml+xml',
+      'Accept-Language': 'en-US,en,it',
+    }).then(function (r) {
+      return r.text();
+    });
+    if (!html || html.indexOf('bResultItemContent') === -1) return [];
+    var rx = /<a href='(\/index\.php\/Detail\/objects\/[^']+)'><img src='([^']+)'[^>]*><\/a><\/div>\s*<div class='bResultItemText'>\s*<small><a[^>]*>[^<]*<\/a><\/small><br\/><a[^>]*>([^<]+)<\/a>/g;
+    var acc = [];
+    var m;
+    while ((m = rx.exec(html)) !== null) {
+      var detailPath = m[1];
+      var imgRaw = m[2];
+      var title = (m[3] || '').replace(/\s+/g, ' ').trim();
+      if (!imgRaw || !title) continue;
+      var absImg = /^https?:\/\//i.test(imgRaw) ? imgRaw : VATICAN_ORIGIN + imgRaw;
+      var proxied = proxyImageUrl(absImg);
+      acc.push({
+        title: title,
+        artist: 'Vatican Museums',
+        date: '',
+        source: 'Vatican Museums',
+        description: 'Online Catalogue',
+        downloadUrl: proxied,
+        thumbnailUrl: proxied,
+        sourceUrl: VATICAN_ORIGIN + detailPath,
+      });
+    }
+    shuffle(acc);
+    return acc.slice(0, n);
+  } catch (e) {
+    console.warn('fetchVatican error:', e.message || e);
+    return [];
+  }
+}
+
+var digitalBodleianClient = require('./sources/digital-bodleian/client');
+
+/**
+ * Princeton University Art Museum — [Collections API](https://github.com/Princeton-University-Art-Museum/puam-api-docs) (no key).
+ * Search returns IIIF Image API bases under `primaryimage`; images served from media.artmuseum.princeton.edu.
+ */
+var PRINCETON_API = 'https://data.artmuseum.princeton.edu';
+
+async function fetchPrinceton(term, n) {
+  try {
+    var want = Math.max(1, Math.min(96, parseInt(n, 10) || 24));
+    var q = String(term || '').replace(/[\x00-\x1f]+/g, ' ').trim();
+    if (!q) return [];
+    var size = Math.min(100, Math.max(want * 3, 16));
+    var from = Math.floor(Math.random() * 12) * size;
+    var url = PRINCETON_API + '/search?q=' + encodeURIComponent(q)
+      + '&type=artobjects&size=' + size + '&from=' + from;
+    var r = await fetchWithTimeout(url, HTTP_MS, JSON_ACCEPT);
+    if (!r.ok) return [];
+    var data = await r.json();
+    var hits = data && data.hits && data.hits.hits;
+    if (!hits || !hits.length) {
+      r = await fetchWithTimeout(
+        PRINCETON_API + '/search?q=' + encodeURIComponent(q) + '&type=artobjects&size=' + size + '&from=0',
+        HTTP_MS,
+        JSON_ACCEPT
+      );
+      if (!r.ok) return [];
+      data = await r.json();
+      hits = data && data.hits && data.hits.hits;
+    }
+    if (!hits || !hits.length) return [];
+    shuffle(hits);
+    var results = [];
+    for (var i = 0; i < hits.length && results.length < want; i++) {
+      var src = hits[i]._source || {};
+      var pid = src.objectid;
+      var imgArr = src.primaryimage;
+      var base = Array.isArray(imgArr) && imgArr.length ? String(imgArr[0]).trim() : '';
+      if (!pid || !base || base.indexOf('http') !== 0) continue;
+      if (base.indexOf('iiif') === -1) continue;
+      var downloadUrl = base.replace(/\/*$/, '') + '/full/max/0/default.jpg';
+      var thumbnailUrl = base.replace(/\/*$/, '') + '/full/!800,800/0/default.jpg';
+      results.push({
+        title: (src.displaytitle || 'Untitled').toString().slice(0, 300),
+        artist: (src.displaymaker || 'Unknown').toString().slice(0, 200),
+        date: (src.displaydate || '').toString().slice(0, 80),
+        source: 'Princeton University Art Museum',
+        description: (src.medium || '').toString().slice(0, 200),
+        downloadUrl: downloadUrl,
+        thumbnailUrl: thumbnailUrl,
+        sourceUrl: 'https://artmuseum.princeton.edu/art/collections/objects/' + pid,
+      });
+    }
+    return results;
+  } catch (e) {
+    console.warn('fetchPrinceton error:', e.message || e);
+    return [];
+  }
+}
+
+/**
+ * Yale Library Digital Collections — [LibrarySearch](https://collections.library.yale.edu/catalog/).
+ * Blacklight `catalog.json` search + HTML record pages (IIIF image service IDs are embedded in HTML).
+ */
+var YALE_CATALOG_ORIGIN = 'https://collections.library.yale.edu';
+var YALE_CATALOG_JSON = YALE_CATALOG_ORIGIN + '/catalog.json';
+var YALE_PAGE_HEADERS = Object.assign({}, JSON_ACCEPT, {
+  Referer: YALE_CATALOG_ORIGIN + '/',
+  Accept: 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.8',
+});
+
+function yaleStripHtml(s) {
+  return String(s || '')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&nbsp;/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function yaleAttrValue(attr) {
+  if (attr == null) return '';
+  if (typeof attr === 'string') return yaleStripHtml(attr);
+  if (attr.attributes && attr.attributes.value != null) return yaleStripHtml(String(attr.attributes.value));
+  return '';
+}
+
+function yaleHitTitle(hit) {
+  if (!hit || !hit.attributes) return 'Untitled';
+  var t = hit.attributes.title;
+  if (typeof t === 'string' && t.trim()) return t.trim().slice(0, 300);
+  return 'Untitled';
+}
+
+function yaleHitCreator(hit) {
+  if (!hit || !hit.attributes) return 'Unknown';
+  var keys = ['creator_ssim', 'creator_tesim', 'contributor_tsim', 'sourceCreator_tesim'];
+  for (var i = 0; i < keys.length; i++) {
+    var v = yaleAttrValue(hit.attributes[keys[i]]);
+    if (v) return v.slice(0, 200);
+  }
+  return 'Unknown';
+}
+
+function yaleHitDate(hit) {
+  if (!hit || !hit.attributes) return '';
+  var v = yaleAttrValue(hit.attributes.date_ssim);
+  return v ? v.slice(0, 80) : '';
+}
+
+function yaleExtractIiifId(html) {
+  var m = String(html).match(/collections\.library\.yale\.edu\/iiif\/2\/(\d+)\//i);
+  return m ? m[1] : '';
+}
+
+async function fetchYaleSearchHits(term, limit) {
+  var q = String(term || '').replace(/[\x00-\x1f]+/g, ' ').trim();
+  if (!q) return [];
+  var perPage = Math.min(50, Math.max(12, limit));
+  var page = Math.floor(Math.random() * 35) + 1;
+  var url = YALE_CATALOG_JSON + '?q=' + encodeURIComponent(q)
+    + '&per_page=' + perPage + '&page=' + page
+    + '&f%5Bformat%5D%5B%5D=' + encodeURIComponent('still image')
+    + '&f%5Bvisibility_ssi%5D%5B%5D=' + encodeURIComponent('Public');
+  var r = await fetchWithTimeout(url, HTTP_MS, JSON_ACCEPT);
+  if (!r.ok) return [];
+  var json = null;
+  try {
+    json = await r.json();
+  } catch (e) {
+    return [];
+  }
+  var data = json && json.data;
+  if (!data || !data.length) {
+    r = await fetchWithTimeout(
+      YALE_CATALOG_JSON + '?q=' + encodeURIComponent(q)
+        + '&per_page=' + perPage + '&page=1'
+        + '&f%5Bformat%5D%5B%5D=' + encodeURIComponent('still image')
+        + '&f%5Bvisibility_ssi%5D%5B%5D=' + encodeURIComponent('Public'),
+      HTTP_MS,
+      JSON_ACCEPT
+    );
+    if (!r.ok) return [];
+    try {
+      json = await r.json();
+    } catch (e) {
+      return [];
+    }
+    data = json && json.data;
+  }
+  return Array.isArray(data) ? data : [];
+}
+
+async function fetchYaleIiifIdForCatalogId(id) {
+  var url = YALE_CATALOG_ORIGIN + '/catalog/' + encodeURIComponent(String(id));
+  var r = await fetchWithTimeout(url, HTTP_MS, YALE_PAGE_HEADERS);
+  if (!r.ok) return '';
+  var html = '';
+  try {
+    html = await r.text();
+  } catch (e) {
+    return '';
+  }
+  return yaleExtractIiifId(html);
+}
+
+async function fetchYale(term, n) {
+  try {
+    var want = Math.max(1, Math.min(96, parseInt(n, 10) || 24));
+    var hits = await fetchYaleSearchHits(term, want * 3);
+    if (!hits.length) return [];
+    shuffle(hits);
+    var results = [];
+    for (var i = 0; i < hits.length && results.length < want; i++) {
+      var hit = hits[i];
+      var cid = hit.id;
+      if (!cid) continue;
+      var iiifId = await fetchYaleIiifIdForCatalogId(cid);
+      if (!iiifId) continue;
+      var base = YALE_CATALOG_ORIGIN + '/iiif/2/' + iiifId + '/full';
+      results.push({
+        title: yaleHitTitle(hit),
+        artist: yaleHitCreator(hit),
+        date: yaleHitDate(hit),
+        source: 'Yale Library Digital Collections',
+        description: (yaleAttrValue(hit.attributes && hit.attributes.resourceType_tesim) || 'still image').slice(0, 200),
+        downloadUrl: base + '/full/0/default.jpg',
+        thumbnailUrl: base + '/!600,600/0/default.jpg',
+        sourceUrl: YALE_CATALOG_ORIGIN + '/catalog/' + encodeURIComponent(String(cid)),
+      });
+    }
+    return results;
+  } catch (e) {
+    console.warn('fetchYale error:', e.message || e);
+    return [];
+  }
+}
+
+/** Getty Museum Collection — [SPARQL](https://data.getty.edu/museum/collection/sparql) + object JSON + IIIF ([docs](https://data.getty.edu/museum/collection/docs/)). */
+var GETTY_SPARQL = 'https://data.getty.edu/museum/collection/sparql';
+var GETTY_OBJECT_PAGE = 'https://www.getty.edu/art/collection/object/';
+
+function gettyNormalizeSearchWords(term) {
+  var s = String(term || '')
+    .replace(/[\x00-\x1f]+/g, ' ')
+    .replace(/[^a-zA-Z0-9\s'-]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toLowerCase();
+  if (!s) return [];
+  return s.split(/\s+/).filter(Boolean).slice(0, 6);
+}
+
+function gettySparqlEscapeWord(w) {
+  return String(w).replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+}
+
+function gettyUuidFromObjectUri(uri) {
+  var m = String(uri || '').match(/\/object\/([a-f0-9-]{36})\b/i);
+  return m ? m[1] : '';
+}
+
+function gettyExtractIiifJpeg(obj) {
+  var best = '';
+  function walk(o, depth) {
+    if (!o || depth > 14) return;
+    if (typeof o === 'string') {
+      var u = o;
+      if (u.indexOf('media.getty.edu/iiif/image/') !== -1 && u.indexOf('/full/') !== -1 && /\.jpe?g$/i.test(u)) {
+        best = u;
+      }
+      return;
+    }
+    if (Array.isArray(o)) {
+      for (var i = 0; i < o.length; i++) walk(o[i], depth + 1);
+      return;
+    }
+    if (typeof o === 'object') {
+      var keys = Object.keys(o);
+      for (var k = 0; k < keys.length; k++) walk(o[keys[k]], depth + 1);
+    }
+  }
+  walk(obj, 0);
+  return best;
+}
+
+function gettyIiifThumb(fullJpegUrl) {
+  if (!fullJpegUrl || typeof fullJpegUrl !== 'string') return '';
+  return fullJpegUrl.replace(/\/full\/[^/]+\/[^/]+\/default\.jpe?g$/i, '/full/!600,/0/default.jpg');
+}
+
+function gettyExtractArtist(j) {
+  var pb = j.produced_by;
+  if (!pb || typeof pb !== 'object') return 'Unknown';
+  var refs = pb.referred_to_by;
+  if (!Array.isArray(refs)) return 'Unknown';
+  for (var i = 0; i < refs.length; i++) {
+    var r = refs[i];
+    if (r && r._label && String(r._label).indexOf('Producer Name') !== -1 && r.content) {
+      return String(r.content).replace(/\s+/g, ' ').trim();
+    }
+  }
+  return 'Unknown';
+}
+
+function gettyExtractDate(j) {
+  var pb = j.produced_by;
+  if (!pb || typeof pb !== 'object') return '';
+  var ts = pb.timespan;
+  if (ts && ts.begin_of_the_begin) return String(ts.begin_of_the_begin).slice(0, 4);
+  if (ts && ts._label) return String(ts._label).trim();
+  return '';
+}
+
+/**
+ * Optional British Museum sub-corpus: objects in the Getty catalog whose acquisition label or title
+ * references the British Museum (same general scope as the website group, via SPARQL-available fields).
+ * @see https://www.getty.edu/art/collection/group/104QQ2
+ */
+function gettySparqlBritishMuseumRestrictionBlock() {
+  return ''
+    + '  {\n'
+    + '    ?obj crm:P24i_changed_ownership_through ?acq .\n'
+    + '    ?acq <http://www.w3.org/2000/01/rdf-schema#label> ?acqLabel .\n'
+    + '    FILTER(CONTAINS(LCASE(?acqLabel), "british museum"))\n'
+    + '  } UNION {\n'
+    + '    FILTER(CONTAINS(LCASE(?label), "british museum"))\n'
+    + '  }\n';
+}
+
+async function fetchGettySparqlObjectUris(term, limit, opts) {
+  var britishMuseum = opts && opts.britishMuseum;
+  var words = gettyNormalizeSearchWords(term);
+  if (!words.length) return [];
+  var filters = words.map(function(w) {
+    return 'FILTER(CONTAINS(LCASE(?label), "' + gettySparqlEscapeWord(w) + '"))';
+  }).join('\n  ');
+  var bmBlock = britishMuseum ? gettySparqlBritishMuseumRestrictionBlock() : '';
+  var q = ''
+    + 'PREFIX crm: <http://www.cidoc-crm.org/cidoc-crm/>\n'
+    + 'SELECT DISTINCT ?obj ?label WHERE {\n'
+    + '  ?obj a crm:E22_Human-Made_Object .\n'
+    + '  ?obj <http://www.w3.org/2000/01/rdf-schema#label> ?label .\n'
+    + '  ?obj crm:P138i_has_representation ?vis .\n'
+    + bmBlock
+    + '  ' + filters + '\n'
+    + '} LIMIT ' + Math.max(1, Math.min(120, limit)) + '\n';
+  var init = { method: 'POST', headers: {
+    Accept: 'application/sparql-results+json',
+    'Content-Type': 'application/sparql-query',
+    'User-Agent': HTTP_BROWSER_UA,
+  }, body: q, signal: _combinedFetchSignal(HTTP_MS, _searchAbortSignal) };
+  var t0 = Date.now();
+  var r = await hostRateLimit('data.getty.edu', function() {
+    return fetch(GETTY_SPARQL, init).then(function(resp) {
+      if (_apiDebugSink) {
+        try {
+          _apiDebugSink({ host: 'data.getty.edu', status: resp.status, ok: resp.ok, ms: Date.now() - t0 });
+        } catch (e) {}
+      }
+      return resp;
+    });
+  });
+  if (!r.ok) return [];
+  var data = null;
+  try {
+    data = await r.json();
+  } catch (e) {
+    return [];
+  }
+  var bindings = data && data.results && data.results.bindings;
+  if (!bindings || !bindings.length) return [];
+  var out = [];
+  var seen = Object.create(null);
+  for (var i = 0; i < bindings.length; i++) {
+    var b = bindings[i].obj;
+    if (!b || b.type !== 'uri' || !b.value) continue;
+    if (seen[b.value]) continue;
+    seen[b.value] = true;
+    out.push(b.value);
+  }
+  return out;
+}
+
+async function fetchGetty(term, n) {
+  try {
+    var want = Math.max(1, Math.min(96, parseInt(n, 10) || 24));
+    var q = String(term || '').trim();
+    if (!q) return [];
+    var uris = await fetchGettySparqlObjectUris(q, want * 6, null);
+    if (!uris.length) {
+      var w = gettyNormalizeSearchWords(q);
+      if (w.length > 1) uris = await fetchGettySparqlObjectUris(w[0], want * 6, null);
+    }
+    shuffle(uris);
+    var results = [];
+    for (var u = 0; u < uris.length && results.length < want; u++) {
+      var uri = uris[u];
+      var objUrl = uri.indexOf('http') === 0 ? uri : ('https://data.getty.edu' + uri);
+      var jr = await fetchWithTimeout(objUrl, HTTP_MS, Object.assign({ Accept: 'application/json' }, JSON_ACCEPT));
+      if (!jr.ok) continue;
+      var j = null;
+      try {
+        j = await jr.json();
+      } catch (e) {
+        continue;
+      }
+      if (!j || j.type !== 'HumanMadeObject') continue;
+      var img = gettyExtractIiifJpeg(j);
+      if (!img) continue;
+      var uuid = gettyUuidFromObjectUri(j.id || objUrl);
+      var title = (j._label && String(j._label).replace(/\s*\([^)]*\)\s*$/, '').trim()) || 'Untitled';
+      if (title.length > 200) title = title.slice(0, 200) + '…';
+      results.push({
+        title: title,
+        artist: gettyExtractArtist(j),
+        date: gettyExtractDate(j),
+        source: 'J. Paul Getty Museum',
+        description: (Array.isArray(j.classified_as) && j.classified_as[1] && j.classified_as[1]._label)
+          ? String(j.classified_as[1]._label)
+          : '',
+        downloadUrl: img,
+        thumbnailUrl: gettyIiifThumb(img) || img,
+        sourceUrl: uuid ? (GETTY_OBJECT_PAGE + uuid) : (j.id || objUrl),
+      });
+    }
+    return results;
+  } catch (e) {
+    console.warn('fetchGetty error:', e.message || e);
+    return [];
+  }
+}
+
+/**
+ * British Museum–related works in the J. Paul Getty Museum collection (same API as fetchGetty).
+ * SPARQL restricts to objects whose acquisition provenance or title references the British Museum.
+ * @see https://www.getty.edu/art/collection/group/104QQ2
+ */
+async function fetchBritishMuseumGetty(term, n) {
+  try {
+    var want = Math.max(1, Math.min(96, parseInt(n, 10) || 24));
+    var q = String(term || '').trim();
+    if (!q) return [];
+    var bmOpt = { britishMuseum: true };
+    var uris = await fetchGettySparqlObjectUris(q, want * 6, bmOpt);
+    if (!uris.length) {
+      var w = gettyNormalizeSearchWords(q);
+      if (w.length > 1) uris = await fetchGettySparqlObjectUris(w[0], want * 6, bmOpt);
+    }
+    shuffle(uris);
+    var results = [];
+    for (var u = 0; u < uris.length && results.length < want; u++) {
+      var uri = uris[u];
+      var objUrl = uri.indexOf('http') === 0 ? uri : ('https://data.getty.edu' + uri);
+      var jr = await fetchWithTimeout(objUrl, HTTP_MS, Object.assign({ Accept: 'application/json' }, JSON_ACCEPT));
+      if (!jr.ok) continue;
+      var j = null;
+      try {
+        j = await jr.json();
+      } catch (e) {
+        continue;
+      }
+      if (!j || j.type !== 'HumanMadeObject') continue;
+      var img = gettyExtractIiifJpeg(j);
+      if (!img) continue;
+      var uuid = gettyUuidFromObjectUri(j.id || objUrl);
+      var title = (j._label && String(j._label).replace(/\s*\([^)]*\)\s*$/, '').trim()) || 'Untitled';
+      if (title.length > 200) title = title.slice(0, 200) + '…';
+      results.push({
+        title: title,
+        artist: gettyExtractArtist(j),
+        date: gettyExtractDate(j),
+        source: 'British Museum (via Getty)',
+        description: (Array.isArray(j.classified_as) && j.classified_as[1] && j.classified_as[1]._label)
+          ? String(j.classified_as[1]._label)
+          : '',
+        downloadUrl: img,
+        thumbnailUrl: gettyIiifThumb(img) || img,
+        sourceUrl: uuid ? (GETTY_OBJECT_PAGE + uuid) : (j.id || objUrl),
+      });
+    }
+    return results;
+  } catch (e) {
+    console.warn('fetchBritishMuseumGetty error:', e.message || e);
+    return [];
+  }
+}
+
+/**
+ * Bodleian Libraries — [Digital Bodleian](https://digital.bodleian.ox.ac.uk/) JSON-LD search + IIIF.
+ */
+async function fetchBodleian(term, n) {
+  try {
+    var q = String(term || '').trim();
+    if (!q) return [];
+    var page = await digitalBodleianClient.fetchSearchPage(fetchWithTimeout, HTTP_MS, { q: q, page: 1 });
+    var members = page.members || [];
+    var acc = [];
+    for (var i = 0; i < members.length; i++) {
+      var norm = digitalBodleianClient.normalizeSearchHit(members[i]);
+      if (!norm.thumbnailUrl || !norm.htmlUrl) continue;
+      acc.push({
+        title: norm.label,
+        artist: 'Bodleian Libraries',
+        date: norm.date,
+        source: 'Digital Bodleian',
+        description: norm.description,
+        downloadUrl: norm.thumbnailUrl,
+        thumbnailUrl: norm.thumbnailUrl,
+        sourceUrl: norm.htmlUrl,
+      });
+    }
+    shuffle(acc);
+    return acc.slice(0, n);
+  } catch (e) {
+    console.warn('fetchBodleian error:', e.message || e);
+    return [];
+  }
+}
+
+// ── National Gallery, London (UK) — Elasticsearch + IIIF ────────────────────
+// Docs: https://www.nationalgallery.org.uk/documentation/ngacuk/collection-data
+var NG_ES_SEARCH = 'https://data.ng.ac.uk/es/public/_search';
+var NG_IIIF_BASE = 'https://media.ng-london.org.uk/iiif';
+
+function ngNormalizeQuery(term) {
+  return String(term || '').replace(/[\x00-\x1f]+/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
+function ngExtractTitle(src) {
+  var tl = src && src.title;
+  if (!tl || !tl.length) return 'Untitled';
+  for (var i = 0; i < tl.length; i++) {
+    if (tl[i] && tl[i].type === 'full title' && tl[i].value) return String(tl[i].value);
+  }
+  if (tl[0] && tl[0].value) return String(tl[0].value);
+  return 'Untitled';
+}
+
+function ngExtractArtist(src) {
+  try {
+    var c0 = src.creation && src.creation[0];
+    var mk = c0 && c0.maker && c0.maker[0];
+    if (mk && mk.summary && mk.summary.title) return String(mk.summary.title);
+  } catch (e) {}
+  return '';
+}
+
+function ngExtractDate(src) {
+  try {
+    var c0 = src.creation && src.creation[0];
+    var d0 = c0 && c0.date && c0.date[0];
+    if (d0 && d0.value) return String(d0.value);
+  } catch (e) {}
+  return '';
+}
+
+function ngExtractDescription(src) {
+  var d = src && src.description;
+  if (!d) return '';
+  if (typeof d.__short_text === 'string') return d.__short_text.replace(/\s+/g, ' ').trim().slice(0, 500);
+  return '';
+}
+
+/**
+ * PID (NG alternative) from CIIM identifier — this is the manifest key for IIIF on media.ng-london.org.uk.
+ * Do NOT use multimedia @admin.uid for /iiif/{pid}/full/… — the server returns the same 512×384 placeholder JPEG
+ * for unrelated PIDs; the real image id lives inside the object manifest (canvas image service @id).
+ */
+function ngPidNgAlternative(src) {
+  var idents = src && src.identifier;
+  if (!Array.isArray(idents)) return '';
+  for (var i = 0; i < idents.length; i++) {
+    var it = idents[i];
+    if (it && String(it.type || '').indexOf('PID (NG alternative)') !== -1 && it.value) {
+      return String(it.value).trim();
+    }
+  }
+  return '';
+}
+
+function ngObjectPageUrl(src) {
+  var uid = src && src['@admin'] && src['@admin'].uid;
+  if (!uid) return 'https://data.ng.ac.uk/';
+  return 'https://data.ng.ac.uk/' + encodeURIComponent(uid);
+}
+
+/** IIIF Image API 2 service @id from `resource.service` (object or array). */
+function ngServiceIdFromImage2Service(svc) {
+  if (!svc) return '';
+  if (typeof svc === 'object' && !Array.isArray(svc)) {
+    var one = svc['@id'] || svc.id;
+    return typeof one === 'string' ? one.replace(/\/$/, '') : '';
+  }
+  if (Array.isArray(svc)) {
+    for (var si = 0; si < svc.length; si++) {
+      var s = svc[si];
+      if (!s || typeof s !== 'object') continue;
+      var id = s['@id'] || s.id;
+      if (typeof id === 'string' && /^https?:\/\//i.test(id)) return id.replace(/\/$/, '');
+    }
+  }
+  return '';
+}
+
+/**
+ * Image API base URL from painting resource: prefer `service.@id`, else parse …/iiif/{id}/… from `resource.@id`
+ * (e.g. full JPEG URL) so we never thumbnail using the object-level PID path alone.
+ */
+function ngServiceBaseFromResource(res) {
+  if (!res || typeof res !== 'object') return '';
+  var sid = ngServiceIdFromImage2Service(res.service);
+  if (sid) return sid;
+  var rid = res['@id'] || res.id;
+  if (typeof rid === 'string' && /\/iiif\/[^/]+\//i.test(rid)) {
+    var m = rid.match(/^(https?:\/\/[^/]+\/iiif\/[^/]+)/i);
+    if (m) return m[1].replace(/\/$/, '');
+  }
+  return '';
+}
+
+function ngParsePresentation3FirstImageServiceBase(doc) {
+  if (!doc || !doc.items || !doc.items.length) return '';
+  var canvas = doc.items[0];
+  var ap = canvas && canvas.items && canvas.items[0];
+  var ann = ap && ap.items && ap.items[0];
+  if (!ann) return '';
+  var body = ann.body;
+  if (Array.isArray(body)) body = body[0];
+  if (!body || typeof body !== 'object') return '';
+  return ngServiceBaseFromResource(body);
+}
+
+/** Parse IIIF Presentation 2 or 3 manifest: first canvas → Image API service base URL. */
+function ngParseManifestImageServiceBase(doc) {
+  if (!doc || typeof doc !== 'object') return '';
+  try {
+    var ctx = doc['@context'];
+    var p3 = false;
+    if (typeof ctx === 'string') p3 = ctx.indexOf('presentation/3') !== -1;
+    else if (Array.isArray(ctx)) {
+      for (var ci = 0; ci < ctx.length; ci++) {
+        if (String(ctx[ci]).indexOf('presentation/3') !== -1) {
+          p3 = true;
+          break;
+        }
+      }
+    }
+    var typ = doc['@type'] || doc.type;
+    if (p3 || typ === 'Manifest' || (typeof typ === 'string' && typ.indexOf('Manifest') !== -1)) {
+      var p3b = ngParsePresentation3FirstImageServiceBase(doc);
+      if (p3b) return p3b;
+    }
+
+    var seq = doc.sequences && doc.sequences[0];
+    var cv = seq && seq.canvases && seq.canvases[0];
+    var img0 = cv && cv.images && cv.images[0];
+    var res = img0 && img0.resource;
+    return ngServiceBaseFromResource(res || {});
+  } catch (e) {
+    return '';
+  }
+}
+
+var _ngIiifServiceBaseCache = Object.create(null);
+
+/** Match media server expectations (same family of UA as server.js /proxy for ng-london). */
+var NG_MANIFEST_HEADERS = {
+  Accept: 'application/json',
+  'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:121.0) Gecko/20100101 Firefox/121.0',
+  Referer: 'https://www.nationalgallery.org.uk/',
+};
+
+/**
+ * Resolve IIIF Image API service base (…/iiif/009-xxXX-0000) from object-level PID via manifest.json.
+ */
+async function ngFetchIiifImageServiceBase(fetchWithTimeout, objectImagePid) {
+  var pid = String(objectImagePid || '').trim();
+  if (!pid) return '';
+  if (_ngIiifServiceBaseCache[pid]) return _ngIiifServiceBaseCache[pid];
+  var manifestUrl = NG_IIIF_BASE + '/' + encodeURIComponent(pid) + '/manifest.json';
+  try {
+    var r = await fetchWithTimeout(manifestUrl, HTTP_MS, NG_MANIFEST_HEADERS);
+    if (!r.ok) return '';
+    var doc = await r.json();
+    var base = ngParseManifestImageServiceBase(doc);
+    if (base) _ngIiifServiceBaseCache[pid] = base;
+    return base;
+  } catch (e) {
+    return '';
+  }
+}
+
+/**
+ * National Gallery, London — public Elasticsearch API (`data.ng.ac.uk`) + IIIF on `media.ng-london.org.uk`.
+ */
+async function fetchNationalGalleryUk(term, n) {
+  try {
+    var q = ngNormalizeQuery(term);
+    if (!q) return [];
+    var want = Math.max(1, Math.min(96, parseInt(n, 10) || 24));
+    var qTokens = q.split(/\s+/).filter(Boolean);
+    /** OR on each token returns huge irrelevant grids for multi-word astrology/label queries; AND tightens recall. */
+    var ngOp = qTokens.length >= 2 ? 'and' : 'or';
+    var body = {
+      size: Math.min(48, Math.max(want * 3, want)),
+      query: {
+        bool: {
+          filter: [
+            { term: { '@datatype.base': 'object' } },
+            { term: { 'access.media.public_image': true } },
+          ],
+          must: [
+            {
+              simple_query_string: {
+                query: q,
+                fields: [
+                  'title.value^3',
+                  'creation.maker.summary.title^2',
+                  'subject.summary.title',
+                  'description.__short_text',
+                ],
+                default_operator: ngOp,
+                lenient: true,
+              },
+            },
+          ],
+        },
+      },
+    };
+    var r = await fetchWithTimeout(NG_ES_SEARCH, HTTP_MS, Object.assign({
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+    }, JSON_ACCEPT), JSON.stringify(body));
+    if (!r.ok) return [];
+    var data = null;
+    try {
+      data = await r.json();
+    } catch (e) {
+      return [];
+    }
+    var hits = data && data.hits && data.hits.hits;
+    if (!hits || !hits.length) return [];
+    var candidates = [];
+    for (var hi = 0; hi < hits.length; hi++) {
+      var src = hits[hi]._source;
+      if (!src) continue;
+      var altPid = ngPidNgAlternative(src);
+      if (!altPid) continue;
+      candidates.push({ src: src, altPid: altPid });
+    }
+    var resolved = await Promise.all(
+      candidates.map(function(c) {
+        return ngFetchIiifImageServiceBase(fetchWithTimeout, c.altPid).then(function(serviceBase) {
+          return { src: c.src, serviceBase: serviceBase };
+        });
+      })
+    );
+    var acc = [];
+    for (var ri = 0; ri < resolved.length; ri++) {
+      var row = resolved[ri];
+      if (!row || !row.serviceBase) continue;
+      var img = iiifImage2FullDefaultJpeg(row.serviceBase, '512,');
+      if (!img) continue;
+      var src = row.src;
+      acc.push({
+        title: ngExtractTitle(src),
+        artist: ngExtractArtist(src),
+        date: ngExtractDate(src),
+        source: 'National Gallery, London',
+        description: ngExtractDescription(src),
+        downloadUrl: nationalGalleryLondonImageUrl(img),
+        thumbnailUrl: nationalGalleryLondonImageUrl(img),
+        sourceUrl: ngObjectPageUrl(src),
+      });
+    }
+    shuffle(acc);
+    return acc.slice(0, want);
+  } catch (e) {
+    console.warn('fetchNationalGalleryUk error:', e.message || e);
+    return [];
+  }
+}
+
+// ── Tate (GitHub open dataset, static snapshot) ─────────────────────────────
+// Dataset last updated 2014 — https://github.com/tategallery/collection — images via media.tate.org.uk.
+var _tateRowsCache = null;
+var _tateCsvLoading = null;
+
+function tateCsvParseLine(line) {
+  var out = [];
+  var cur = '';
+  var inQ = false;
+  for (var i = 0; i < line.length; i++) {
+    var c = line[i];
+    if (inQ) {
+      if (c === '"') {
+        if (line[i + 1] === '"') {
+          cur += '"';
+          i++;
+        } else {
+          inQ = false;
+        }
+      } else {
+        cur += c;
+      }
+    } else if (c === '"') {
+      inQ = true;
+    } else if (c === ',') {
+      out.push(cur);
+      cur = '';
+    } else {
+      cur += c;
+    }
+  }
+  out.push(cur);
+  return out;
+}
+
+function tateNormalizeThumbUrl(u) {
+  if (!u) return '';
+  var s = String(u).trim();
+  if (!s) return '';
+  s = s.replace(/^http:\/\//i, 'https://');
+  s = s.replace(/^https:\/\/www\.tate\.org\.uk\/art\/images\//i, 'https://media.tate.org.uk/art/images/');
+  return s;
+}
+
+/**
+ * Tate `media.tate.org.uk` filenames use `work/…/ACCESSION_N.jpg` size tiers. The CSV ships `_8` (~200px wide).
+ * `_9` ≈ large preview (~600–900px), `_10` ≈ full resolution for download / lightbox.
+ */
+function tateImageTierUrl(normalizedUrl, tier) {
+  if (!normalizedUrl) return '';
+  var t = parseInt(tier, 10);
+  if (!(t >= 1 && t <= 15)) t = 9;
+  return String(normalizedUrl).replace(/_(\d+)\.(jpe?g)$/i, function(_m, _n, ext) {
+    return '_' + t + '.' + String(ext).toLowerCase();
+  });
+}
+
+function tateNormalizePageUrl(u) {
+  if (!u) return '';
+  return String(u).trim().replace(/^http:\/\//i, 'https://');
+}
+
+function tateTokensMatch(hay, tokens) {
+  if (!hay) return false;
+  for (var i = 0; i < tokens.length; i++) {
+    if (hay.indexOf(tokens[i]) === -1) return false;
+  }
+  return true;
+}
+
+async function tateEnsureRowsLoaded() {
+  if (_tateRowsCache) return _tateRowsCache;
+  if (_tateCsvLoading) return _tateCsvLoading;
+  _tateCsvLoading = (async function() {
+    var csvUrl = (typeof process !== 'undefined' && process.env && process.env.TATE_COLLECTION_CSV_URL)
+      || 'https://raw.githubusercontent.com/tategallery/collection/master/artwork_data.csv';
+    var r = await fetchWithTimeout(csvUrl, TATE_CSV_MS, JSON_ACCEPT);
+    if (!r.ok) {
+      _tateCsvLoading = null;
+      return [];
+    }
+    var text = await r.text();
+    if (text.charCodeAt(0) === 0xfeff) text = text.slice(1);
+    var lines = text.split(/\r?\n/);
+    var rows = [];
+    for (var li = 0; li < lines.length; li++) {
+      var line = lines[li];
+      if (!line) continue;
+      var f = tateCsvParseLine(line);
+      if (f.length < 20) continue;
+      if (li === 0 && /accession_number/i.test(f[1] || '')) continue;
+      var thumb = tateNormalizeThumbUrl(f[18]);
+      if (!thumb || thumb.indexOf('media.tate.org.uk') === -1) continue;
+      rows.push({
+        title: f[5] || 'Untitled',
+        artist: f[2] || '',
+        date: f[6] || '',
+        medium: f[7] || '',
+        thumb: thumb,
+        page: tateNormalizePageUrl(f[19]),
+      });
+    }
+    _tateRowsCache = rows;
+    _tateCsvLoading = null;
+    return _tateRowsCache;
+  })();
+  return _tateCsvLoading;
+}
+
+/**
+ * Tate collection metadata from the public GitHub CSV; thumbnails rewritten to `media.tate.org.uk`.
+ * First call downloads ~24MB into memory (cached for the process).
+ */
+async function fetchTate(term, n) {
+  try {
+    var q = String(term || '').replace(/[\x00-\x1f]+/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase();
+    if (!q) return [];
+    var want = Math.max(1, Math.min(96, parseInt(n, 10) || 24));
+    var words = q.split(/\s+/).filter(function(w) { return w.length > 1; });
+    if (!words.length) words = [q];
+    var pool = await tateEnsureRowsLoaded();
+    if (!pool.length) return [];
+    var acc = [];
+    for (var i = 0; i < pool.length && acc.length < want * 8; i++) {
+      var row = pool[i];
+      var hay = (row.title + ' ' + row.artist + ' ' + row.medium + ' ' + row.date).toLowerCase();
+      if (!tateTokensMatch(hay, words)) continue;
+      acc.push({
+        title: row.title,
+        artist: row.artist || 'Tate',
+        date: row.date,
+        source: 'Tate collection (open data)',
+        description: row.medium,
+        downloadUrl: tateImageTierUrl(row.thumb, 10),
+        thumbnailUrl: tateImageTierUrl(row.thumb, 9),
+        sourceUrl: row.page || 'https://www.tate.org.uk/',
+      });
+    }
+    shuffle(acc);
+    return acc.slice(0, want);
+  } catch (e) {
+    console.warn('fetchTate error:', e.message || e);
+    return [];
+  }
+}
+
 // ── MAIN SEARCH ──────────────────────────────────────────
 
-module.exports = { shuffle, cleanWikiMeta, fetchWithTimeout, proxyImageUrl, cleanUrl, imageUrlFingerprint, setBulkDesperateRelax, setApiDebugSink, clearApiDebugSink, fetchMet, fetchChicago, fetchCleveland, fetchHarvard, fetchWellcome, fetchRijks, fetchWikimedia, fetchWikimediaCategory, fetchDPLA, fetchNGA, fetchEuropeana, fetchWalters, fetchBHL, fetchFlickrCommons, fetchSmithsonian, fetchMIA, fetchSMK, fetchDigitalNZ, fetchScienceHistory, fetchPolona, fetchBSB, fetchFinna, fetchRISD, fetchOpenverse, fetchInternetArchive };
+module.exports = { shuffle, cleanWikiMeta, fetchWithTimeout, proxyImageUrl, cleanUrl, imageUrlFingerprint, setBulkDesperateRelax, setApiDebugSink, clearApiDebugSink, setSearchAbortSignal, fetchMet, fetchChicago, fetchCleveland, fetchHarvard, fetchWellcome, fetchRijks, fetchWikimedia, fetchWikimediaCategory, fetchMfa, fetchDPLA, fetchNGA, fetchEuropeana, fetchWalters, fetchBHL, fetchFlickrCommons, fetchSmithsonian, fetchMIA, fetchSMK, fetchDigitalNZ, fetchScienceHistory, fetchPolona, fetchBSB, fetchFinna, fetchRISD, fetchOpenverse, fetchInternetArchive, fetchHistorypin, fetchBrooklyn, fetchNypl, fetchVatican, fetchPrinceton, fetchGetty, fetchBritishMuseumGetty, fetchYale, fetchBodleian, fetchNationalGalleryUk, fetchTate };

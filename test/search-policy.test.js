@@ -34,6 +34,18 @@ test('risk policy: bulk recall allows close-enough accept and deeper phase set',
   assert.strictEqual(cfg.riskPolicy.postLRDeepEnabled, true);
 });
 
+test('risk policy: single theme ultra enables bootstrap when multi-archive', () => {
+  var cfg = buildSearchConfig({
+    keys: ['astrology'],
+    count: 12,
+    sourcesToQuery: new Array(24).fill(null),
+    srcRaw: 'all',
+    totalArchiveCount: 24,
+  });
+  assert.strictEqual(cfg.ultraFocus, true);
+  assert.strictEqual(cfg.riskPolicy.bootstrapEnabled, true);
+});
+
 test('risk policy dry caps map by tier', () => {
   var bulkCaps = getDryCaps({ dryTier: 'bulk' }, 'fetchMet');
   var sectionCaps = getDryCaps({ dryTier: 'section_tight' }, 'fetchMet');

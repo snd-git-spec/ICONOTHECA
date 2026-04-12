@@ -157,6 +157,80 @@ test('task-factory: skipRel still passes apiTerm to bucketAdd (glossary/token re
   assert.strictEqual(captured[0].term, 'kushan bodhisattva');
 });
 
+test('task-factory: N=1 ultraFocus still applies effectiveQueryTerm (niche term → museum anchor pick)', async () => {
+  var seenTerms = [];
+  var d = {
+    fetchN: 12,
+    wikiTimedQueryCap: 12000,
+    singleArchive: false,
+    N: 1,
+    bulkRecallMode: false,
+    sectionQuick: false,
+    ultraFocus: true,
+    riskPolicy: { dryTier: 'balanced' },
+    getDesperateMode: function() { return false; },
+    getRelaxMultiFill: function() { return false; },
+    wallBudget: { lateSaturationPhase: false },
+    runSalt: 42,
+    fetcherConsecutiveDryAdds: {},
+    fetcherThemeDryAdds: {},
+    fetcherScheduleOmit: {},
+    markFetcherAttempted: function() {},
+    timedQueryInstrumented: async function(_fn, args) {
+      seenTerms.push(args[0]);
+      return [];
+    },
+    bucketAdd: function() {},
+    totalBuckets: function() { return 0; },
+    emitQueryStart: function() {},
+    emitProgress: function() {},
+    nextQuerySeq: function() { return 1; },
+    fetcherRowsAccepted: {},
+    afterTask: function() {},
+  };
+  function fetchMet() { return Promise.resolve([]); }
+  function fetchNGA() { return Promise.resolve([]); }
+  await createMakeTask(d)(fetchMet, 'astrology', 'bacstrom zodiac', 1000, true)();
+  await createMakeTask(d)(fetchNGA, 'astrology', 'bacstrom zodiac', 1000, true)();
+  assert.strictEqual(seenTerms.length, 2);
+  assert.notStrictEqual(String(seenTerms[0]).toLowerCase(), 'bacstrom zodiac');
+  assert.notStrictEqual(String(seenTerms[1]).toLowerCase(), 'bacstrom zodiac');
+  assert.notStrictEqual(seenTerms[0], seenTerms[1], 'fetchers should not all send the same query string');
+});
+
+test('task-factory: single-theme ultraFocus hard-skips after per-theme dry cap', async () => {
+  var calls = 0;
+  var d = {
+    fetchN: 10,
+    wikiTimedQueryCap: 100,
+    singleArchive: false,
+    N: 1,
+    bulkRecallMode: false,
+    sectionQuick: false,
+    ultraFocus: true,
+    riskPolicy: { dryTier: 'balanced' },
+    getDesperateMode: function() { return false; },
+    getRelaxMultiFill: function() { return false; },
+    wallBudget: { lateSaturationPhase: false },
+    runSalt: 1,
+    fetcherConsecutiveDryAdds: {},
+    fetcherThemeDryAdds: { 'fetchMet::alchemy': 2 },
+    fetcherScheduleOmit: {},
+    markFetcherAttempted: function() {},
+    timedQueryInstrumented: async function() { calls++; return []; },
+    bucketAdd: function() {},
+    totalBuckets: function() { return 0; },
+    emitQueryStart: function() {},
+    emitProgress: function() {},
+    nextQuerySeq: function() { return 1; },
+    fetcherRowsAccepted: {},
+    afterTask: function() {},
+  };
+  function fetchMet() { return Promise.resolve([]); }
+  await createMakeTask(d)(fetchMet, 'alchemy', 'term', 50, true)();
+  assert.strictEqual(calls, 0, 'should not HTTP once theme dry streak >= cap (single-theme ultra other≤2)');
+});
+
 test('task-factory: lateSaturationPhase still honours tight dry caps (no extra multiplier)', async () => {
   var calls = 0;
   function fakeTimedQuery() { calls++; return Promise.resolve([]); }

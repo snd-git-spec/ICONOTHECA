@@ -26,6 +26,25 @@ describe('buildSearchConfig', () => {
     assert.strictEqual(cfg.hardCeilingMs, 60000);
   });
 
+  it('N=1 count=48 all archives: deep P1 + long wall — not 2×3 term starvation (debug 19)', () => {
+    const sources = new Array(24).fill(null);
+    const cfg = buildSearchConfig({
+      keys: ['astrology'],
+      count: 48,
+      sourcesToQuery: sources,
+      srcRaw: 'all',
+      totalArchiveCount: 24,
+    });
+    assert.strictEqual(cfg.ultraFocus, true);
+    assert.strictEqual(cfg.singleArchive, false);
+    assert.strictEqual(cfg.wideMultiTightOrchestration, true, 'single-theme all-archives uses producer-focused orchestration');
+    assert.ok(cfg.P1_ROUNDS >= 6 && cfg.P1_ROUNDS <= 8, '48-cell single-theme needs many P1 rounds');
+    assert.ok(cfg.P1_TERMS_PER_ROUND >= 6 && cfg.P1_TERMS_PER_ROUND <= 8, '48-cell single-theme needs many terms per round');
+    assert.ok(cfg.LR_ROUNDS_USE >= 7 && cfg.LR_ROUNDS_USE <= 10);
+    assert.strictEqual(cfg.uxSearchWallMs, 120000);
+    assert.strictEqual(cfg.hardCeilingMs, 120000);
+  });
+
   it('N=1 count=6 all archives: tiny grid caps pool depth and LR (fast path vs count×120)', () => {
     const sources = new Array(22).fill(null);
     const cfg = buildSearchConfig({
@@ -87,12 +106,12 @@ describe('buildSearchConfig', () => {
     assert.strictEqual(cfg.bulkRecallMode, false);
     assert.ok(cfg.maxTotal >= 520 && cfg.maxTotal <= 1000, '48-cell section: capped pool target to limit empty-yield churn');
     assert.ok(cfg.fetchN_P1 <= 110, 'section P1 page trimmed for faster MUST_MATCH passes');
-    assert.ok(cfg.P1_ROUNDS >= 2 && cfg.P1_ROUNDS <= 3);
-    assert.ok(cfg.LR_ROUNDS_USE <= 2, 'section quick: minimal LR waves');
+    assert.ok(cfg.P1_ROUNDS >= 2 && cfg.P1_ROUNDS <= 5, '9–22 themes: P1 capped for wall time; 23+ gets deeper P1');
+    assert.ok(cfg.LR_ROUNDS_USE >= 3 && cfg.LR_ROUNDS_USE <= 6, 'section quick: enough LR waves for recall without bulk depth');
     assert.ok(cfg.CONCURRENCY >= 28, 'section-wide uses high overlap like few-themes multi, not N>12=16 floor');
     assert.ok(
-      cfg.P1_PASS_CAP >= 10000 && cfg.P1_PASS_CAP <= 14000,
-      'section quick: ~11s P1 cap so empty museums time out quickly',
+      cfg.P1_PASS_CAP >= 9500 && cfg.P1_PASS_CAP <= 14000,
+      'section quick: ~9.8–11s P1 cap (9–22 theme band trims floors)',
     );
     assert.strictEqual(cfg.SRCS_PER_THEME, 12, 'all selected archives per theme when src=all');
     assert.strictEqual(cfg.riskProfile, 'section_quick');
@@ -140,9 +159,9 @@ describe('buildSearchConfig', () => {
     assert.strictEqual(cfg.bulkRecallMode, false);
     assert.ok(cfg.maxTotal >= 700 && cfg.maxTotal <= 1200, 'sectionQuick maxTotal capped but not tiny');
     assert.ok(cfg.P1_PASS_CAP >= 10000 && cfg.P1_PASS_CAP <= 14000);
-    assert.strictEqual(cfg.P1_ROUNDS, 2);
-    assert.ok(cfg.LR_ROUNDS_USE <= 2);
-    assert.strictEqual(cfg.SRCS_PER_THEME, 24);
+    assert.ok(cfg.P1_ROUNDS >= 4 && cfg.P1_ROUNDS <= 5, 'N=24 in 9–24 band: same P1 depth as other mid sections');
+    assert.ok(cfg.LR_ROUNDS_USE >= 3 && cfg.LR_ROUNDS_USE <= 6);
+    assert.strictEqual(cfg.SRCS_PER_THEME, 17, 'sectionQuick caps sources per theme (384/(N-2) floor)');
   });
 
   it('section quick small requested count: fewer P1 rounds/terms and no extra LR bump when count < 36', () => {
@@ -216,11 +235,15 @@ describe('buildSearchConfig', () => {
     assert.ok(cfg.bucketCapPerSource >= 48, 'fewMultiWide: widened per-source bucket cap should apply');
     assert.ok(cfg.fetchN_P1 >= 70, 'fewMultiWide: P1 row cap matches N>8-style boost');
     assert.ok(cfg.maxTotal <= 1100 && cfg.maxTotal >= 700, 'fewMultiWide: pool target not count×40 (~1920)');
-    assert.ok(cfg.P1_ROUNDS <= 2 && cfg.LR_ROUNDS_USE <= 2, '48-cell fewMultiWide: shallow P1/LR vs 500+ HTTP fan-out');
+    assert.ok(cfg.P1_ROUNDS >= 4 && cfg.P1_ROUNDS <= 6, '48-cell fewMultiWide: deep enough P1 before fuse (debug 23–25)');
+    assert.ok(cfg.P1_TERMS_PER_ROUND >= 3 && cfg.P1_TERMS_PER_ROUND <= 4);
+    assert.ok(cfg.LR_ROUNDS_USE >= 5 && cfg.LR_ROUNDS_USE <= 7);
+    assert.strictEqual(cfg.uxSearchWallMs, 120000);
+    assert.strictEqual(cfg.hardCeilingMs, 120000);
     assert.ok(cfg.P1_PASS_CAP >= 30000, 'fewMultiWide: long P1 segment so wiki queue can drain');
   });
 
-  it('N=40 multi-archive: section quick (same fast path as 9–32 — not bulkRecallMode)', () => {
+  it('N=40 count=48 multi-archive: section quick — deep P1/LR for full grid (not shallow cap for 25–56)', () => {
     const keys = Array.from({ length: 40 }, (_, i) => 't' + i);
     const sources = new Array(12).fill(null);
     const cfg = buildSearchConfig({
@@ -232,9 +255,29 @@ describe('buildSearchConfig', () => {
     });
     assert.strictEqual(cfg.sectionQuick, true);
     assert.strictEqual(cfg.bulkRecallMode, false);
-    assert.ok(cfg.P1_ROUNDS <= 3, 'wide section: shallow P1 vs bulk');
-    assert.ok(cfg.LR_ROUNDS_USE <= 3, 'wide section: capped LR like 9–32');
+    assert.ok(cfg.P1_ROUNDS >= 4 && cfg.P1_ROUNDS <= 6, '48-cell wide section: same P1 floor as 9–24 (debug 26)');
+    assert.ok(cfg.LR_ROUNDS_USE >= 5 && cfg.LR_ROUNDS_USE <= 8);
+    assert.strictEqual(cfg.uxSearchWallMs, 120000);
+    assert.strictEqual(cfg.hardCeilingMs, 120000);
     assert.strictEqual(cfg.LATTICE_WAVES, 0, 'no bulk lattice straggler');
+  });
+
+  it('N=16 count=48 section quick: long UX wall + deep P1 (debug 26 whole-row search)', () => {
+    const keys = Array.from({ length: 16 }, (_, i) => 't' + i);
+    const sources = new Array(24).fill(null);
+    const cfg = buildSearchConfig({
+      keys,
+      count: 48,
+      sourcesToQuery: sources,
+      srcRaw: 'all',
+      totalArchiveCount: 24,
+    });
+    assert.strictEqual(cfg.sectionQuick, true);
+    assert.strictEqual(cfg.fewMultiWide, false);
+    assert.ok(cfg.P1_ROUNDS >= 2 && cfg.P1_ROUNDS <= 6);
+    assert.ok(cfg.P1_TERMS_PER_ROUND >= 3 && cfg.P1_TERMS_PER_ROUND <= 4);
+    assert.strictEqual(cfg.uxSearchWallMs, 120000);
+    assert.strictEqual(cfg.hardCeilingMs, 120000);
   });
 
   it('N=57 multi-archive is bulk, not section quick', () => {

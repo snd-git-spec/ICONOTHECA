@@ -37,7 +37,9 @@ async function runBulkMandatoryBootstrapPass(ctx) {
 
   if (singleArchive || stopEarly) return false;
   var fewMultiWide = !singleArchive && N >= 3 && N <= 8;
-  if (!bulkRecallMode && !sectionQuick && !fewMultiWide) return false;
+  /** One theme × all archives: seed with systematic terms before P1 — otherwise niche rand picks strand pool=0. */
+  var ultraSingleAllArchives = !singleArchive && N === 1;
+  if (!bulkRecallMode && !sectionQuick && !fewMultiWide && !ultraSingleAllArchives) return false;
   if (gridAssemblyFull()) return false;
   if (Date.now() >= wallBudget.allowWorkAbsoluteEnd) return false;
   reshuffleRotSources();
@@ -60,6 +62,21 @@ async function runBulkMandatoryBootstrapPass(ctx) {
         var qSeed = sampler.nextBulkSystematicTerm(key);
         bootTasks.push(makeTask(fnSeed, key, qSeed, P1_PASS_CAP, true, fetchN_P1, true));
         taken++;
+      }
+    }
+    var anchorByName = Object.create(null);
+    for (var ax = 0; ax < sourcesToQuery.length; ax++) {
+      var sfx = sourcesToQuery[ax];
+      if (sfx && sfx.name) anchorByName[sfx.name] = sfx;
+    }
+    var anchorNames = ['fetchWikimedia', 'fetchMet', 'fetchDPLA'];
+    for (var al = 0; al < anchorNames.length; al++) {
+      var aFn = anchorByName[anchorNames[al]];
+      if (!aFn) continue;
+      for (var ak = 0; ak < bootKeyOrder.length; ak++) {
+        var aKey = bootKeyOrder[ak];
+        var qA = sampler.nextBulkSystematicTerm(aKey);
+        bootTasks.push(makeTask(aFn, aKey, qA, P1_PASS_CAP, true, fetchN_P1, true));
       }
     }
   } else {
@@ -92,7 +109,15 @@ async function runBulkMandatoryBootstrapPass(ctx) {
   if (bootTasks.length > bChunk) {
     if (await runTasksChunked(bootTasks, bConc, bChunk)) return true;
   } else {
-    if (allowMoreApiWork() || !peekAssemblyState().sat) {
+    var countTarget = ctx.count;
+    var poolStillShortOfGrid =
+      typeof countTarget === 'number' &&
+      countTarget > 0 &&
+      typeof ctx.totalBuckets === 'function' &&
+      ctx.totalBuckets() < countTarget;
+    // Never skip mandatory bootstrap while the pool cannot possibly fill the grid — allowMoreApiWork can be false
+    // briefly (e.g. fuse edge) even when sat is still false, which used to skip all seed tasks and strand runs at tb=0.
+    if (allowMoreApiWork() || !peekAssemblyState().sat || poolStillShortOfGrid) {
       await withConcurrency(bootTasks, bConc, shouldAbortTasks);
       if (emitPartialMaybeShortcutSearch()) return true;
     }

@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert');
-const { effectiveQueryTerm, fnv1a32 } = require('../src/search/terms/fetcher-term-jitter');
+const { effectiveQueryTerm, fnv1a32, recallCandidatesForTheme } = require('../src/search/terms/fetcher-term-jitter');
 
 test('fnv1a32 is deterministic', () => {
   assert.strictEqual(fnv1a32('a'), fnv1a32('a'));
@@ -37,9 +37,39 @@ test('effectiveQueryTerm may differ across runSalt values for wide-text backends
   assert.ok(Object.keys(outs).length >= 2, 'salt should vary some query strings');
 });
 
-test('effectiveQueryTerm keeps museum-family fetchers on base term', () => {
-  for (var s = 0; s < 80; s++) {
-    assert.strictEqual(effectiveQueryTerm('hermetic', 'crystal ball', 'fetchMet', s), 'crystal ball');
-    assert.strictEqual(effectiveQueryTerm('alchemy', 'philosopher stone', 'fetchCleveland', s), 'philosopher stone');
+test('effectiveQueryTerm museum fetchers: stable but not always identical to base (recall spread)', () => {
+  var t0 = effectiveQueryTerm('hermetic', 'crystal ball', 'fetchMet', 7);
+  assert.strictEqual(effectiveQueryTerm('hermetic', 'crystal ball', 'fetchMet', 7), t0);
+  var met = effectiveQueryTerm('hermetic', 'crystal ball', 'fetchMet', 7);
+  var cle = effectiveQueryTerm('hermetic', 'crystal ball', 'fetchCleveland', 7);
+  assert.ok(typeof met === 'string' && met.length > 0);
+  assert.ok(typeof cle === 'string' && cle.length > 0);
+  assert.notStrictEqual(met, cle, 'Met vs Cleveland should usually differ');
+});
+
+test('effectiveQueryTerm museum: niche merged phrase is replaced by recall-list pick', () => {
+  var q = effectiveQueryTerm('astrology', 'astrology medical scroll painting', 'fetchMet', 99);
+  assert.notStrictEqual(q.toLowerCase(), 'astrology medical scroll painting');
+  assert.ok(q.length <= 52);
+});
+
+test('effectiveQueryTerm ultraFocus forces anchor recall for wide backends (not 82% niche passthrough)', () => {
+  var qEu = effectiveQueryTerm('astrology', 'karka cancer india', 'fetchEuropeana', 2, { ultraFocus: true });
+  assert.notStrictEqual(String(qEu).toLowerCase(), 'karka cancer india');
+  var qIa = effectiveQueryTerm('astrology', 'karka cancer india', 'fetchInternetArchive', 2, { ultraFocus: true });
+  assert.notStrictEqual(String(qIa).toLowerCase(), 'karka cancer india');
+  var qWiki = effectiveQueryTerm('astrology', 'karka cancer india', 'fetchWikimedia', 2, { ultraFocus: true });
+  assert.notStrictEqual(String(qWiki).toLowerCase(), 'karka cancer india');
+});
+
+test('recallCandidatesForTheme unions anchors with short expanded terms (ultraFocus depth)', () => {
+  var c = recallCandidatesForTheme('astrology');
+  assert.ok(Array.isArray(c) && c.length >= 24, 'astrology should expose many short recall lines');
+  assert.ok(c.length <= 96);
+  var uniq = {};
+  for (var i = 0; i < c.length; i++) {
+    assert.ok(String(c[i]).length <= 52);
+    uniq[String(c[i]).toLowerCase()] = true;
   }
+  assert.strictEqual(Object.keys(uniq).length, c.length);
 });

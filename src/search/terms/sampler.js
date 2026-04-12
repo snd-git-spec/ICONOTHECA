@@ -3,6 +3,56 @@
 const { expandedAnchorsForTheme, expandedTermsForTheme } = require('../../config/theme-term-pool');
 const { THEMES } = require('../../config/themes');
 
+/** Share of picks that sample the expanded pool randomly (jitter) vs systematic shuffled walk. */
+var JITTER_PCT_BULK_TERM = 6;
+var JITTER_PCT_BULK_FILL = 7;
+var JITTER_PCT_RANDTERM = 12;
+
+/** Phrases from bulk term-fill scripts that almost never retrieve usable rows (0-hit waves, long runtimes). */
+function isWeakTemplateTerm(t) {
+  return /\bgem engraving\b/i.test(String(t || ''));
+}
+
+/**
+ * Anchors + non-anchor expanded terms: for each word-count bucket, emit all anchors (shuffled) then ext (shuffled).
+ * So 1-word anchor "astrology" is tried before 4-word extension lines.
+ */
+function orderAnchorsThenExtByWordCount(anch, extOnly, shuffleFn) {
+  var buckets = {};
+  var maxW = 0;
+  function touch(w) {
+    if (w > maxW) maxW = w;
+    if (!buckets[w]) buckets[w] = { a: [], e: [] };
+  }
+  for (var i = 0; i < anch.length; i++) {
+    var s = String(anch[i] || '').trim();
+    var w = s ? s.split(/\s+/).filter(Boolean).length : 1;
+    if (w < 1) w = 1;
+    touch(w);
+    buckets[w].a.push(anch[i]);
+  }
+  for (var j = 0; j < extOnly.length; j++) {
+    var s2 = String(extOnly[j] || '').trim();
+    var w2 = s2 ? s2.split(/\s+/).filter(Boolean).length : 1;
+    if (w2 < 1) w2 = 1;
+    touch(w2);
+    buckets[w2].e.push(extOnly[j]);
+  }
+  var out = [];
+  for (var n = 1; n <= maxW; n++) {
+    if (!buckets[n]) continue;
+    var ap = buckets[n].a.slice();
+    var ep = buckets[n].e.slice();
+    shuffleFn(ap);
+    shuffleFn(ep);
+    var ai;
+    for (ai = 0; ai < ap.length; ai++) out.push(ap[ai]);
+    var ej;
+    for (ej = 0; ej < ep.length; ej++) out.push(ep[ej]);
+  }
+  return out;
+}
+
 class TermSampler {
   /**
    * @param {{ shuffle: function, keys: string[] }} opts
@@ -15,7 +65,7 @@ class TermSampler {
     this._bulkSysIdx = {};
     this._directSysOrder = {};
     this._directSysIdx = {};
-    /** When >0, first N entries of bulkSysOrder are anchor-prefix (never shuffled with the tail). */
+    /** Legacy: pinned anchor prefix length (always 0 — full list is shuffled each init / cycle). */
     this._bulkSysPinnedLen = {};
     this._pacificBulkRecall = ['Oceania art', 'Pacific Islands art', 'Oceanic art', 'South Seas ethnographic', 'Polynesia art', 'Melanesia art'];
     this._bulkRecallMode = false;
@@ -23,15 +73,30 @@ class TermSampler {
     this._microFocus = false;
     this._fewThemesMultiSystematic = false;
     this._sectionQuickSystematic = false;
-  }
-
-  _sectionQuickAnchorLeadLen(anchorPrefixLen) {
-    if (!this._sectionQuickSystematic) return anchorPrefixLen;
-    return Math.min(anchorPrefixLen, 3);
+    /** When >0, first N calls to `_pickRandomFromExpanded` per theme use anchors only (set via setRuntimeFlags). */
+    this._anchorWarmupDraws = 0;
+    this._anchorWarmupRemaining = {};
   }
 
   setKeys(keys) {
     this._keys = keys.slice();
+  }
+
+  /**
+   * Replace poison template lines with a random anchor (or theme key) so P1 does not spend ~2min on dead queries.
+   */
+  _sanitizePick(k, term) {
+    if (!isWeakTemplateTerm(term)) return term;
+    var anchors = expandedAnchorsForTheme(k);
+    var ai;
+    if (anchors && anchors.length) {
+      for (ai = 0; ai < 10; ai++) {
+        var a = anchors[Math.floor(Math.random() * anchors.length)];
+        if (!isWeakTemplateTerm(a)) return a;
+      }
+    }
+    if (k != null && k !== '') return String(k).replace(/_/g, ' ');
+    return String(term || '').replace(/\bgem engraving\b/gi, '').replace(/\s+/g, ' ').trim() || 'art';
   }
 
   setRuntimeFlags(flags) {
@@ -40,6 +105,10 @@ class TermSampler {
     if (flags.microFocus != null) this._microFocus = !!flags.microFocus;
     if (flags.fewThemesMultiSystematic != null) this._fewThemesMultiSystematic = !!flags.fewThemesMultiSystematic;
     if (flags.sectionQuickSystematic != null) this._sectionQuickSystematic = !!flags.sectionQuickSystematic;
+    if (flags.anchorWarmupDraws != null) {
+      var aw = parseInt(flags.anchorWarmupDraws, 10);
+      this._anchorWarmupDraws = !isNaN(aw) && aw > 0 ? Math.min(8, aw) : 0;
+    }
   }
 
   reset() {
@@ -49,10 +118,29 @@ class TermSampler {
     this._directSysOrder = {};
     this._directSysIdx = {};
     this._bulkSysPinnedLen = {};
+    this._anchorWarmupRemaining = {};
   }
 
-  randTerm(k) {
+  /**
+   * Random draw from expanded theme vocabulary (anchors + merged terms), with session memory.
+   * Used for a small jitter fraction so not every query advances the systematic cursor.
+   */
+  _pickRandomFromExpanded(k) {
     if (!this._usedTerms[k]) this._usedTerms[k] = [];
+    var used = this._usedTerms[k];
+    var warmupLeft = this._anchorWarmupRemaining[k] | 0;
+    if (warmupLeft > 0) {
+      var anchorsOnly = expandedAnchorsForTheme(k);
+      if (anchorsOnly && anchorsOnly.length) {
+        this._anchorWarmupRemaining[k] = warmupLeft - 1;
+        var unusedA = anchorsOnly.filter(function(t) { return used.indexOf(t) === -1; });
+        if (!unusedA.length) unusedA = anchorsOnly.slice();
+        var pickW = this._sanitizePick(k, unusedA[Math.floor(Math.random() * unusedA.length)]);
+        used.push(pickW);
+        return pickW;
+      }
+      this._anchorWarmupRemaining[k] = 0;
+    }
     var anchors = expandedAnchorsForTheme(k);
     if (this._usedTerms[k].length === 0 && anchors.length) {
       var fullPool = expandedTermsForTheme(k);
@@ -61,7 +149,7 @@ class TermSampler {
       var nonAnchorPool = (fullPool || []).filter(function(t) { return !anchorSeen[String(t).toLowerCase()]; });
       var useAnchorFirst = !nonAnchorPool.length || Math.random() < 0.55;
       var firstPool = useAnchorFirst ? anchors : nonAnchorPool;
-      var first = firstPool[Math.floor(Math.random() * firstPool.length)];
+      var first = this._sanitizePick(k, firstPool[Math.floor(Math.random() * firstPool.length)]);
       this._usedTerms[k].push(first);
       return first;
     }
@@ -70,15 +158,25 @@ class TermSampler {
     var used = this._usedTerms[k];
     var unused = a.filter(function(t) { return used.indexOf(t) === -1; });
     if (!unused.length) { this._usedTerms[k] = []; unused = a.slice(); }
-    var term = unused[Math.floor(Math.random() * unused.length)];
+    var term = this._sanitizePick(k, unused[Math.floor(Math.random() * unused.length)]);
     this._usedTerms[k].push(term);
     return term;
   }
 
   /**
+   * Legacy entry: prefer systematic shuffled walk through merged pool; occasional pure-random jitter.
+   */
+  randTerm(k) {
+    var ord = this._bulkSysOrder[k];
+    if (ord && ord.length) {
+      var h = (Math.random() * 100) | 0;
+      if (h >= JITTER_PCT_RANDTERM) return this.nextBulkSystematicTerm(k);
+    }
+    return this._pickRandomFromExpanded(k);
+  }
+
+  /**
    * Mandatory endgame fallback: prefer broad, recall-friendly terms rather than niche strings.
-   * Anchors (if present) tend to be high-signal and widely indexed; the theme label is the
-   * final broad fallback.
    */
   broadFallbackTerm(k) {
     var anchors = expandedAnchorsForTheme(k);
@@ -88,26 +186,16 @@ class TermSampler {
     if (k != null && k !== '') {
       return String(k).replace(/_/g, ' ');
     }
-    return this.randTerm(k);
+    return this._pickRandomFromExpanded(k);
   }
 
-  /** Random starting index in each theme's systematic list — for anchor-pinned pools, stay in the prefix first. */
+  /** Random starting index in each theme's shuffled list (full coverage still achieved over a full cycle). */
   randomizeBulkCursors() {
     var self = this;
     Object.keys(this._bulkSysOrder).forEach(function(k) {
       var ord = self._bulkSysOrder[k];
       if (!ord || !ord.length) return;
-      var pin = self._bulkSysPinnedLen[k] || 0;
-      if (pin > 0 && ord.length > pin) {
-        if (self._sectionQuickSystematic) {
-          var sectionQuickStartSpan = Math.max(pin + 1, Math.min(ord.length, pin + Math.ceil(ord.length * 0.35)));
-          self._bulkSysIdx[k] = Math.floor(Math.random() * sectionQuickStartSpan);
-        } else {
-          self._bulkSysIdx[k] = Math.floor(Math.random() * pin);
-        }
-      } else {
-        self._bulkSysIdx[k] = Math.floor(Math.random() * ord.length);
-      }
+      self._bulkSysIdx[k] = Math.floor(Math.random() * ord.length);
     });
   }
 
@@ -118,23 +206,24 @@ class TermSampler {
     this._directSysOrder = {};
     this._directSysIdx = {};
     this._bulkSysPinnedLen = {};
-    /** Below this size, shuffle the whole list (legacy behaviour). Above it, keep anchors first and shuffle only the tail so huge curated lists do not bury recall-friendly queries. */
-    var LARGE_POOL = 100;
     keyList.forEach(function(k) {
       var terms = [];
       var anch = expandedAnchorsForTheme(k);
       var anchSet = {};
       anch.forEach(function(a) { anchSet[String(a).toLowerCase()] = true; });
-      var anchorPrefixLen = 0;
-      if (anch.length) {
-        terms = terms.concat(anch.slice());
-        anchorPrefixLen = anch.length;
-      }
       var ext = expandedTermsForTheme(k);
-      if (ext.length) {
-        terms = terms.concat(ext.filter(function(t) { return !anchSet[String(t).toLowerCase()]; }));
+      var extOnly = ext.length
+        ? ext.filter(function(t) { return !anchSet[String(t).toLowerCase()]; })
+        : [];
+      if (anch.length || extOnly.length) {
+        terms = terms.concat(
+          orderAnchorsThenExtByWordCount(anch, extOnly, function(arr) { self._shuffle(arr); })
+        );
       }
       if (!terms.length) terms.push(k);
+      self._bulkSysPinnedLen[k] = 0;
+      self._bulkSysOrder[k] = terms;
+      self._bulkSysIdx[k] = 0;
       var directTerms = [];
       if (THEMES[k] && Array.isArray(THEMES[k].terms) && THEMES[k].terms.length) {
         directTerms = THEMES[k].terms.slice();
@@ -143,25 +232,17 @@ class TermSampler {
       self._shuffle(directTerms);
       self._directSysOrder[k] = directTerms;
       self._directSysIdx[k] = 0;
-      if (terms.length >= LARGE_POOL && anchorPrefixLen > 0) {
-        var pinLen = self._sectionQuickAnchorLeadLen(anchorPrefixLen);
-        var pinned = terms.slice(0, pinLen);
-        var tail = terms.slice(pinLen);
-        self._shuffle(tail);
-        terms = pinned.concat(tail);
-        self._bulkSysPinnedLen[k] = pinLen;
+      if (self._anchorWarmupDraws > 0 && anch.length) {
+        self._anchorWarmupRemaining[k] = self._anchorWarmupDraws;
       } else {
-        self._shuffle(terms);
-        self._bulkSysPinnedLen[k] = 0;
+        self._anchorWarmupRemaining[k] = 0;
       }
-      self._bulkSysOrder[k] = terms;
-      self._bulkSysIdx[k] = 0;
     });
   }
 
   nextDirectThemeTerm(k) {
     var ord = this._directSysOrder[k];
-    if (!ord || !ord.length) return this.randTerm(k);
+    if (!ord || !ord.length) return this._pickRandomFromExpanded(k);
     if (this._directSysIdx[k] >= ord.length) {
       this._shuffle(ord);
       this._directSysIdx[k] = 0;
@@ -171,81 +252,38 @@ class TermSampler {
 
   nextBulkSystematicTerm(k) {
     var ord = this._bulkSysOrder[k];
-    if (!ord || !ord.length) return this.randTerm(k);
+    if (!ord || !ord.length) return this._pickRandomFromExpanded(k);
     if (this._bulkSysIdx[k] >= ord.length) {
-      var pin = this._bulkSysPinnedLen[k] || 0;
-      if (pin > 0 && ord.length > pin) {
-        var head = ord.slice(0, pin);
-        var tail = ord.slice(pin);
-        this._shuffle(tail);
-        ord = head.concat(tail);
-        this._bulkSysOrder[k] = ord;
-      } else {
-        this._shuffle(ord);
-      }
+      this._shuffle(ord);
+      this._bulkSysOrder[k] = ord;
       this._bulkSysIdx[k] = 0;
     }
-    return this._bulkSysOrder[k][this._bulkSysIdx[k]++];
+    var raw = this._bulkSysOrder[k][this._bulkSysIdx[k]++];
+    return this._sanitizePick(k, raw);
   }
 
+  _jitterHash(k, a, b) {
+    return ((a * 17 + b * 31 + this._keys.indexOf(k) * 11) >>> 0) % 100;
+  }
+
+  /**
+   * Primary query-term picker for P1/P2/LR: mostly next in shuffled merged pool (full coverage per cycle),
+   * small jitter from expanded random for API variety.
+   */
   bulkTermPick(k, p1Idx, tprIdx) {
-    if (this._microFocus && !this._singleArchive && !this._bulkRecallMode) {
-      var mixMf = ((p1Idx * 17 + tprIdx * 31 + this._keys.indexOf(k) * 11) % 100);
-      if (p1Idx === 0) return tprIdx === 0 ? this.nextDirectThemeTerm(k) : this.broadFallbackTerm(k);
-      if (mixMf < 46) return this.nextDirectThemeTerm(k);
-      if (mixMf < 80) return this.broadFallbackTerm(k);
-      if (mixMf < 94) return this.nextBulkSystematicTerm(k);
-      return this.randTerm(k);
-    }
-    if (this._sectionQuickSystematic && !this._singleArchive) {
-      var mixSq = ((p1Idx * 13 + tprIdx * 29 + this._keys.indexOf(k) * 7) % 100);
-      return mixSq < 58 ? this.nextBulkSystematicTerm(k) : this.randTerm(k);
-    }
-    if (this._fewThemesMultiSystematic) {
-      var mixFt = ((p1Idx * 7 + tprIdx * 13) % 100);
-      // Few-theme all-archive runs are very sensitive to poisoned child vocab. Prefer the parent
-      // theme's own terms and broad anchors before wandering into merged descendant tails.
-      if (p1Idx === 0) {
-        return tprIdx === 0 ? this.nextDirectThemeTerm(k) : this.broadFallbackTerm(k);
-      }
-      if (mixFt < 42) return this.nextDirectThemeTerm(k);
-      if (mixFt < 76) return this.broadFallbackTerm(k);
-      if (mixFt < 92) return this.nextBulkSystematicTerm(k);
-      return this.randTerm(k);
-    }
-    if (!this._bulkRecallMode || this._singleArchive) return this.randTerm(k);
-    var mix = ((p1Idx * 5 + tprIdx * 11) % 100);
-    return mix < 75 ? this.nextBulkSystematicTerm(k) : this.randTerm(k);
+    var ord = this._bulkSysOrder[k];
+    if (!ord || !ord.length) return this._pickRandomFromExpanded(k);
+    if (this._jitterHash(k, p1Idx, tprIdx) < JITTER_PCT_BULK_TERM) return this._pickRandomFromExpanded(k);
+    return this._sanitizePick(k, this.nextBulkSystematicTerm(k));
   }
 
   bulkFillTermPick(k, roundIx) {
-    if (this._microFocus && !this._singleArchive && !this._bulkRecallMode) {
-      var fillMf = ((roundIx * 19 + this._keys.indexOf(k) * 23) % 100);
-      if (roundIx < 2) return this.broadFallbackTerm(k);
-      if (fillMf < 40) return this.nextDirectThemeTerm(k);
-      if (fillMf < 78) return this.broadFallbackTerm(k);
-      if (fillMf < 92) return this.nextBulkSystematicTerm(k);
-      return this.randTerm(k);
+    var ord = this._bulkSysOrder[k];
+    if (!ord || !ord.length) return this._pickRandomFromExpanded(k);
+    if (((roundIx * 19 + this._keys.indexOf(k) * 23) >>> 0) % 100 < JITTER_PCT_BULK_FILL) {
+      return this._pickRandomFromExpanded(k);
     }
-    if (this._sectionQuickSystematic && !this._singleArchive && !this._microFocus) {
-      var fillMixSq = ((roundIx * 23 + this._keys.indexOf(k) * 11) % 100);
-      return fillMixSq < 56 ? this.nextBulkSystematicTerm(k) : this.randTerm(k);
-    }
-    if (this._fewThemesMultiSystematic && !this._microFocus) {
-      var fillFt = ((roundIx * 17 + this._keys.indexOf(k) * 13) % 100);
-      if (roundIx < 2) return this.broadFallbackTerm(k);
-      if (fillFt < 36) return this.nextDirectThemeTerm(k);
-      if (fillFt < 72) return this.broadFallbackTerm(k);
-      if (fillFt < 90) return this.nextBulkSystematicTerm(k);
-      return this.randTerm(k);
-    }
-    if (!this._bulkRecallMode || this._singleArchive || this._microFocus) return this.randTerm(k);
-    if (THEMES[k] && THEMES[k].group === 'PACIFIC & OCEANIA' && (roundIx % 6) === 0) {
-      var mix = (roundIx + this._keys.indexOf(k) * 3) % this._pacificBulkRecall.length;
-      return this._pacificBulkRecall[mix];
-    }
-    // Avoid label-shaped queries (e.g. single-word "Hermeticism" on every 5th round) — use curated lists only.
-    return (roundIx % 3) !== 0 ? this.nextBulkSystematicTerm(k) : this.randTerm(k);
+    return this._sanitizePick(k, this.nextBulkSystematicTerm(k));
   }
 
   lrTermsForBulkKey(k, lr) {

@@ -185,8 +185,6 @@ module.exports = [
   "relief panel astrology indian",
   "astrology indian cameo impression",
   "cameo impression astrology indian",
-  "astrology indian gem engraving",
-  "gem engraving astrology indian",
   "astrology indian glyptic art",
   "glyptic art astrology indian",
   "astrology indian votive offering",
