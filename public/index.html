@@ -123,19 +123,6 @@ select:hover,select:focus{border-color:var(--gold2)}
 #searchSourceCounts{font-family:'Cormorant Garamond',serif;font-size:10px;color:var(--gold2);letter-spacing:.03em;line-height:1.5;width:100%;word-break:break-word}
 .search-meta:empty,.search-term-ticker:empty,.search-source-counts:empty{display:none}
 #logLine.search-log{font-style:italic;font-size:11px;color:var(--parch2);line-height:1.45;white-space:pre-wrap;width:100%;min-height:1.4em;max-height:min(320px,42vh);overflow-y:auto;text-align:left;scrollbar-width:thin;scrollbar-color:var(--goldrule) var(--black2)}
-.search-debug-row{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:8px}
-.search-debug-toggle{font-family:'Cormorant Garamond',serif;font-size:10px;color:var(--parch3);letter-spacing:.06em;cursor:pointer;user-select:none}
-.search-debug-details{width:100%;margin-bottom:28px;border:1px solid var(--goldrule);padding:10px 12px;background:var(--black2)}
-.search-debug-details summary{font-family:'Cormorant SC',serif;font-size:9px;letter-spacing:.2em;color:var(--gold);cursor:pointer;user-select:none}
-.search-debug-summary{font-family:'Cormorant Garamond',serif;font-size:10px;color:var(--parch2);line-height:1.5;margin-top:10px;overflow-x:auto}
-.search-debug-summary table{border-collapse:collapse;width:100%;max-width:100%}
-.search-debug-summary td,.search-debug-summary th{border:1px solid var(--goldrule);padding:4px 6px;text-align:left;font-variant-numeric:tabular-nums}
-.search-debug-actions{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
-.search-debug-btn{font-family:'Cormorant SC',serif;font-size:8px;letter-spacing:.15em;background:transparent;border:1px solid var(--goldrule);color:var(--gold);padding:5px 10px;cursor:pointer}
-.search-debug-btn:hover{border-color:var(--gold2);color:var(--gold2)}
-.search-debug-live{font-family:ui-monospace,monospace;font-size:9px;color:var(--parch3);line-height:1.4;max-height:min(160px,28vh);overflow-y:auto;white-space:pre-wrap;word-break:break-word;margin-top:8px;padding:8px;border:1px solid var(--goldrule);background:var(--black3)}
-.search-debug-subh{margin:10px 0 4px;font-family:'Cormorant SC',serif;font-size:9px;letter-spacing:.15em;color:var(--gold)}
-.search-debug-tracepre{font-size:9px;white-space:pre-wrap;word-break:break-word;max-height:140px;overflow:auto;margin:0}
 /* grid */
 .results-header{font-family:'Cormorant SC',serif;font-size:9px;letter-spacing:.4em;color:var(--gold);margin-bottom:20px;display:flex;align-items:center;gap:16px}
 .results-header::before,.results-header::after{content:'';flex:1;height:1px;background:var(--goldrule)}
@@ -856,18 +843,6 @@ select:hover,select:focus{border-color:var(--gold2)}
   <div id="logLine" class="search-log" aria-live="polite"></div>
 </div>
 
-<div class="search-debug-row">
-  <label class="search-debug-toggle"><input type="checkbox" id="searchDebugToggle" onchange="onSearchDebugToggle()"> Search debug</label>
-</div>
-<details class="search-debug-details" id="searchDebugDetails">
-  <summary>Search diagnostics</summary>
-  <div id="searchDebugSummary" class="search-debug-summary"></div>
-  <div class="search-debug-actions">
-    <button type="button" class="search-debug-btn" onclick="copySearchDebugJson()">Copy JSON</button>
-    <button type="button" class="search-debug-btn" onclick="downloadSearchDebugJson()">Download JSON</button>
-  </div>
-  <pre id="searchDebugLive" class="search-debug-live" aria-label="Live search debug"></pre>
-</details>
 
 <div id="resultsSection"></div>
 </div><!-- #viewDiscover -->
@@ -921,9 +896,13 @@ select:hover,select:focus{border-color:var(--gold2)}
 
 </div><!-- .wrap -->
 
-<script src="search-diagnostics.js"></script>
 <script src="mosaic-client-fallback.js"></script>
 <script>
+/* Stubs — overridden by search-diagnostics.js in dev; safe no-ops in production. */
+function isSearchDebugOn(){return false;}
+function onSearchDebugToggle(){}
+function copySearchDebugJson(){}
+function downloadSearchDebugJson(){}
 function esc(s){return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
 function stripTagsToPlain(s){
   return String(s||'').replace(/<[^>]*>/g,' ').replace(/\s+/g,' ').trim();
@@ -1337,7 +1316,6 @@ function runDiscoverStream(isLoadMore){
   url+=buildExcludeQuerySegment();
   if(isSearchDebugOn()) url+='&trace=1';
   var logParts={};var searchFeedLines=[];var FEED_MAX=48;var finished=false;
-  var debugFeedLines=[];
   var streamPreList=isLoadMore?currentResults.slice():[];
   var streamGridBase=isLoadMore?streamPreList.length:0;
   var streamPartialDomCount=0;
@@ -1377,18 +1355,6 @@ function runDiscoverStream(isLoadMore){
     ensureDiscoverScrollObserver();
     updateDiscoverFooter();
     updateSearchMeta();
-  }
-  function pushDebugFeed(line){
-    if(!isSearchDebugOn())return;
-    debugFeedLines.push(line);
-    if(debugFeedLines.length>80)debugFeedLines=debugFeedLines.slice(-80);
-    var el=document.getElementById('searchDebugLive');
-    if(el){ el.textContent=debugFeedLines.join('\n'); el.scrollTop=el.scrollHeight; }
-  }
-  function clearDebugFeed(){
-    debugFeedLines=[];
-    var el=document.getElementById('searchDebugLive');
-    if(el) el.textContent='';
   }
   var streamPhase='init';
   var metricsT0=Date.now();var poolMax=0;var lastElapsedMs=null;
