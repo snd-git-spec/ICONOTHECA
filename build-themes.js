@@ -291,7 +291,22 @@ return `<!DOCTYPE html>
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<meta http-equiv="Pragma" content="no-cache">
 <title>The Iconotheca</title>
+<script>
+(function(){
+  function stripLegacyResultsCountUi(){
+    var sel=document.getElementById('countSelect');
+    if(!sel)return;
+    var p=sel.parentElement;
+    if(p&&p.tagName==='DIV') p.remove();
+    else sel.remove();
+  }
+  if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',stripLegacyResultsCountUi);
+  else stripLegacyResultsCountUi();
+})();
+</script>
 <link rel="icon" href="/logo.png" type="image/png">
 <link rel="preconnect" href="https://www.artic.edu" crossorigin>
 <link rel="preconnect" href="https://iiif.wellcomecollection.org" crossorigin>
@@ -380,6 +395,8 @@ select:hover,select:focus{border-color:var(--gold2)}
 .invoke{width:100%;padding:13px 20px;background:var(--gold);border:none;color:var(--black);font-family:'Cormorant SC',serif;font-size:11px;font-weight:600;letter-spacing:.3em;text-transform:uppercase;cursor:pointer;transition:background .15s;display:block}
 .invoke:hover{background:var(--gold3)}
 .invoke:disabled{background:var(--black3);color:var(--parch3);cursor:not-allowed;border:1px solid var(--goldrule)}
+.discover-stop-btn{width:100%;padding:10px 16px;margin-top:10px;background:transparent;border:1px solid var(--goldrule);color:var(--parch2);font-family:'Cormorant SC',serif;font-size:10px;letter-spacing:.2em;text-transform:uppercase;cursor:pointer;border-radius:1px;display:none}
+.discover-stop-btn:hover{border-color:var(--gold2);color:var(--parch);background:var(--goldfaint)}
 /* status */
 .statusbar{border-top:1px solid var(--goldrule);border-bottom:1px solid var(--goldrule);padding:10px 0;margin-bottom:36px;display:flex;flex-direction:column;align-items:stretch;gap:10px;min-height:40px}
 .statusbar-main{display:flex;align-items:center;gap:12px;flex-wrap:wrap;flex-shrink:0}
@@ -513,6 +530,41 @@ select:hover,select:focus{border-color:var(--gold2)}
 .mosaic-cell:focus-visible{outline:2px solid var(--gold2);outline-offset:2px}
 .mosaic-cell img{width:100%;height:100%;object-fit:cover;display:block}
 @keyframes mosaicIn{from{opacity:0;transform:scale(0.94)}to{opacity:1;transform:scale(1)}}
+.mosaic-skeleton{
+  position:relative;cursor:default;pointer-events:none;border:1px solid rgba(184,150,46,.18);
+  box-sizing:border-box;overflow:hidden;
+  background:radial-gradient(ellipse 85% 85% at 50% 50%, rgba(28,22,38,.95) 0%, var(--black2) 72%);
+}
+.mosaic-skeleton::before{
+  content:'';position:absolute;left:50%;top:50%;width:140%;height:140%;margin:-70% 0 0 -70%;z-index:0;
+  background:conic-gradient(from 0deg at 50% 50%,
+    transparent 0deg,
+    rgba(200,170,120,.04) 55deg,
+    rgba(230,210,150,.14) 110deg,
+    rgba(160,120,200,.06) 200deg,
+    transparent 300deg,
+    transparent 360deg);
+  animation:mosaicSkelTurn 14s linear infinite;
+  pointer-events:none;
+}
+.mosaic-skeleton::after{
+  content:'';position:absolute;inset:0;z-index:1;
+  background:
+    radial-gradient(ellipse 50% 50% at 50% 50%, rgba(255,235,190,.22) 0%, rgba(184,150,70,.06) 35%, transparent 70%);
+  animation:mosaicSkelAura 3.2s ease-in-out infinite;
+  will-change:transform,opacity;
+}
+@keyframes mosaicSkelTurn{
+  to{transform:rotate(360deg)}
+}
+@keyframes mosaicSkelAura{
+  0%,100%{transform:scale(.72);opacity:.55}
+  50%{transform:scale(1.18);opacity:1}
+}
+@media (prefers-reduced-motion:reduce){
+  .mosaic-skeleton::before{animation:none;opacity:.4}
+  .mosaic-skeleton::after{animation:none;opacity:.45;transform:none}
+}
 .mosaic-error{text-align:center;color:var(--parch3);font-style:italic;margin-top:12px;max-width:40em}
 </style>
 </head>
@@ -556,7 +608,7 @@ ${themesHtml}
         <label class="archive-mode-btn"><input type="radio" name="archiveMode" id="archiveModeCustom" value="custom" onchange="onArchiveModeChange()"> Custom</label>
       </div>
       <div class="archive-quick-wrap" id="archiveQuickWrap">
-        <select id="sourceSelect" onchange="onQuickArchiveChange()">
+        <select id="sourceSelect" aria-label="Archives to search (not number of images)" onchange="onQuickArchiveChange()">
           <option value="all" selected>All Archives</option>
           <optgroup label="Museums">
             <option value="met">Metropolitan Museum</option>
@@ -663,19 +715,6 @@ ${themesHtml}
       </div>
       <p id="archivePickHint">All archives</p>
     </div>
-    <div>
-      <span class="control-label">Results</span>
-      <select id="countSelect" onchange="updatePreview()">
-        <option value="3">3 images</option>
-        <option value="6" selected>6 images</option>
-        <option value="9">9 images</option>
-        <option value="12">12 images</option>
-        <option value="18">18 images</option>
-        <option value="24">24 images</option>
-        <option value="36">36 images</option>
-        <option value="48">48 images</option>
-      </select>
-    </div>
     <div class="discover-mood" aria-labelledby="discoverMoodLabel">
       <span class="control-label" id="discoverMoodLabel" style="margin-top:0">Curated moods</span>
       <p class="discover-mood-hint">Preset theme mixes—clears your selection and applies one bundle.</p>
@@ -683,6 +722,7 @@ ${themesHtml}
       <button type="button" class="daily-discovery-btn" onclick="doDiscover()">&#10022; Daily discovery</button>
     </div>
     <button type="button" class="invoke" id="searchBtn" onclick="doSearch()">Search the Archive</button>
+    <button type="button" class="discover-stop-btn" id="discoverStopBtn" onclick="cancelDiscoverSearch()">Stop search</button>
   </div>
 </div>
 
@@ -956,18 +996,40 @@ function resetAllFilters(){
   if(qw) qw.hidden=false; if(cw) cw.hidden=true;
   document.querySelectorAll('.archive-toggle').forEach(function(cb){ cb.checked=true; });
   updateArchiveHint();
-  var c=document.getElementById('countSelect');if(c)c.value='6';
   document.getElementById('resultsSection').innerHTML='';
   setStatus('Filters reset. Select themes and search.');
   updatePreview();
 }
 
-// ── doSearch ──────────────────────────────────────────────────────────────────
+// ── doSearch / Discover infinite scroll ───────────────────────────────────────
 var currentResults=[];
 var lastSearchRequestedCount=24;
+/** Per /api/search/stream run — matches server/doSearch cap; larger = longer single stream + more live partials. */
+var DISCOVER_BATCH_COUNT=96;
+var DISCOVER_MAX_TOTAL_CARDS=888;
+/** Mosaic-style: after each batch completes, auto-chain the next (exclude dedup) without waiting for scroll. */
+var DISCOVER_AUTO_PUMP_MS=450;
+var discoverAutoPumpGen=0;
+var discoverLoadMoreInFlight=false;
+var discoverExhausted=false;
+var discoverAggSources={};
+var discoverSessionMs=0;
+var discoverSearchSeq=0;
+var discoverScrollIo=null;
+function setDiscoverStopVisible(visible){
+  var el=document.getElementById('discoverStopBtn');
+  if(el) el.style.display=visible?'block':'none';
+}
+function cancelDiscoverSearch(){
+  try{
+    if(window.__discoverAbortCtl) window.__discoverAbortCtl.abort();
+  }catch(e){}
+  setStatus('Search cancelled.');
+}
 var RECENT_IMG_FP_KEY='iconothicaRecentImgFp';
-var RECENT_IMG_FP_MAX=220;
-var RECENT_EXCLUDE_MAX_CHARS=1900;
+/** Keep exclude= segment small enough for proxies + browsers (431 = request line / headers too large). */
+var RECENT_IMG_FP_MAX=500;
+var RECENT_EXCLUDE_MAX_CHARS=10000;
 function clientCleanUrl(url){
   if(!url)return'';
   var s=String(url).trim();
@@ -1032,22 +1094,175 @@ function buildExcludeQuerySegment(){
   }
   return enc.length?'&exclude='+enc:'';
 }
-function doSearch(){
-  var btn=document.getElementById('searchBtn');btn.disabled=true;
-  document.getElementById('resultsSection').innerHTML='';
-  currentResults=[];
+function normalizeProgressChipLabel(k){
+  if(k==null||k==='')return k;
+  var s=String(k).trim();
+  var low=s.toLowerCase();
+  if(low==='wikimedia'||low==='wikimedia commons')return 'Wikimedia Commons';
+  if(/^wikimedia\\s*cat/i.test(s))return 'Wikimedia Commons';
+  if(low==='wikimediacategory')return 'Wikimedia Commons';
+  if(low.indexOf('wikimedia')===0&&low.indexOf('commons')!==-1)return 'Wikimedia Commons';
+  return s;
+}
+function mergeBatchSourcesIntoAgg(dst,batchSrcs,batchRows){
+  var srcs=batchSrcs||{};
+  if(!srcs||Object.keys(srcs).length===0){
+    srcs={};
+    if(batchRows&&batchRows.length){
+      batchRows.forEach(function(w){
+        if(!w)return;
+        var s=w.source;if(s==null||s==='')s='Unknown';
+        srcs[s]=(srcs[s]||0)+1;
+      });
+    }
+  }
+  Object.keys(srcs).forEach(function(k){
+    var nk=normalizeProgressChipLabel(k);
+    dst[nk]=(dst[nk]||0)+srcs[k];
+  });
+}
+function ensureDiscoverGridShell(){
+  var sec=document.getElementById('resultsSection');
+  if(document.getElementById('grid'))return;
+  sec.innerHTML='<div class="results-toolbar"><div class="results-header">Retrieved Artefacts</div><button class="tool-btn" onclick="exportResultsCSV()">Export CSV</button></div><div class="grid" id="grid"></div><div id="discoverScrollSentinel" class="discover-scroll-sentinel" style="height:1px;margin-top:8px" aria-hidden="true"></div><p id="discoverLoadFoot" class="discover-load-foot" style="font-size:11px;opacity:.85;margin:8px 0 0"></p>';
+}
+function appendDiscoverCards(works,startIdx){
+  var grid=document.getElementById('grid');
+  if(!grid||!works||!works.length)return;
+  for(var i=0;i<works.length;i++){
+    grid.appendChild(createResultCardElement(works[i],startIdx+i));
+  }
+}
+function updateDiscoverFooter(){
+  var el=document.getElementById('discoverLoadFoot');
+  if(!el)return;
+  if(currentResults.length>=DISCOVER_MAX_TOTAL_CARDS){
+    el.textContent='Showing maximum '+DISCOVER_MAX_TOTAL_CARDS+' images. Start a new search to load a fresh grid.';
+  }else if(discoverExhausted){
+    el.textContent='End of results for this search (no more images matched).';
+  }else{
+    el.textContent='';
+  }
+}
+function ensureDiscoverScrollObserver(){
+  var sent=document.getElementById('discoverScrollSentinel');
+  if(!sent||discoverExhausted||currentResults.length>=DISCOVER_MAX_TOTAL_CARDS)return;
+  if(discoverScrollIo){
+    try{discoverScrollIo.disconnect();}catch(e){}
+    discoverScrollIo=null;
+  }
+  discoverScrollIo=new IntersectionObserver(function(entries){
+    var hit=false;
+    for(var i=0;i<entries.length;i++){
+      if(entries[i].isIntersecting){hit=true;break;}
+    }
+    if(!hit)return;
+    discoverTryLoadMore();
+  },{root:null,rootMargin:'280px',threshold:0});
+  discoverScrollIo.observe(sent);
+}
+function discoverTryLoadMore(){
+  if(discoverLoadMoreInFlight)return;
+  if(discoverExhausted)return;
+  if(!currentResults||currentResults.length===0)return;
+  if(currentResults.length>=DISCOVER_MAX_TOTAL_CARDS)return;
   var keys=getActive();
-  if(!keys.length){setStatus('Select at least one theme.');btn.disabled=false;return;}
+  if(!keys.length)return;
+  var src=getSourceParam();
+  if(!src)return;
+  runDiscoverStream(true);
+}
+function doSearch(){ runDiscoverStream(false); }
+function runDiscoverStream(isLoadMore){
+  var btn=document.getElementById('searchBtn');
+  function releaseDiscoverChrome(){
+    btn.disabled=false;
+    discoverLoadMoreInFlight=false;
+    setDiscoverStopVisible(false);
+  }
+  if(discoverLoadMoreInFlight&&!isLoadMore){
+    try{
+      if(window.__discoverAbortCtl) window.__discoverAbortCtl.abort();
+    }catch(e){}
+  }
+  if(isLoadMore){
+    if(discoverExhausted)return;
+    if(!currentResults||currentResults.length===0)return;
+    if(currentResults.length>=DISCOVER_MAX_TOTAL_CARDS)return;
+  }
+  discoverLoadMoreInFlight=true;
+  btn.disabled=true;
+  if(!isLoadMore){
+    discoverAutoPumpGen++;
+    if(discoverScrollIo){try{discoverScrollIo.disconnect();}catch(e){}discoverScrollIo=null;}
+    document.getElementById('resultsSection').innerHTML='';
+    currentResults=[];
+    discoverAggSources={};
+    discoverSessionMs=0;
+    discoverExhausted=false;
+  }
+  var keys=getActive();
+  if(!keys.length){setStatus('Select at least one theme.');releaseDiscoverChrome();return;}
   var source=getSourceParam();
-  if(!source){setStatus('Select at least one archive.');btn.disabled=false;return;}
-  var count=parseInt(document.getElementById('countSelect').value,10);
-  if(!isNaN(count)) lastSearchRequestedCount=count;
+  if(!source){setStatus('Select at least one archive.');releaseDiscoverChrome();return;}
+  var count=DISCOVER_BATCH_COUNT;
+  if(isLoadMore){
+    count=Math.min(DISCOVER_BATCH_COUNT,DISCOVER_MAX_TOTAL_CARDS-currentResults.length);
+    if(count<1){
+      discoverExhausted=true;
+      updateDiscoverFooter();
+      releaseDiscoverChrome();
+      return;
+    }
+  }
+  lastSearchRequestedCount=count;
   setStatus(searchLoadingStatus(),true);
-  var url='/api/search/stream?themes='+encodeURIComponent(keys.join(','))+'&count='+count+'&source='+encodeURIComponent(source);
+  discoverSearchSeq++;
+  var url='/api/search/stream?themes='+encodeURIComponent(keys.join(','))+'&count='+count+'&source='+encodeURIComponent(source)+'&seq='+discoverSearchSeq;
   url+=buildExcludeQuerySegment();
   if(isSearchDebugOn()) url+='&trace=1';
   var logParts={};var searchFeedLines=[];var FEED_MAX=48;var finished=false;
   var debugFeedLines=[];
+  var streamPreList=isLoadMore?currentResults.slice():[];
+  var streamGridBase=isLoadMore?streamPreList.length:0;
+  var streamPartialDomCount=0;
+  var streamPartialSeen=false;
+  var streamPartialAccum=[];
+  var streamRowDedup={};
+  function discoverRowDedupKey(w,slot){
+    if(!w) return 'null::'+String(slot);
+    var fp=fingerprintFromResultRow(w);
+    if(fp) return 'fp:'+fp;
+    return 'm:'+String(w.source||'')+'|'+(w.title!=null?String(w.title).slice(0,120):'')+'|'+String(slot);
+  }
+  function ingestDiscoverStreamDelta(delta,totalSoFarOpt){
+    if(!delta||!delta.length)return;
+    var fresh=[];
+    var ii;
+    var k;
+    for(ii=0;ii<delta.length;ii++){
+      k=discoverRowDedupKey(delta[ii],streamPartialDomCount+ii);
+      if(streamRowDedup[k]) continue;
+      streamRowDedup[k]=1;
+      fresh.push(delta[ii]);
+    }
+    if(!fresh.length)return;
+    streamPhase='live';
+    streamPartialSeen=true;
+    ensureDiscoverGridShell();
+    appendDiscoverCards(fresh,streamGridBase+streamPartialDomCount);
+    streamPartialDomCount+=fresh.length;
+    for(ii=0;ii<fresh.length;ii++) streamPartialAccum.push(fresh[ii]);
+    if(!isLoadMore) currentResults=streamPartialAccum.slice();
+    else currentResults=streamPreList.concat(streamPartialAccum);
+    var tot=totalSoFarOpt!=null&&!isNaN(totalSoFarOpt)?Number(totalSoFarOpt):streamPartialDomCount;
+    var rc=typeof lastSearchRequestedCount==='number'?lastSearchRequestedCount:96;
+    setStatus(tot+' of '+rc+' images\\u2026',true);
+    pushResultsToRecentFingerprints(fresh);
+    ensureDiscoverScrollObserver();
+    updateDiscoverFooter();
+    updateSearchMeta();
+  }
   function pushDebugFeed(line){
     if(!isSearchDebugOn())return;
     debugFeedLines.push(line);
@@ -1102,7 +1317,7 @@ function doSearch(){
     applyTermTickerVisible();
     startTermTickerRotate();
   }
-  clearSearchUi();
+  if(!isLoadMore) clearSearchUi();
   function clearSearchUi(){
     stopTermTickerRotate();
     termTickerLines=[];
@@ -1118,17 +1333,7 @@ function doSearch(){
       return;
     }
     var sec=lastElapsedMs!=null? (lastElapsedMs/1000).toFixed(1):((Date.now()-metricsT0)/1000).toFixed(1);
-    el.textContent=sec+'s \\xb7 pool '+poolMax;
-  }
-  function normalizeProgressChipLabel(k){
-    if(k==null||k==='')return k;
-    var s=String(k).trim();
-    var low=s.toLowerCase();
-    if(low==='wikimedia'||low==='wikimedia commons')return 'Wikimedia Commons';
-    if(/^wikimedia\s*cat/i.test(s))return 'Wikimedia Commons';
-    if(low==='wikimediacategory')return 'Wikimedia Commons';
-    if(low.indexOf('wikimedia')===0&&low.indexOf('commons')!==-1)return 'Wikimedia Commons';
-    return s;
+    el.textContent=sec+'s \\xb7 pool '+poolMax+(streamPartialSeen?' \\xb7 streaming images':(poolMax>0?' \\xb7 filling grid from pool':' \\xb7 assembling grid'));
   }
   function renderSourceCounts(){
     var el=document.getElementById('searchSourceCounts');if(!el)return;
@@ -1161,6 +1366,7 @@ function doSearch(){
   function normalizeSsePayload(d){
     if(!d||typeof d!=='object')return d;
     if(d.kind==='doneMeta')return d;
+    if(d.kind==='partial')return d;
     if(d.kind)return d;
     if(Array.isArray(d.results))return Object.assign({kind:'done'},d);
     if(d.elapsedMs!=null&&d.note!=null&&d.phase==null&&d.source==null)return Object.assign({kind:'tick'},d);
@@ -1181,13 +1387,22 @@ function doSearch(){
       if(d.phase==='connect'){
         streamPhase='live';
         metricsT0=Date.now();
-        poolMax=0;lastElapsedMs=0;logParts={};
-        searchFeedLines=[];
+        poolMax=0;lastElapsedMs=0;
         lastSearchDoneMeta=null;
-        stopTermTickerRotate();
-        termTickerLines=[];
-        termTickerIdx=0;
-        clearDebugFeed();
+        if(!isLoadMore){
+          logParts={};
+          searchFeedLines=[];
+          stopTermTickerRotate();
+          termTickerLines=[];
+          termTickerIdx=0;
+          clearDebugFeed();
+        }else{
+          logParts={};
+          Object.keys(discoverAggSources).forEach(function(k){
+            logParts[k]=discoverAggSources[k];
+          });
+          if(isSearchDebugOn()) clearDebugFeed();
+        }
         var st=document.getElementById('searchTermTicker');
         if(st){ st.textContent=d.message||''; st.title=d.message||''; }
         renderSourceCounts();
@@ -1209,21 +1424,41 @@ function doSearch(){
         if(isSearchDebugOn()&&d.source){
           pushDebugFeed('done '+d.source+' added='+(d.added||0)+' total='+(d.total||0));
         }
+        if((d.total||0)>0) ensureDiscoverGridShell();
+        if(d.streamPeek&&d.streamPeek.length){
+          ingestDiscoverStreamDelta(d.streamPeek,d.total);
+        }
         if(d.source==null||d.source===''){ updateSearchMeta(); return; }
         if(d.sourceCounts && typeof d.sourceCounts==='object'){
-          logParts = {};
-          Object.keys(d.sourceCounts).sort().forEach(function(k){
-            var nk=normalizeProgressChipLabel(k);
-            logParts[nk]=(logParts[nk]||0)+d.sourceCounts[k];
-          });
+          // Server sends a full snapshot of rows in the pool per source — do not += each tick (that inflated chips vs pool N).
+          if(isLoadMore){
+            logParts={};
+            Object.keys(discoverAggSources).forEach(function(k){ logParts[k]=discoverAggSources[k]; });
+            Object.keys(d.sourceCounts).sort().forEach(function(k){
+              var nk=normalizeProgressChipLabel(k);
+              logParts[nk]=(discoverAggSources[nk]||0)+(d.sourceCounts[k]||0);
+            });
+          }else{
+            logParts={};
+            Object.keys(d.sourceCounts).sort().forEach(function(k){
+              var nk=normalizeProgressChipLabel(k);
+              logParts[nk]=d.sourceCounts[k];
+            });
+          }
         }else{
           var nk=normalizeProgressChipLabel(d.source);
           logParts[nk]=(logParts[nk]||0)+(d.added||0);
         }
         renderSourceCounts();
-        updateSearchMeta();
+        if(!(d.streamPeek&&d.streamPeek.length)) updateSearchMeta();
         return;
       }
+    }
+    if(d.kind==='partial'){
+      var pr=d.results;
+      if(!Array.isArray(pr)) pr=pr?[pr]:[];
+      ingestDiscoverStreamDelta(pr,d.totalSoFar);
+      return;
     }
     if(d.kind==='doneMeta'){
       lastSearchDoneMeta=d;
@@ -1231,46 +1466,21 @@ function doSearch(){
     }
     if(d.kind==='done'){
       finish();
-      clearSearchUi();
+      if(!isLoadMore) clearSearchUi();
       try{
         var merged=Object.assign({},lastSearchDoneMeta||{},d);
         lastSearchDoneMeta=null;
         renderSearchDiagnostics(merged);
         var results=merged.results||[];
         var requested=(typeof merged.requestedCount==='number'&&!isNaN(merged.requestedCount))?merged.requestedCount:lastSearchRequestedCount;
-        if(!results.length){setStatus('No results \\u2014 try different themes or archive.');setLog('');currentResults=[];document.getElementById('resultsSection').innerHTML='';}
-        else{
-          currentResults=results;
-          var srcs=merged.sources||{};
-          if(!srcs||Object.keys(srcs).length===0){
-            srcs={};
-            results.forEach(function(w){
-              if(!w) return;
-              var s=w.source;
-              if(s==null||s==='') s='Unknown';
-              srcs[s]=(srcs[s]||0)+1;
-            });
-          }
-          var nSources=Object.keys(srcs).length;
-          var tCount=merged.themeCount!=null?merged.themeCount:getActive().length;
-          var nArchQ=merged.archivesQueried!=null?merged.archivesQueried:null;
-          var scopeNote=(tCount?'\\u2003·\\u2003'+tCount+' theme'+(tCount!==1?'s':'')+'':'')+(nArchQ!=null?'\\u2003·\\u2003'+nArchQ+' archive'+(nArchQ!==1?'s':'')+' queried':'');
-          var msTot=merged.elapsedMs!=null?merged.elapsedMs:null;
-          var secStr=msTot!=null?('\\u2003·\\u2003'+Math.round(msTot/1000)+'s'):'';
-          var partial=results.length<requested||merged.complete===false;
-          var statusLine;
-          if(partial){
-            if(results.length>=requested&&merged.complete===false){
-              statusLine=results.length+' image'+(results.length!==1?'s':'')+' \\u2014 archive mix below target \\u2014 '+nSources+' collection'+(nSources!==1?'s':'')+scopeNote+secStr;
-            }else{
-              statusLine=results.length+' of '+requested+' images \\u2014 '+nSources+' collection'+(nSources!==1?'s':'')+scopeNote+secStr;
-            }
-          }else{
-            statusLine=results.length+' image'+(results.length!==1?'s':'')+' \\u2014 '+nSources+' collection'+(nSources!==1?'s':'')+' in this grid'+scopeNote+secStr;
-          }
-          setStatus(statusLine);
-          var finalParts=Object.keys(srcs).sort().map(function(s){return s+' \\xb7 '+srcs[s];});
-          var fg=finalParts.length?(partial?'Grid \\u2014 ':'Final grid \\u2014 ')+finalParts.join('\\u2003'):'';
+        mergeBatchSourcesIntoAgg(discoverAggSources, merged.sources, results);
+        if(merged.elapsedMs!=null) discoverSessionMs+=merged.elapsedMs;
+        var nSourcesAgg=Object.keys(discoverAggSources).filter(function(s){return discoverAggSources[s]>0;}).length;
+        var tCount=merged.themeCount!=null?merged.themeCount:getActive().length;
+        var nArchQ=merged.archivesQueried!=null?merged.archivesQueried:null;
+        var scopeNote=(tCount?'\\u2003·\\u2003'+tCount+' theme'+(tCount!==1?'s':'')+'':'')+(nArchQ!=null?'\\u2003·\\u2003'+nArchQ+' archive'+(nArchQ!==1?'s':'')+' queried':'');
+        var secStr=discoverSessionMs!=null?('\\u2003·\\u2003'+Math.round(discoverSessionMs/1000)+'s'):'';
+        function appendScopeLog(fg){
           if(tCount||nArchQ!=null||merged.sourceParam!=null){
             var sc='Search scope \\u2014 ';
             if(tCount) sc+=tCount+' theme'+(tCount!==1?'s':'');
@@ -1278,46 +1488,122 @@ function doSearch(){
             if(merged.sourceParam!=null&&merged.sourceParam!=='') sc+=(tCount||nArchQ!=null?'; ':'')+'source='+merged.sourceParam;
             fg=(fg?fg+'\\n':'')+sc+'.';
           }
-          setLog(fg);
-          renderCards(results);
-          pushResultsToRecentFingerprints(results);
+          return fg;
+        }
+        if(!isLoadMore){
+          if(!results.length&&streamPartialAccum&&streamPartialAccum.length){
+            results=streamPartialAccum.slice();
+          }
+          if(!results.length){
+            setStatus('No results \\u2014 try different themes or archive.');
+            setLog('');
+            currentResults=[];
+            document.getElementById('resultsSection').innerHTML='';
+            discoverExhausted=true;
+            updateDiscoverFooter();
+          }else{
+            currentResults=results;
+            var partial=results.length<requested||merged.complete===false;
+            var totalInGrid=currentResults.length;
+            var statusLine;
+            if(partial){
+              if(results.length>=requested&&merged.complete===false){
+                statusLine=totalInGrid+' image'+(totalInGrid!==1?'s':'')+' \\u2014 archive mix below target \\u2014 '+nSourcesAgg+' collection'+(nSourcesAgg!==1?'s':'')+scopeNote+secStr;
+              }else{
+                statusLine=totalInGrid+' of '+requested+' images \\u2014 '+nSourcesAgg+' collection'+(nSourcesAgg!==1?'s':'')+scopeNote+secStr;
+              }
+            }else{
+              statusLine=totalInGrid+' image'+(totalInGrid!==1?'s':'')+' \\u2014 '+nSourcesAgg+' collection'+(nSourcesAgg!==1?'s':'')+' in this grid'+scopeNote+secStr;
+            }
+            setStatus(statusLine);
+            var finalParts=Object.keys(discoverAggSources).sort().map(function(s){return s+' \\xb7 '+discoverAggSources[s];});
+            var fg=finalParts.length?(partial?'Grid \\u2014 ':'Final grid \\u2014 ')+finalParts.join('\\u2003'):'';
+            setLog(appendScopeLog(fg));
+            renderCards(results);
+            pushResultsToRecentFingerprints(results);
+          }
+        }else{
+          if(!results.length){
+            discoverExhausted=true;
+          }else{
+            var grid=document.getElementById('grid');
+            if(streamPartialDomCount>0&&grid){
+              while(grid.children.length>streamGridBase) grid.removeChild(grid.lastChild);
+            }
+            currentResults=streamPreList.concat(results);
+            ensureDiscoverGridShell();
+            appendDiscoverCards(results,streamGridBase);
+            pushResultsToRecentFingerprints(results);
+            if(currentResults.length>=DISCOVER_MAX_TOTAL_CARDS) discoverExhausted=true;
+          }
+          var partialBatch=results.length&&(results.length<requested||merged.complete===false);
+          var totalInGrid=currentResults.length;
+          var statusLine;
+          if(!totalInGrid){
+            statusLine='No more images matched for this search.';
+          }else if(partialBatch&&results.length){
+            statusLine=totalInGrid+' image'+(totalInGrid!==1?'s':'')+' \\u2014 loaded '+results.length+' this batch \\u2014 '+nSourcesAgg+' collection'+(nSourcesAgg!==1?'s':'')+scopeNote+secStr;
+          }else{
+            statusLine=totalInGrid+' image'+(totalInGrid!==1?'s':'')+' \\u2014 '+nSourcesAgg+' collection'+(nSourcesAgg!==1?'s':'')+' in this grid'+scopeNote+secStr;
+          }
+          setStatus(statusLine);
+          var finalParts2=Object.keys(discoverAggSources).sort().map(function(s){return s+' \\xb7 '+discoverAggSources[s];});
+          var fg2=finalParts2.length?('Final grid \\u2014 ')+finalParts2.join('\\u2003'):'';
+          setLog(appendScopeLog(fg2));
         }
       }catch(err){setStatus('Error loading results.');}
-      btn.disabled=false;
+      releaseDiscoverChrome();
+      ensureDiscoverScrollObserver();
+      updateDiscoverFooter();
+      var _apGen=discoverAutoPumpGen;
+      if(!discoverExhausted&&currentResults&&currentResults.length>0&&currentResults.length<DISCOVER_MAX_TOTAL_CARDS){
+        setTimeout(function(){
+          if(_apGen!==discoverAutoPumpGen)return;
+          if(discoverLoadMoreInFlight)return;
+          if(discoverExhausted)return;
+          if(!currentResults||currentResults.length>=DISCOVER_MAX_TOTAL_CARDS)return;
+          if(!getActive().length)return;
+          if(!getSourceParam())return;
+          discoverTryLoadMore();
+        },DISCOVER_AUTO_PUMP_MS);
+      }
       return;
     }
     if(d.kind==='error'){
       finish();
-      clearSearchUi();
+      if(!isLoadMore) clearSearchUi();
       setStatus('Search failed: '+(d.message||'Unknown error'));
       setLog('');
-      btn.disabled=false;
+      releaseDiscoverChrome();
     }
   }
   renderSearchLog();
   updateSearchMeta();
   abortCtl=new AbortController();
+  window.__discoverAbortCtl=abortCtl;
+  setDiscoverStopVisible(true);
   var nl=String.fromCharCode(10);
   fetch(url,{signal:abortCtl.signal,credentials:'same-origin',headers:{'Accept':'text/event-stream'}}).then(function(resp){
     if(!resp.ok){
       finished=true;
-      clearSearchUi();
+      if(!isLoadMore) clearSearchUi();
       setStatus('Search failed (HTTP '+resp.status+')');
       setLog('');
       btn.disabled=false;
+      discoverLoadMoreInFlight=false;
       return;
     }
     var body=resp.body;
     if(!body||typeof body.getReader!=='function'){
       finished=true;
-      clearSearchUi();
+      if(!isLoadMore) clearSearchUi();
       setStatus('Streaming not supported in this browser');
-      btn.disabled=false;
+      releaseDiscoverChrome();
       return;
     }
     streamPhase='live';
     metricsT0=Date.now();
-    searchFeedLines=[];
+    if(!isLoadMore) searchFeedLines=[];
     updateSearchMeta();
     var reader=body.getReader();
     var dec=new TextDecoder();
@@ -1346,9 +1632,9 @@ function doSearch(){
           if(sseAcc.length) flushSseEvent(sseAcc);
           if(!finished){
             finish();
-            clearSearchUi();
+            if(!isLoadMore) clearSearchUi();
             setStatus('Stream ended before results');
-            btn.disabled=false;
+            releaseDiscoverChrome();
           }
           return;
         }
@@ -1369,24 +1655,30 @@ function doSearch(){
         }
         if(!finished) return pump();
       }).catch(function(err){
-        if(err.name==='AbortError')return;
+        if(err.name==='AbortError'){
+          releaseDiscoverChrome();
+          return;
+        }
         if(!finished){
           finish();
-          clearSearchUi();
+          if(!isLoadMore) clearSearchUi();
           setStatus('Stream error: '+err.message);
           setLog('');
-          btn.disabled=false;
+          releaseDiscoverChrome();
         }
       });
     }
     return pump();
   }).catch(function(err){
-    if(err.name==='AbortError')return;
+    if(err.name==='AbortError'){
+      releaseDiscoverChrome();
+      return;
+    }
     if(!finished){
-      clearSearchUi();
+      if(!isLoadMore) clearSearchUi();
       setStatus('Cannot reach server. Is it running?');
       setLog('');
-      btn.disabled=false;
+      releaseDiscoverChrome();
     }
   });
 }
@@ -1407,12 +1699,12 @@ function createResultCardElement(w,i){
 }
 function renderCards(works){
   currentResults=works;
-  var sec=document.getElementById('resultsSection');
-  sec.innerHTML='<div class="results-toolbar"><div class="results-header">Retrieved Artefacts</div><button class="tool-btn" onclick="exportResultsCSV()">Export CSV</button></div><div class="grid" id="grid"></div>';
+  ensureDiscoverGridShell();
   var grid=document.getElementById('grid');
-  for(var i=0;i<works.length;i++){
-    grid.appendChild(createResultCardElement(works[i],i));
-  }
+  if(grid) grid.innerHTML='';
+  appendDiscoverCards(works,0);
+  updateDiscoverFooter();
+  ensureDiscoverScrollObserver();
 }
 
 // ── Lightbox ──────────────────────────────────────────────────────────────────
@@ -1521,7 +1813,8 @@ function mosaicRecordShownFingerprints(w){
 }
 var MOSAIC_PATH='/api/mosaic/next';
 var MOSAIC_BATCH_PATH='/api/mosaic/batch';
-var MOSAIC_BATCH_N=44;
+var MOSAIC_BATCH_N=24;
+var MOSAIC_PARALLEL_BATCHES=3;
 function mosaicImageUrlFp(raw){
   if(!raw)return'';
   var u=clientCleanUrl(String(raw).trim()).toLowerCase();
@@ -1577,6 +1870,8 @@ function mosaicIsDuplicateWork(w){
 }
 function mosaicExcludeQuery(){
   var combined=mosaicDedupOrder.concat(mosaicHistoryFp).concat(mosaicPrevVisitBlocklist);
+  var MOSAIC_EXCLUDE_SERVER_CAP=220;
+  if(combined.length>MOSAIC_EXCLUDE_SERVER_CAP) combined=combined.slice(-MOSAIC_EXCLUDE_SERVER_CAP);
   if(!combined.length) return '';
   var budget=56000;
   var maxTry=Math.min(1200, combined.length);
@@ -1622,6 +1917,12 @@ function mosaicBatchUrlsToTry(){
   add('http://localhost:8000'+MOSAIC_BATCH_PATH);
   return bases.map(function(b){ return b+suf; });
 }
+function mosaicBatchUrlsToTryBusted(slot){
+  var u=mosaicBatchUrlsToTry();
+  var tag='&_mb='+encodeURIComponent(String(slot)+'::'+Date.now()+'::'+Math.random().toString(36).slice(2,9));
+  for(var i=0;i<u.length;i++) u[i]+=tag;
+  return u;
+}
 function mosaicUrlsToTry(){
   var ex=mosaicExcludeQuery();
   var bases=[];
@@ -1657,10 +1958,48 @@ function mosaicRememberOriginFromRequestUrl(requestUrl){
     else sessionStorage.removeItem('iconothecaMosaicOrigin');
   }catch(e){}
 }
+function mosaicTrimGridToMax(){
+  var grid=document.getElementById('mosaicGrid');
+  if(!grid) return;
+  while(grid.children.length>MOSAIC_MAX_CELLS){
+    var fc=grid.firstChild;
+    if(!fc) break;
+    if(fc.getAttribute&&fc.getAttribute('data-mosaic-skel')==='1'){
+      grid.removeChild(fc);
+      continue;
+    }
+    grid.removeChild(fc);
+    if(mosaicWorks.length) mosaicWorks.shift();
+  }
+}
+function mosaicEnsureSingleSkeleton(gen){
+  var grid=document.getElementById('mosaicGrid');
+  if(!grid||!mosaicRunning) return;
+  var skels;
+  for(;;){
+    skels=grid.querySelectorAll('[data-mosaic-skel="1"]');
+    if(skels.length<=1) break;
+    try{ grid.removeChild(skels[skels.length-1]); }catch(e){}
+  }
+  if(skels.length===1) return;
+  if(MOSAIC_MAX_CELLS-grid.children.length<1) return;
+  var gStr=String(gen);
+  var d=document.createElement('div');
+  d.className='mosaic-cell mosaic-skeleton';
+  d.setAttribute('data-mosaic-skel','1');
+  d.setAttribute('data-mosaic-skel-gen',gStr);
+  d.setAttribute('role','presentation');
+  d.setAttribute('aria-hidden','true');
+  grid.appendChild(d);
+  mosaicTrimGridToMax();
+}
 function mosaicFetchNextJson(urls,i){
   if(i>=urls.length) return Promise.resolve({ httpOk:false, status:0, data:null, exhausted:true });
   var url=urls[i];
-  return fetch(url,{ credentials:'omit', mode:'cors', cache:'no-store' }).then(function(r){
+  var ctrl=(typeof AbortController!=='undefined')?new AbortController():null;
+  var to=ctrl?setTimeout(function(){ try{ ctrl.abort(); }catch(e){} },12000):null;
+  return fetch(url,{ credentials:'omit', mode:'cors', cache:'no-store', signal:ctrl?ctrl.signal:undefined }).then(function(r){
+    if(to) clearTimeout(to);
     return r.text().then(function(text){
       var data=null;
       if(text){ try{ data=JSON.parse(text); }catch(e){} }
@@ -1671,7 +2010,10 @@ function mosaicFetchNextJson(urls,i){
       if(r.status===404||(r.ok&&!mosaicLooksLikeApiJson(data))) return mosaicFetchNextJson(urls,i+1);
       return { httpOk:r.ok, status:r.status, data:data, exhausted:false };
     });
-  }).catch(function(){ return mosaicFetchNextJson(urls,i+1); });
+  }).catch(function(){
+    if(to) clearTimeout(to);
+    return mosaicFetchNextJson(urls,i+1);
+  });
 }
 function showAppView(mode){
   var vd=document.getElementById('viewDiscover');
@@ -1689,16 +2031,16 @@ function showAppView(mode){
     if(!mosaicEntered)mosaicEntered=true;
     mosaicRunning=true;
     mosaicUpdatePauseBtn();
+    var _burstGen=mosaicPumpGen;
+    function burstPump(){
+      if(!mosaicRunning)return;
+      if(_burstGen!==mosaicPumpGen)return;
+      mosaicPump();
+    }
     if(typeof requestAnimationFrame==='function'){
-      requestAnimationFrame(function(){ mosaicPump(); });
-      var _burstGen=mosaicPumpGen;
-      setTimeout(function(){
-        if(!mosaicRunning)return;
-        if(_burstGen!==mosaicPumpGen)return;
-        mosaicPump();
-      },72);
+      requestAnimationFrame(burstPump);
     }else{
-      setTimeout(function(){ mosaicPump(); },0);
+      setTimeout(burstPump,0);
     }
   }else{
     if(!vm.hidden){ mosaicFlushLeavingMosaic(); }
@@ -1720,19 +2062,19 @@ function mosaicUpdatePauseBtn(){
 function mosaicPumpShowMessage(res,errEl){
   if(res.exhausted){
     if(errEl){errEl.textContent='No images this try — retrying (Wikimedia Commons / Europeana in the browser, or run node server.js for all archives).';errEl.hidden=false;}
-    return 500;
+    return 220;
   }
   if(res.httpOk&&res.data&&res.data.ok===false){
     if(errEl){errEl.textContent='No image this round — trying again.';errEl.hidden=false;}
-    return 200;
+    return 100;
   }
   if(!res.httpOk){
     var msg=res.data&&res.data.error?String(res.data.error):('Request failed ('+res.status+').');
     if(errEl){errEl.textContent=msg;errEl.hidden=false;}
-    return 600;
+    return 280;
   }
   if(errEl){errEl.textContent='No image this round — trying again.';errEl.hidden=false;}
-  return 150;
+  return 80;
 }
 function mosaicPump(){
   if(!mosaicRunning)return;
@@ -1741,6 +2083,7 @@ function mosaicPump(){
   var runGen=mosaicPumpGen;
   var nextMs=0;
   var errEl=document.getElementById('mosaicError');
+  mosaicEnsureSingleSkeleton(runGen);
   function tryClientAfter(res){
     if(runGen!==mosaicPumpGen) return Promise.resolve();
     var batchFn=typeof mosaicClientBatchWorks==='function'?mosaicClientBatchWorks:null;
@@ -1753,6 +2096,7 @@ function mosaicPump(){
           for(wk=0;wk<works.length;wk++){
             if(mosaicAppendWork(works[wk])) added++;
           }
+          mosaicEnsureSingleSkeleton(runGen);
           if(errEl&&added) errEl.hidden=true;
           if(!added) nextMs=0;
           return;
@@ -1765,6 +2109,7 @@ function mosaicPump(){
           if(runGen!==mosaicPumpGen) return;
           if(w){
             if(mosaicAppendWork(w)){
+              mosaicEnsureSingleSkeleton(runGen);
               if(errEl)errEl.hidden=true;
             }else{
               nextMs=0;
@@ -1783,6 +2128,7 @@ function mosaicPump(){
       if(runGen!==mosaicPumpGen) return;
       if(w){
         if(mosaicAppendWork(w)){
+          mosaicEnsureSingleSkeleton(runGen);
           if(errEl)errEl.hidden=true;
         }else{
           nextMs=0;
@@ -1801,31 +2147,45 @@ function mosaicPump(){
       mosaicPump();
     },nextMs);
   }
-  mosaicFetchNextJson(mosaicBatchUrlsToTry(),0)
-    .then(function(res){
+  function applyOneBatchJson(res){
+    if(runGen!==mosaicPumpGen) return 0;
+    var added=0,wj;
+    if(res.httpOk&&res.data&&res.data.ok&&res.data.works&&Array.isArray(res.data.works)&&res.data.works.length){
+      for(wj=0;wj<res.data.works.length;wj++){
+        if(mosaicAppendWork(res.data.works[wj])) added++;
+      }
+      return added;
+    }
+    if(res.httpOk&&res.data&&res.data.ok&&res.data.work){
+      if(mosaicAppendWork(res.data.work)) return 1;
+    }
+    return 0;
+  }
+  var fetchPromises=[];
+  for(var pb=0;pb<MOSAIC_PARALLEL_BATCHES;pb++){
+    fetchPromises.push(mosaicFetchNextJson(mosaicBatchUrlsToTryBusted(pb),0));
+  }
+  /** Apply each batch as soon as it lands — do not wait for Promise.all (slowest fetch blocked all tiles). */
+  var addedTotal=0;
+  fetchPromises.forEach(function(fp){
+    fp.then(function(one){
       if(runGen!==mosaicPumpGen) return;
-      if(res.httpOk&&res.data&&res.data.ok&&res.data.works&&Array.isArray(res.data.works)){
-        var wj,added=0;
-        if(res.data.works.length){
-          for(wj=0;wj<res.data.works.length;wj++){
-            if(mosaicAppendWork(res.data.works[wj])) added++;
-          }
-          if(errEl&&added) errEl.hidden=true;
-          if(!added) nextMs=0;
-          return;
-        }
-        nextMs=80;
+      var a=applyOneBatchJson(one);
+      addedTotal+=a;
+      if(a){
+        mosaicEnsureSingleSkeleton(runGen);
+        if(errEl) errEl.hidden=true;
+      }
+    });
+  });
+  Promise.all(fetchPromises)
+    .then(function(pair){
+      if(runGen!==mosaicPumpGen) return;
+      if(addedTotal>0){
+        nextMs=0;
         return;
       }
-      if(res.httpOk&&res.data&&res.data.ok&&res.data.work){
-        if(mosaicAppendWork(res.data.work)){
-          if(errEl)errEl.hidden=true;
-        }else{
-          nextMs=0;
-        }
-        return;
-      }
-      return tryClientAfter(res);
+      return tryClientAfter((pair&&pair[0])||{ exhausted:true, httpOk:false, status:0, data:null });
     })
     .catch(function(){
       if(runGen!==mosaicPumpGen) return;
@@ -1861,11 +2221,13 @@ function mosaicAppendWork(w){
     img.referrerPolicy='strict-origin-when-cross-origin';
   }
   cell.appendChild(img);
-  grid.appendChild(cell);
-  while(grid.children.length>MOSAIC_MAX_CELLS){
-    grid.removeChild(grid.firstChild);
-    mosaicWorks.shift();
+  var skel=grid.querySelector('[data-mosaic-skel="1"]');
+  if(skel){
+    try{ grid.replaceChild(cell, skel); }catch(e){ grid.appendChild(cell); }
+  }else{
+    grid.appendChild(cell);
   }
+  mosaicTrimGridToMax();
   return true;
 }
 function mosaicTogglePause(){

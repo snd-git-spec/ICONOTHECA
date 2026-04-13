@@ -3,13 +3,13 @@ const { THEMES, MUST_MATCH, WIKIMEDIA_CATEGORIES } = require('../config/themes')
 /** Bump on process restart; used to verify code version in debug JSON. */
 const SEARCH_BUILD_ID = Date.now();
 const {
-  shuffle, cleanUrl,
+  shuffle, cleanUrl, imageUrlFingerprint,
   fetchMet, fetchChicago, fetchCleveland, fetchHarvard, fetchWellcome, fetchRijks,
   fetchWikimedia, fetchWikimediaCategory, fetchMfa, fetchDPLA, fetchNGA, fetchEuropeana,
   fetchWalters, fetchBHL, fetchFlickrCommons, fetchSmithsonian, fetchMIA, fetchSMK,
   fetchDigitalNZ, fetchScienceHistory, fetchPolona, fetchBSB, fetchFinna,
   fetchRISD, fetchOpenverse, fetchInternetArchive, fetchHistorypin, fetchBrooklyn, fetchNypl, fetchVatican, fetchPrinceton, fetchGetty, fetchBritishMuseumGetty, fetchYale, fetchBodleian,
-  fetchNationalGalleryUk, fetchTate,
+  fetchNationalGalleryUk, fetchTate, fetchHeidelberg, fetchMDS,
   setBulkDesperateRelax,
   setApiDebugSink, clearApiDebugSink, setSearchAbortSignal
 } = require('../sources');
@@ -50,7 +50,7 @@ function timedQuery(fn, args, capMs) {
 async function doSearch({ themes: keys, count, source: src, onProgress, onPartial, onGridReady, traceApi: traceApiOpt, recentUrlKeys: recentUrlKeysOpt, searchSeq: searchSeqOpt }) {
   var sampler = new TermSampler({ shuffle: shuffle, keys: keys });
   sampler.reset();
-  count = Math.max(1, Math.min(96, parseInt(count, 10) || 24));
+  count = Math.max(1, Math.min(888, parseInt(count, 10) || 24));
   var srcRaw = (src == null || src === '') ? 'all' : String(src).trim();
   if (srcRaw.toLowerCase() === 'all') srcRaw = 'all';
   if (!keys || !keys.length) {
@@ -178,6 +178,8 @@ async function doSearch({ themes: keys, count, source: src, onProgress, onPartia
       'catalogo.museivaticani.va': 'fetchVatican',
       'digital.bodleian.ox.ac.uk': 'fetchBodleian',
       'iiif.bodleian.ox.ac.uk': 'fetchBodleian',
+      'digi.ub.uni-heidelberg.de': 'fetchHeidelberg',
+      'mds-data.ciim.k-int.com': 'fetchMDS',
       'data.getty.edu': 'fetchGetty',
       'collections.library.yale.edu': 'fetchYale',
       'data.artmuseum.princeton.edu': 'fetchPrinceton',
@@ -224,7 +226,7 @@ async function doSearch({ themes: keys, count, source: src, onProgress, onPartia
     fetchFlickrCommons, fetchSmithsonian, fetchMIA, fetchSMK, fetchDigitalNZ,
     fetchScienceHistory, fetchPolona, fetchBSB, fetchBHL,
     fetchHistorypin, fetchBrooklyn, fetchNypl, fetchVatican, fetchPrinceton, fetchGetty, fetchBritishMuseumGetty, fetchYale, fetchBodleian,
-    fetchNationalGalleryUk, fetchTate
+    fetchNationalGalleryUk, fetchTate, fetchHeidelberg, fetchMDS,
   ];
   shuffle(ALL_SOURCES);
   // After shuffle, pull “fast” sources to the front in this order:
@@ -237,7 +239,7 @@ async function doSearch({ themes: keys, count, source: src, onProgress, onPartia
     fetchFlickrCommons, fetchHistorypin, fetchSMK, fetchPolona,
     fetchSmithsonian, fetchWalters, fetchBHL, fetchWellcome, fetchFinna,
     fetchScienceHistory, fetchBrooklyn, fetchNypl, fetchVatican,
-    fetchPrinceton, fetchGetty, fetchBritishMuseumGetty, fetchYale, fetchBodleian, fetchNationalGalleryUk, fetchTate,
+    fetchPrinceton, fetchGetty, fetchBritishMuseumGetty, fetchYale, fetchBodleian, fetchNationalGalleryUk, fetchTate, fetchHeidelberg, fetchMDS,
     fetchInternetArchive,
     fetchRijks, fetchNGA, fetchDPLA, fetchHarvard, fetchDigitalNZ, fetchOpenverse, fetchRISD, fetchBSB,
     fetchEuropeana
@@ -262,7 +264,9 @@ async function doSearch({ themes: keys, count, source: src, onProgress, onPartia
     smk: fetchSMK, digitalnz: fetchDigitalNZ, sciencehistory: fetchScienceHistory,
     polona: fetchPolona, bsb: fetchBSB, bhl: fetchBHL,
     historypin: fetchHistorypin, brooklyn: fetchBrooklyn, nypl: fetchNypl, vatican: fetchVatican, princeton: fetchPrinceton, getty: fetchGetty, britishmuseum: fetchBritishMuseumGetty, yale: fetchYale, bodleian: fetchBodleian,
-    nationalgallery: fetchNationalGalleryUk, tate: fetchTate
+    nationalgallery: fetchNationalGalleryUk, tate: fetchTate,
+    heidelberg: fetchHeidelberg,
+    mds: fetchMDS,
   };
 
   var sourcesToQuery;
@@ -737,8 +741,9 @@ async function doSearch({ themes: keys, count, source: src, onProgress, onPartia
     microFocus: microFocus,
     fewThemesMultiSystematic: !bulkRecallMode && !singleArchive && fewThemes,
     sectionQuickSystematic: !bulkRecallMode && !singleArchive && sectionQuick,
-    /** First N random/jitter term draws use anchors only (single-archive thin-start). */
-    anchorWarmupDraws: singleArchive && !bulkRecallMode ? 3 : 0,
+    /** First N random/jitter term draws use anchors only (single-archive thin-start; section row: jitter hits expanded pool less). */
+    anchorWarmupDraws:
+      singleArchive && !bulkRecallMode ? 3 : !singleArchive && sectionQuick && !bulkRecallMode ? 5 : 0,
   });
   sampler.setKeys(keys);
   // Every run: shuffled merged term pools + systematic cursors so all modes (single/multi archive,
@@ -822,19 +827,113 @@ async function doSearch({ themes: keys, count, source: src, onProgress, onPartia
     historicalThemes: HISTORICAL_THEMES,
     recentUrlKeys: recentUrlSet,
     getRelaxFlags: function() {
-      return { relaxMultiFill: relaxMultiFill, desperateMode: desperateMode };
+      var tb = typeof totalBuckets === 'function' ? totalBuckets() : 0;
+      // Section-wide: skipRelevance P1 still ends in isRelevant() when token/glossary bridges miss — museum
+      // metadata often lacks niche query phrases → tens of seconds with pool 0. Accept ranked API rows once
+      // common filters passed; tighten again after the pool has enough rows to diversify.
+      var zeroPoolRelevanceBypass =
+        sectionQuick &&
+        !singleArchive &&
+        !bulkRecallMode &&
+        tb < 14 &&
+        (Date.now() - _searchT0) > 400;
+      return {
+        relaxMultiFill: relaxMultiFill,
+        desperateMode: desperateMode,
+        zeroPoolRelevanceBypass: zeroPoolRelevanceBypass,
+      };
     },
   });
   var buckets = pool.buckets;
   var seen = pool.seen;
   var poolStats = pool.poolStats;
-
+  /** Append-only accepted rows for SSE — `assembleResults` can stop growing under caps while the pool still grows. */
+  var streamRowsInOrder = [];
+  var lastPartialLen = 0;
+  /** Rows already bundled into progress `streamPeek` (separate from partial SSE ack). */
+  var lastProgressPeekIdx = 0;
+  /** Rows per SSE `partial` chunk — keep moderate so each line stays parseable. */
+  var STREAM_PARTIAL_BITE = 14;
+  /** How many bites to push synchronously per flushStreamPartials call (avoid 100+ setImmediate rounds for deep pools). */
+  var STREAM_PARTIAL_SYNC_ROUNDS = 32;
+  function streamRowStableKey(w) {
+    if (!w || typeof w !== 'object') return '';
+    var u = (w.downloadUrl || w.thumbnailUrl) ? String(w.downloadUrl || w.thumbnailUrl) : '';
+    var fp = u ? imageUrlFingerprint(u) : '';
+    if (fp) return fp;
+    return cleanUrl(u).toLowerCase().split('?')[0];
+  }
+  /**
+   * Keep `streamRowsInOrder` aligned with the live pool — if this list falls behind `totalBuckets`,
+   * SSE `partial` sends nothing while the UI still shows a growing pool (unacceptable).
+   */
+  function backfillStreamRowsForPartialIfNeeded() {
+    var tb = totalBuckets();
+    if (tb <= 0 || streamRowsInOrder.length >= tb) return;
+    var seen = Object.create(null);
+    var si;
+    var fk;
+    for (si = 0; si < streamRowsInOrder.length; si++) {
+      fk = streamRowStableKey(streamRowsInOrder[si]);
+      if (fk) seen[fk] = true;
+    }
+    var flat;
+    try {
+      flat = assembler.flatPreviewRows(tb);
+    } catch (e) {
+      flat = null;
+    }
+    if (flat && flat.length) {
+      var fj;
+      var wj;
+      var kj;
+      var nop = 0;
+      for (fj = 0; fj < flat.length && streamRowsInOrder.length < tb; fj++) {
+        wj = flat[fj];
+        kj = streamRowStableKey(wj);
+        if (!kj) kj = 'nop::' + String(nop++) + '::' + String(wj && wj.source);
+        if (seen[kj]) continue;
+        seen[kj] = true;
+        streamRowsInOrder.push(wj);
+      }
+    }
+    /** If preview failed but buckets have rows, walk buckets so streaming never stays empty. */
+    if (streamRowsInOrder.length < tb) {
+      var b = buckets;
+      var srcKeys = Object.keys(b).filter(function(s) {
+        return b[s] && b[s].length;
+      });
+      srcKeys.sort();
+      var ski;
+      var bi;
+      var w;
+      var k2;
+      var n2 = 0;
+      for (ski = 0; ski < srcKeys.length && streamRowsInOrder.length < tb; ski++) {
+        var arr = b[srcKeys[ski]];
+        for (bi = 0; bi < arr.length && streamRowsInOrder.length < tb; bi++) {
+          w = arr[bi];
+          if (!w) continue;
+          k2 = streamRowStableKey(w);
+          if (!k2) k2 = 'walk::' + srcKeys[ski] + '::' + String(n2++);
+          if (seen[k2]) continue;
+          seen[k2] = true;
+          streamRowsInOrder.push(w);
+        }
+      }
+    }
+  }
   function bucketAdd(w, themeKey, term, skipRelevance, fetcherFn) {
     var before = pool.totalBuckets();
     if (fetcherFn && fetcherFn.name) w._fetcherName = fetcherFn.name;
     pool.add(w, themeKey, term, skipRelevance);
-    if (fetcherFn && fetcherFn.name && pool.totalBuckets() > before) {
-      fetcherContributed[fetcherFn.name] = true;
+    if (pool.totalBuckets() > before) {
+      streamRowsInOrder.push(w);
+      // SSE only — incremental bites in flushStreamPartials (do not sync-dump hundreds of rows at once).
+      flushStreamPartials();
+      if (fetcherFn && fetcherFn.name) {
+        fetcherContributed[fetcherFn.name] = true;
+      }
     }
   }
   function totalBuckets() {
@@ -896,6 +995,58 @@ async function doSearch({ themes: keys, count, source: src, onProgress, onPartia
     }
   }
 
+  function pickRowStreamLite(w) {
+    if (!w || typeof w !== 'object') return null;
+    var dl = w.downloadUrl || w.imageUrl || w.thumbnailUrl || w.imgUrl || w.url || w.previewUrl || '';
+    var th = w.thumbnailUrl || w.thumbnail || w.thumbUrl || w.smallUrl || dl || '';
+    return {
+      downloadUrl: dl,
+      thumbnailUrl: th,
+      sourceUrl: w.sourceUrl || w.objectUrl || w.link || '',
+      source: w.source,
+      title: String(w.title != null ? w.title : '').slice(0, 800),
+      artist: String(w.artist != null ? w.artist : '').slice(0, 400),
+      date: w.date == null ? '' : String(w.date),
+      description: String(w.description != null ? w.description : '').slice(0, 1200),
+      _themeLabel: w._themeLabel,
+      _theme: w._theme,
+      _searchTerm: w._searchTerm,
+    };
+  }
+  /** Progress `streamPeek` only — no description (huge JSON was stalling/breaking SSE before thumbnails). */
+  function pickRowStreamPeek(w) {
+    if (!w || typeof w !== 'object') return null;
+    var dl = w.downloadUrl || w.imageUrl || w.thumbnailUrl || w.imgUrl || w.url || w.previewUrl || '';
+    var th = w.thumbnailUrl || w.thumbnail || w.thumbUrl || w.smallUrl || dl || '';
+    return {
+      downloadUrl: dl,
+      thumbnailUrl: th,
+      sourceUrl: w.sourceUrl || w.objectUrl || w.link || '',
+      source: w.source,
+      title: String(w.title != null ? w.title : '').slice(0, 400),
+      artist: String(w.artist != null ? w.artist : '').slice(0, 200),
+      date: w.date == null ? '' : String(w.date),
+      description: '',
+      _themeLabel: w._themeLabel,
+      _theme: w._theme,
+      _searchTerm: w._searchTerm,
+    };
+  }
+  /** Bundle thumbnails into progress events so the Discover UI paints even if standalone `partial` SSE is delayed or buffered. */
+  function attachStreamPeek() {
+    backfillStreamRowsForPartialIfNeeded();
+    var n = streamRowsInOrder.length;
+    if (lastProgressPeekIdx >= n) return null;
+    var take = Math.min(32, n - lastProgressPeekIdx);
+    var slice = streamRowsInOrder.slice(lastProgressPeekIdx, lastProgressPeekIdx + take);
+    lastProgressPeekIdx += take;
+    var out = [];
+    for (var pi = 0; pi < slice.length; pi++) {
+      var pr = pickRowStreamPeek(slice[pi]);
+      if (pr) out.push(pr);
+    }
+    return out.length ? out : null;
+  }
   var progress = createSearchProgress({
     onProgress: onProgress,
     searchT0: _searchT0,
@@ -905,6 +1056,7 @@ async function doSearch({ themes: keys, count, source: src, onProgress, onPartia
     totalBuckets: totalBuckets,
     THEMES: THEMES,
     queryTermAuditMax: 260,
+    attachStreamPeek: attachStreamPeek,
   });
   var queryTermAudit = progress.queryTermAudit;
   var nextQuerySeq = progress.nextQuerySeq;
@@ -912,6 +1064,11 @@ async function doSearch({ themes: keys, count, source: src, onProgress, onPartia
   var emitProgressBase = progress.emitProgress;
   var emitProgress = function(fn_, themeKey, termStr, added, querySeq, ingestMeta) {
     recordTermQueryOutcome(themeKey, termStr, fn_ && fn_.name ? fn_.name : '', added, ingestMeta);
+    var tb = totalBuckets();
+    // Partial SSE first (small bites) so the grid paints before the progress line + streamPeek JSON.
+    if (tb > 0) {
+      flushStreamPartials();
+    }
     return emitProgressBase.call(progress, fn_, themeKey, termStr, added, querySeq, ingestMeta);
   };
 
@@ -996,8 +1153,15 @@ async function doSearch({ themes: keys, count, source: src, onProgress, onPartia
       var poolStillCriticallyLow = totalBuckets() < Math.max(10, Math.ceil(count * 0.22));
       var manyThemesStillBare = sectionBootstrap
         && (keys.length - countThemesWithPoolRows()) >= Math.max(4, Math.ceil(N * 0.3));
+      // If we require !manyThemesStillBare here, section-wide runs hit the opposite case first:
+      // almost every theme is bare → diversity guard blocks fast-first → rotSources fans out to
+      // Tate/Europeana/shuffled museums → pool stays tiny for 20–40s. Allow fast-first until the
+      // pool has a minimal liftoff (same scale as "critically low").
+      var sectionLiftoffMin = Math.max(12, Math.ceil(count * 0.18));
+      var fastFirstOkInSection =
+        !manyThemesStillBare || totalBuckets() < sectionLiftoffMin;
       if ((wideMulti && elapsed < 12000 && totalBuckets() < Math.max(count * 1.1, count + 12))
-        || (sectionBootstrap && elapsed < 18000 && poolStillCriticallyLow && !manyThemesStillBare)) {
+        || (sectionBootstrap && elapsed < 24000 && poolStillCriticallyLow && fastFirstOkInSection)) {
         var limit = (N >= 96) ? 10 : (N >= 40) ? 12 : (N >= 16) ? 14 : 16;
         var keepByName = Object.create(null);
         for (var fi = 0; fi < FAST_SOURCE_ORDER.length && Object.keys(keepByName).length < limit; fi++) {
@@ -1345,7 +1509,8 @@ async function doSearch({ themes: keys, count, source: src, onProgress, onPartia
     lrThemeSkipAt = Math.max(lrThemeSkipAt, Math.min(40, needPerTheme * 6 + Math.ceil(count / 3)));
   }
 
-  var lastPartialLen = 0;
+  /** When streaming (onPartial set), periodic pump so thumbnails flush even if add/emit paths miss a beat. */
+  var _partialStreamPumpIv = null;
   var _gridReadyEmitted = false;
   // First satisfied multi-archive slice (optional). Single-archive / bulk still freeze for stable UI; otherwise
   // `buildSearchResult` prefers a final `assembleResults` from the full pool so late sources improve diversity.
@@ -1403,6 +1568,15 @@ async function doSearch({ themes: keys, count, source: src, onProgress, onPartia
       } else {
         allResults = fresh;
       }
+    }
+    // If diversity rules / caps left assembly empty while the pool has rows, still return a preview grid
+    // (Discover streamed these via partials; an empty `done` was wiping the client UI).
+    var _tbFallback = totalBuckets();
+    if ((!allResults || !allResults.length) && _tbFallback > 0 && typeof assembler.flatPreviewRows === 'function') {
+      try {
+        var _prev = assembler.flatPreviewRows(Math.min(count, _tbFallback));
+        if (_prev && _prev.length) allResults = _prev;
+      } catch (_e) {}
     }
     var finalSrcs = Object.create(null);
     allResults.forEach(function(w) {
@@ -1571,6 +1745,10 @@ async function doSearch({ themes: keys, count, source: src, onProgress, onPartia
   }
 
   function doneResult() {
+    if (_partialStreamPumpIv) {
+      try { clearInterval(_partialStreamPumpIv); } catch (e) {}
+      _partialStreamPumpIv = null;
+    }
     setBulkDesperateRelax(false);
     if (traceApi) clearApiDebugSink();
     setSearchAbortSignal(null);
@@ -1581,26 +1759,84 @@ async function doSearch({ themes: keys, count, source: src, onProgress, onPartia
     return buildSearchResult();
   }
 
+  /** Push new pool rows to SSE only — never call assembleResults (that ran after every row and blocked the loop for large pools). */
+  function flushStreamPartials() {
+    if (totalBuckets() === 0) return;
+    backfillStreamRowsForPartialIfNeeded();
+    if (lastPartialLen > streamRowsInOrder.length) lastPartialLen = 0;
+    lastPartialLen = Math.min(lastPartialLen, streamRowsInOrder.length);
+    if (!onPartial) return;
+    var round = 0;
+    var streamCap;
+    var pending;
+    var take;
+    var deltaStream;
+    var ack;
+    while (round < STREAM_PARTIAL_SYNC_ROUNDS) {
+      streamCap = streamRowsInOrder.length;
+      pending = streamCap - lastPartialLen;
+      if (pending <= 0) return;
+      take = Math.min(STREAM_PARTIAL_BITE, pending);
+      deltaStream = streamRowsInOrder.slice(lastPartialLen, lastPartialLen + take);
+      if (deltaStream.length === 0) return;
+      try {
+        ack = onPartial(deltaStream);
+        if (typeof ack === 'number' && ack >= 0 && Number.isFinite(ack)) {
+          lastPartialLen = ack;
+        }
+      } catch (e) {
+        if (typeof console !== 'undefined' && console.error) console.error('[doSearch] onPartial failed', e);
+        return;
+      }
+      round++;
+    }
+    if (lastPartialLen < streamRowsInOrder.length) {
+      setImmediate(function() {
+        try {
+          flushStreamPartials();
+        } catch (e2) {
+          if (typeof console !== 'undefined' && console.error) console.error('[doSearch] flushStreamPartials drain', e2);
+        }
+      });
+    }
+  }
+
   /** @returns {boolean} true when resultsSatisfied (same bar as final `done`) — caller may return doneResult() */
   function emitPartialIfBetter() {
     if (totalBuckets() === 0) return false;
-    // Do not shuffle buckets here: shuffling between partials reorders round-robin output and refreshes the UI.
-    var partial = assembleResults(count);
-    var fullAndDiverse = resultsSatisfied(partial);
-    if (fullAndDiverse) {
-      if (singleArchive || bulkRecallMode || multiArchiveOkToShortCircuit()) {
-        frozenGrid = partial.slice();
+    flushStreamPartials();
+    var partial = [];
+    var fullAndDiverse = false;
+    try {
+      partial = assembleResults(count);
+      if (partial.length === 0 && totalBuckets() > 0 && typeof assembler.flatPreviewRows === 'function') {
+        partial = assembler.flatPreviewRows(Math.min(count, totalBuckets()));
       }
-      if (onGridReady && !_gridReadyEmitted) {
-        _gridReadyEmitted = true;
-        onGridReady(buildSearchResult());
+      fullAndDiverse = resultsSatisfied(partial);
+      if (fullAndDiverse) {
+        if (singleArchive || bulkRecallMode || multiArchiveOkToShortCircuit()) {
+          frozenGrid = partial.slice();
+        }
+        if (onGridReady && !_gridReadyEmitted) {
+          _gridReadyEmitted = true;
+          onGridReady(buildSearchResult());
+        }
       }
-    }
-    if (onPartial && partial.length > lastPartialLen) {
-      lastPartialLen = partial.length;
-      onPartial(partial);
+    } catch (e) {
+      if (typeof console !== 'undefined' && console.error) console.error('[doSearch] emitPartialIfBetter assembly', e);
     }
     return fullAndDiverse;
+  }
+
+  if (onPartial) {
+    _partialStreamPumpIv = setInterval(function() {
+      if (totalBuckets() <= 0) return;
+      try {
+        flushStreamPartials();
+      } catch (e) {
+        if (typeof console !== 'undefined' && console.error) console.error('[doSearch] partial pump', e);
+      }
+    }, 16);
   }
 
   var stopEarly = false;

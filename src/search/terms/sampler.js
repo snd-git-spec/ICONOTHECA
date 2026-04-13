@@ -195,7 +195,14 @@ class TermSampler {
     Object.keys(this._bulkSysOrder).forEach(function(k) {
       var ord = self._bulkSysOrder[k];
       if (!ord || !ord.length) return;
-      self._bulkSysIdx[k] = Math.floor(Math.random() * ord.length);
+      // Section-wide: a uniform random start often lands on long niche lines (0-hit APIs for tens of seconds).
+      // Bias toward the anchor-heavy prefix; systematic walk still covers the full list over rounds.
+      if (self._sectionQuickSystematic) {
+        var prefix = Math.max(24, Math.ceil(ord.length * 0.12));
+        self._bulkSysIdx[k] = Math.floor(Math.random() * Math.min(prefix, ord.length));
+      } else {
+        self._bulkSysIdx[k] = Math.floor(Math.random() * ord.length);
+      }
     });
   }
 

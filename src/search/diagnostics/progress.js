@@ -13,6 +13,7 @@ const { sourceLabelFor, mergedSourceCountsForProgress } = require('../orchestrat
  * @param {function(): number} opts.totalBuckets
  * @param {object} opts.THEMES — from config/themes (themeKey → { label })
  * @param {number} [opts.queryTermAuditMax]
+ * @param {function(): object[]|null|undefined} [opts.attachStreamPeek] — optional rows to embed so the UI can paint before / without separate partial SSE
  */
 function createSearchProgress(opts) {
   var queryTermAudit = [];
@@ -103,6 +104,14 @@ function createSearchProgress(opts) {
       payload.theme = THEMES[themeKey] && THEMES[themeKey].label ? THEMES[themeKey].label : themeKey;
       payload.themeKey = themeKey;
       payload.term = termStr != null && termStr !== '' ? String(termStr) : '';
+    }
+    if (typeof opts.attachStreamPeek === 'function') {
+      try {
+        var peek = opts.attachStreamPeek();
+        if (peek && peek.length) payload.streamPeek = peek;
+      } catch (_e) {
+        /* optional — never break progress */
+      }
     }
     onProgress(payload);
   }

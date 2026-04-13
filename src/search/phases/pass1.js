@@ -82,7 +82,7 @@ async function runPass1Rounds(ctx) {
     var chunkSz = chunkSzMicroMulti
       || ((!singleArchive && ultraFocus) ? 36
       : (microFocus || (fewThemes && N <= 4)) ? 10
-      : sectionQuick ? 56
+      : sectionQuick ? 96
       : (singleArchive && N <= 64 ? 40 : (multiWideChunk ? 40 : 18)));
     if (p1tasks.length > chunkSz) {
       if (await runTasksChunked(p1tasks, CONCURRENCY, chunkSz)) return true;

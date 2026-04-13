@@ -9,6 +9,11 @@
 const AUTHORITATIVE_EXTENDED_KEYS = new Set([
   'alchemy',
   'alchemy_world',
+  // Pacific themes — per-theme/*.js fully replaces stale themes.js terms
+  'polynesian',
+  'melanesian',
+  'aboriginal',
+  'micronesian',
 ]);
 
 module.exports = { AUTHORITATIVE_EXTENDED_KEYS };

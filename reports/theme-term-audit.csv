@@ -1,490 +1,490 @@
 key,group,perFileTerms,mergedTerms,mustMatchCount,hasWikimediaCategories,riskScore,gapTo200,hasJsonOverride
-abakua,AFRICAN & DIASPORIC,200,200,4,no,65,0,no
-aboriginal,PACIFIC & OCEANIA,200,200,41,yes,0,0,no
-aboriginal_expanded,PACIFIC & OCEANIA,200,200,4,no,65,0,no
-abstract_expressionism,ART HISTORICAL,200,200,4,no,65,0,no
-academic,ART HISTORICAL,200,200,11,no,20,0,no
-ad_reinhardt,ESOTERIC & OCCULT,200,200,4,no,65,0,no
-afam_vernacular,AFRICAN & DIASPORIC,200,200,4,no,65,0,no
-african_mythology,MYTHOLOGY & SYMBOLISM,200,200,29,no,9,0,no
-afro_brazilian,FOLK MAGIC & SHAMANISM,200,200,14,no,18,0,no
-agnes_martin_spiritual,ESOTERIC & OCCULT,200,200,4,no,65,0,no
+abakua,AFRICAN & DIASPORIC,200,261,4,no,65,0,yes
+aboriginal,PACIFIC & OCEANIA,200,273,41,yes,0,0,yes
+aboriginal_expanded,PACIFIC & OCEANIA,200,272,4,no,65,0,yes
+abstract_expressionism,ART HISTORICAL,200,273,4,no,65,0,yes
+academic,ART HISTORICAL,311,265,11,no,20,0,yes
+ad_reinhardt,ESOTERIC & OCCULT,200,270,4,no,65,0,yes
+afam_vernacular,AFRICAN & DIASPORIC,200,272,4,no,65,0,yes
+african_mythology,MYTHOLOGY & SYMBOLISM,589,264,29,no,9,0,yes
+afro_brazilian,FOLK MAGIC & SHAMANISM,724,269,14,no,18,0,yes
+agnes_martin_spiritual,ESOTERIC & OCCULT,278,263,4,no,65,0,yes
 alchemy,ESOTERIC & OCCULT,521,521,28,yes,5,0,no
-alchemy_byzantine,ESOTERIC & OCCULT,200,200,4,no,65,0,no
-alchemy_chinese,ESOTERIC & OCCULT,200,200,3,no,67,0,no
-alchemy_indian,ESOTERIC & OCCULT,200,200,4,no,65,0,no
-alchemy_islamic,ESOTERIC & OCCULT,200,200,4,no,65,0,no
-alchemy_women,ESOTERIC & OCCULT,200,200,11,no,20,0,no
+alchemy_byzantine,ESOTERIC & OCCULT,888,265,4,no,65,0,yes
+alchemy_chinese,ESOTERIC & OCCULT,200,988,3,no,67,0,yes
+alchemy_indian,ESOTERIC & OCCULT,200,756,4,no,65,0,yes
+alchemy_islamic,ESOTERIC & OCCULT,200,264,4,no,65,0,yes
+alchemy_women,ESOTERIC & OCCULT,200,260,11,no,20,0,yes
 alchemy_world,ESOTERIC & OCCULT,200,200,10,no,22,0,no
-alevi,EASTERN RELIGIONS,200,200,4,no,65,0,no
-allegory,MYTHOLOGY & SYMBOLISM,273,273,27,no,9,0,no
-amazonian,INDIGENOUS AMERICAS,200,200,41,yes,0,0,no
-amazonian_expanded,INDIGENOUS AMERICAS,200,200,4,no,65,0,no
-anatomy,NATURAL & SCIENTIFIC,293,293,34,yes,5,0,no
-ancestral_pueblo,INDIGENOUS AMERICAS,200,200,4,no,65,0,no
-ancient_egypt,ANCIENT & CLASSICAL,417,417,62,no,4,0,no
-ancient_greek,ANCIENT & CLASSICAL,253,253,53,no,4,0,no
-ancient_roman,ANCIENT & CLASSICAL,200,200,46,no,4,0,no
-andalusian_moorish,WORLD RELIGIONS & SPIRITUAL TRADITIONS,200,200,6,no,44,0,no
-andean,INDIGENOUS AMERICAS,200,200,39,no,4,0,no
-andean_expanded,INDIGENOUS AMERICAS,200,200,4,no,65,0,no
-andean_folk_catholicism,ESOTERIC & OCCULT,200,200,4,no,65,0,no
-animation,RITUAL & EPHEMERA,200,200,4,no,65,0,no
-anthroposophy,ESOTERIC & OCCULT,200,200,10,no,22,0,no
-anthroposophy_expanded,ESOTERIC & OCCULT,200,200,4,no,65,0,no
-apocalypse,MANUSCRIPTS & BOOKS,200,200,17,yes,14,0,no
-apocalypse_eschatology,MYTHOLOGY & SYMBOLISM,200,200,24,no,9,0,no
-appalachian_folk,ESOTERIC & OCCULT,200,200,4,no,65,0,no
-aquatint_expanded,PRINTS & GRAPHICS,200,200,3,no,67,0,no
-arara,AFRICAN & DIASPORIC,200,200,4,no,65,0,no
-architectural_drawing,ARCHITECTURE & DECORATIVE ARTS,200,200,5,no,46,0,no
-armenian_expanded,ABRAHAMIC RELIGIONS,200,200,4,no,65,0,no
-art_deco,ART HISTORICAL,200,200,2,no,69,0,no
-art_nouveau,ART HISTORICAL,221,221,32,yes,5,0,no
-art_nouveau_architecture,ARCHITECTURE & DECORATIVE ARTS,200,200,7,no,42,0,no
-arte_povera,ART HISTORICAL,200,200,3,no,67,0,no
-asante_akan,AFRICAN & DIASPORIC,200,200,6,no,44,0,no
-astrology,ESOTERIC & OCCULT,708,708,70,yes,0,0,no
-astrology_electional,ESOTERIC & OCCULT,200,200,4,no,65,0,no
-astrology_horary,ESOTERIC & OCCULT,200,200,4,no,65,0,no
-astrology_indian,ESOTERIC & OCCULT,200,200,4,no,65,0,no
-astrology_medical,ESOTERIC & OCCULT,200,200,4,no,65,0,no
-astrology_mundane,ESOTERIC & OCCULT,200,200,4,no,65,0,no
-astrology_tibetan,ESOTERIC & OCCULT,200,200,4,no,65,0,no
-asuka,ASIAN CIVILISATIONS,200,200,4,no,65,0,no
-austral_islands,PACIFIC & OCEANIA,200,200,2,no,69,0,no
-aztec_codices_expanded,MANUSCRIPTS & BOOKS,200,200,4,no,65,0,no
-bactrian,ASIAN CIVILISATIONS,200,200,19,no,9,0,no
-baekje,ASIAN CIVILISATIONS,200,200,4,no,65,0,no
-balinese_lontar,MANUSCRIPTS & BOOKS,200,200,4,no,65,0,no
-balkan_folk_magic,ESOTERIC & OCCULT,200,200,27,no,9,0,no
-ballet_design,RITUAL & EPHEMERA,200,200,4,no,65,0,no
-bangwa,AFRICAN & DIASPORIC,200,200,11,no,20,0,no
-barnett_newman,ESOTERIC & OCCULT,200,200,4,no,65,0,no
-baroque_expanded,ART HISTORICAL,200,200,4,no,65,0,no
-batuque,AFRICAN & DIASPORIC,200,200,4,no,65,0,no
-bauhaus,ART HISTORICAL,200,200,11,no,20,0,no
-benin_kingdom,AFRICAN & DIASPORIC,200,200,6,no,44,0,no
-bestiaries,MANUSCRIPTS & BOOKS,200,200,31,yes,5,0,no
-blake_series,PRINTS & GRAPHICS,200,200,3,no,67,0,no
-bon_expanded,EASTERN RELIGIONS,200,200,13,no,18,0,no
-botanical,NATURAL & SCIENTIFIC,300,300,37,yes,0,0,no
-brazilian_candomble_expanded,ESOTERIC & OCCULT,200,200,4,no,65,0,no
-brazilian_modernism,ART HISTORICAL,200,200,4,no,65,0,no
-brazilian_quimbanda,ESOTERIC & OCCULT,200,200,4,no,65,0,no
-brazilian_umbanda,ESOTERIC & OCCULT,200,200,24,no,9,0,no
-buddhist,EASTERN RELIGIONS,200,200,109,no,4,0,no
-buddhist_expanded,EASTERN RELIGIONS,200,200,4,no,65,0,no
-bura,AFRICAN & DIASPORIC,200,200,4,no,65,0,no
-burmese_parabaik_expanded,MANUSCRIPTS & BOOKS,200,200,4,no,65,0,no
-byzantine,ABRAHAMIC RELIGIONS,227,227,25,no,9,0,no
-calima,INDIGENOUS AMERICAS,200,200,37,no,4,0,no
-callot_series,PRINTS & GRAPHICS,200,200,4,no,65,0,no
-cambodian_palm_leaf,MANUSCRIPTS & BOOKS,200,200,4,no,65,0,no
-canseliet,ESOTERIC & OCCULT,200,200,4,no,65,0,no
-cao_dai,EASTERN RELIGIONS,200,200,2,no,69,0,no
-caribbean_spirit,FOLK MAGIC & SHAMANISM,200,200,14,no,18,0,no
-caroline_islands,PACIFIC & OCEANIA,200,200,13,no,18,0,no
-celtic,ANCIENT & CLASSICAL,200,200,43,yes,0,0,no
-celtic_mythology,MYTHOLOGY & SYMBOLISM,200,200,42,no,4,0,no
-central_african,AFRICAN & DIASPORIC,200,200,43,yes,0,0,no
-central_african_expanded,AFRICAN & DIASPORIC,200,200,4,no,65,0,no
-central_asian,ASIAN CIVILISATIONS,200,200,31,no,9,0,no
-ceramics_pottery,ARCHITECTURE & DECORATIVE ARTS,200,200,9,no,38,0,no
-ceremonial,ESOTERIC & OCCULT,302,302,19,yes,5,0,no
-ceremonial_expanded,ESOTERIC & OCCULT,200,200,4,no,65,0,no
-chamorro_expanded,PACIFIC & OCEANIA,200,200,4,no,65,0,no
-champa,ASIAN CIVILISATIONS,200,200,4,no,65,0,no
-chancay,INDIGENOUS AMERICAS,200,200,4,no,65,0,no
-chaos_magic,ESOTERIC & OCCULT,200,200,11,no,20,0,no
-childrens_book_illustration,"CARICATURE, SATIRE & ILLUSTRATION",200,200,6,no,44,0,no
-chinchorro,INDIGENOUS AMERICAS,200,200,4,no,65,0,no
-chinese,ASIAN CIVILISATIONS,216,216,31,no,9,0,no
-chinese_buddhist,MANUSCRIPTS & BOOKS,200,200,4,no,65,0,no
-chinese_mythology,MYTHOLOGY & SYMBOLISM,200,200,29,no,9,0,no
-chivalric,MANUSCRIPTS & BOOKS,200,200,25,no,9,0,no
-chorrera,INDIGENOUS AMERICAS,200,200,4,no,65,0,no
-church_of_satan,ESOTERIC & OCCULT,200,200,27,no,9,0,no
-ciboney,INDIGENOUS AMERICAS,200,200,4,no,65,0,no
-collotype,PRINTS & GRAPHICS,200,200,3,no,67,0,no
-colonial_imagery,TRAVEL & EXPLORATION,200,200,5,no,46,0,no
-color_field,ART HISTORICAL,200,200,11,no,20,0,no
-conceptual_art,ART HISTORICAL,200,200,4,no,65,0,no
-constructivism,ART HISTORICAL,200,200,4,no,65,0,no
-cook_islands,PACIFIC & OCEANIA,200,200,11,no,20,0,no
-coptic_expanded,ABRAHAMIC RELIGIONS,200,200,4,no,65,0,no
-coronation_ceremony,RITUAL & EPHEMERA,200,200,4,no,65,0,no
-cosmological_diagrams,MYTHOLOGY & SYMBOLISM,200,200,32,no,9,0,no
-cuban_santeria_expanded,ESOTERIC & OCCULT,200,200,4,no,65,0,no
-cubism,ART HISTORICAL,200,200,4,no,65,0,no
-czech_symbolism,ART HISTORICAL,200,200,4,no,65,0,no
-dada,ART HISTORICAL,200,200,4,no,65,0,no
-daguerreotype,PHOTOGRAPHY,200,200,9,no,38,0,no
-dai_viet,ASIAN CIVILISATIONS,200,200,4,no,65,0,no
-de_stijl,ART HISTORICAL,200,200,4,no,65,0,no
-demonology,ESOTERIC & OCCULT,369,369,22,yes,5,0,no
-demonology_black_pullet,ESOTERIC & OCCULT,200,200,2,no,69,0,no
-demonology_grand_grimoire,ESOTERIC & OCCULT,200,200,4,no,65,0,no
-demonology_grimorium_verum,ESOTERIC & OCCULT,200,200,2,no,69,0,no
-demonology_red_dragon,ESOTERIC & OCCULT,200,200,3,no,67,0,no
-demonology_san_cipriano,ESOTERIC & OCCULT,200,200,3,no,67,0,no
-dental_illustration,NATURAL & SCIENTIFIC,200,200,4,no,65,0,no
-diaguita,INDIGENOUS AMERICAS,200,200,4,no,65,0,no
-diaspora,AFRICAN & DIASPORIC,255,255,93,yes,0,0,no
-digital_art,ART HISTORICAL,200,200,4,no,65,0,no
-discordian,ESOTERIC & OCCULT,200,200,4,no,65,0,no
-divination,ESOTERIC & OCCULT,232,232,30,yes,5,0,no
-djenne,AFRICAN & DIASPORIC,200,200,4,no,65,0,no
-documentary_photography,PHOTOGRAPHY,200,200,8,no,40,0,no
-dragon_serpent,MYTHOLOGY & SYMBOLISM,200,200,28,no,9,0,no
-druze,EASTERN RELIGIONS,200,200,16,no,18,0,no
-durer_passion,PRINTS & GRAPHICS,200,200,4,no,65,0,no
-dutch_golden_age,"PORTRAITURE, LANDSCAPE & GENRE",200,200,5,no,46,0,no
-early_cinema,RITUAL & EPHEMERA,200,200,4,no,65,0,no
-early_japanese,ASIAN CIVILISATIONS,200,200,8,no,40,0,no
-early_renaissance,ART HISTORICAL,200,200,4,no,65,0,no
-edo,ASIAN CIVILISATIONS,200,200,14,no,18,0,no
-egyptian_mythology,MYTHOLOGY & SYMBOLISM,200,200,41,no,4,0,no
-eliphas_levi_expanded,ESOTERIC & OCCULT,200,200,4,no,65,0,no
-emblem,PRINTS & GRAPHICS,200,200,29,yes,5,0,no
-emma_kunz,ESOTERIC & OCCULT,200,200,4,no,65,0,no
-engraving,PRINTS & GRAPHICS,517,517,23,yes,5,0,no
-enochian,ESOTERIC & OCCULT,200,200,26,no,9,0,no
-ensor_series,PRINTS & GRAPHICS,200,200,4,no,65,0,no
-entomology_expanded,NATURAL & SCIENTIFIC,200,200,4,no,65,0,no
-ephemera,RITUAL & EPHEMERA,200,200,4,no,65,0,no
-epidemiological_illustration,NATURAL & SCIENTIFIC,200,200,4,no,65,0,no
-etching_revival,PRINTS & GRAPHICS,200,200,4,no,65,0,no
-ethiopian_expanded,ABRAHAMIC RELIGIONS,200,200,4,no,65,0,no
-ethnographic_illustration,TRAVEL & EXPLORATION,1103,1103,104,no,4,0,no
-ethnographic_photography,PHOTOGRAPHY,200,200,7,no,42,0,no
-etruscan,ANCIENT & CLASSICAL,200,200,27,no,9,0,no
-eurasian_steppe,ANCIENT & CLASSICAL,200,200,7,no,42,0,no
-european_folk_magic,FOLK MAGIC & SHAMANISM,200,200,31,no,9,0,no
-evola,ESOTERIC & OCCULT,200,200,4,no,65,0,no
-experimental_film,RITUAL & EPHEMERA,200,200,4,no,65,0,no
-expressionism,ART HISTORICAL,200,200,15,no,18,0,no
-faerie_art,MYTHOLOGY & SYMBOLISM,200,200,31,no,9,0,no
-fairy_tale_illustration,"CARICATURE, SATIRE & ILLUSTRATION",200,200,6,no,44,0,no
-fauvism,ART HISTORICAL,200,200,4,no,65,0,no
-festival_design,RITUAL & EPHEMERA,200,200,4,no,65,0,no
-fijian,PACIFIC & OCEANIA,200,200,13,no,18,0,no
-filipino_baybayin,MANUSCRIPTS & BOOKS,200,200,4,no,65,0,no
-filipino_folk_catholicism,ESOTERIC & OCCULT,200,200,22,no,9,0,no
-finnish_folk_magic_expanded,ESOTERIC & OCCULT,200,200,3,no,67,0,no
-fireworks_display,RITUAL & EPHEMERA,200,200,4,no,65,0,no
-flaxman_series,PRINTS & GRAPHICS,200,200,4,no,65,0,no
-flemish_baroque,"PORTRAITURE, LANDSCAPE & GENRE",200,200,5,no,46,0,no
-fluxus,ART HISTORICAL,200,200,4,no,65,0,no
-forensic_illustration,NATURAL & SCIENTIFIC,200,200,4,no,65,0,no
-freemasonry,ESOTERIC & OCCULT,275,275,21,yes,5,0,no
-fremont,INDIGENOUS AMERICAS,200,200,4,no,65,0,no
-fulcanelli,ESOTERIC & OCCULT,200,200,4,no,65,0,no
-funeral_decoration,RITUAL & EPHEMERA,200,200,4,no,65,0,no
-funerary,RITUAL & EPHEMERA,200,200,32,yes,5,0,no
-futurism,ART HISTORICAL,200,200,4,no,65,0,no
-gaga,AFRICAN & DIASPORIC,200,200,4,no,65,0,no
-gambier_islands,PACIFIC & OCEANIA,200,200,3,no,67,0,no
-garden_illustration,"PORTRAITURE, LANDSCAPE & GENRE",200,200,4,no,65,0,no
-gaya,ASIAN CIVILISATIONS,200,200,18,no,9,0,no
-gnostic,ESOTERIC & OCCULT,960,960,40,yes,0,0,no
-goguryeo,ASIAN CIVILISATIONS,200,200,4,no,65,0,no
-golden_dawn_expanded,ESOTERIC & OCCULT,200,200,2,no,69,0,no
-golden_horde,ANCIENT & CLASSICAL,200,200,3,no,67,0,no
-gothic_expanded,ABRAHAMIC RELIGIONS,200,200,4,no,65,0,no
-goya_series_expanded,PRINTS & GRAPHICS,200,200,4,no,65,0,no
-great_goddess,MYTHOLOGY & SYMBOLISM,200,200,23,no,9,0,no
-greco_bactrian,ANCIENT & CLASSICAL,200,200,4,no,65,0,no
-greek_folk_magic,ESOTERIC & OCCULT,200,200,13,no,18,0,no
-grimoires,ESOTERIC & OCCULT,200,200,13,no,18,0,no
-group_of_seven,ART HISTORICAL,200,200,10,no,22,0,no
-guarani,INDIGENOUS AMERICAS,200,200,4,no,65,0,no
-guatemalan_costumbre,ESOTERIC & OCCULT,200,200,4,no,65,0,no
-guenon,ESOTERIC & OCCULT,200,200,4,no,65,0,no
-gullah_gullah,ESOTERIC & OCCULT,200,200,4,no,65,0,no
-haggadah,MANUSCRIPTS & BOOKS,200,200,4,no,65,0,no
-haitian_vodou_expanded,ESOTERIC & OCCULT,200,200,14,no,18,0,no
-hawaiian_expanded,PACIFIC & OCEANIA,200,200,23,no,9,0,no
-hebrew_manuscripts,MANUSCRIPTS & BOOKS,200,200,10,no,22,0,no
-heian,ASIAN CIVILISATIONS,200,200,13,no,18,0,no
-heidelberg,ART HISTORICAL,200,200,4,no,65,0,no
-heraldry,MYTHOLOGY & SYMBOLISM,200,200,15,no,18,0,no
-hermetic,ESOTERIC & OCCULT,309,309,23,yes,5,0,no
-hero_journey,MYTHOLOGY & SYMBOLISM,200,200,25,no,9,0,no
-herpetology,NATURAL & SCIENTIFIC,200,200,4,no,65,0,no
-high_renaissance,ART HISTORICAL,200,200,11,no,20,0,no
-hilma_af_klint,ESOTERIC & OCCULT,200,200,2,no,69,0,no
-himalayan,ASIAN CIVILISATIONS,200,200,19,no,9,0,no
-hindu,EASTERN RELIGIONS,200,200,47,no,4,0,no
-hindu_expanded,EASTERN RELIGIONS,200,200,4,no,65,0,no
-hindu_mythology,MYTHOLOGY & SYMBOLISM,200,200,35,no,4,0,no
-historical_fashion,FASHION & COSTUME,200,200,4,no,65,0,no
-historical_portraiture,"PORTRAITURE, LANDSCAPE & GENRE",200,200,4,no,65,0,no
-hogarth_series,PRINTS & GRAPHICS,200,200,3,no,67,0,no
-hohokam,INDIGENOUS AMERICAS,200,200,4,no,65,0,no
-hungarian_folk_magic,ESOTERIC & OCCULT,200,200,13,no,18,0,no
-hungarian_symbolism,ART HISTORICAL,200,200,4,no,65,0,no
-hunnic,ANCIENT & CLASSICAL,200,200,4,no,65,0,no
-ichthyology,NATURAL & SCIENTIFIC,200,200,4,no,65,0,no
-iconography,MYTHOLOGY & SYMBOLISM,470,470,42,no,4,0,no
-igbo_ukwu,AFRICAN & DIASPORIC,200,200,3,no,67,0,no
-indo_greek,ANCIENT & CLASSICAL,200,200,4,no,65,0,no
-installation_art,ART HISTORICAL,200,200,3,no,67,0,no
-insular,ABRAHAMIC RELIGIONS,200,200,4,no,65,0,no
-international_gothic,ABRAHAMIC RELIGIONS,200,200,2,no,69,0,no
-islamic,EASTERN RELIGIONS,200,200,39,no,4,0,no
-islamic_architecture,ARCHITECTURE & DECORATIVE ARTS,200,200,6,no,44,0,no
-islamic_expanded,EASTERN RELIGIONS,200,200,4,no,65,0,no
-jain,EASTERN RELIGIONS,212,212,28,no,9,0,no
-jain_expanded,EASTERN RELIGIONS,200,200,4,no,65,0,no
-japanese,ASIAN CIVILISATIONS,200,200,45,no,4,0,no
-japanese_mythology,MYTHOLOGY & SYMBOLISM,200,200,35,no,4,0,no
-japanese_nara_ehon,MANUSCRIPTS & BOOKS,200,200,4,no,65,0,no
-javanese,ASIAN CIVILISATIONS,200,200,4,no,65,0,no
-javanese_lontar,MANUSCRIPTS & BOOKS,200,200,4,no,65,0,no
-jewish,ABRAHAMIC RELIGIONS,200,200,8,no,40,0,no
-jurchen,ASIAN CIVILISATIONS,200,200,4,no,65,0,no
-kabbalah,ABRAHAMIC RELIGIONS,377,377,66,yes,0,0,no
-kamakura,ASIAN CIVILISATIONS,200,200,10,no,22,0,no
-ketubah,MANUSCRIPTS & BOOKS,200,200,4,no,65,0,no
-khazar,ANCIENT & CLASSICAL,200,200,4,no,65,0,no
-khitai,ASIAN CIVILISATIONS,200,200,18,no,9,0,no
-khmer,ASIAN CIVILISATIONS,200,200,4,no,65,0,no
-khotanese,ASIAN CIVILISATIONS,200,200,13,no,18,0,no
-kiribati,PACIFIC & OCEANIA,200,200,12,no,18,0,no
-kish,AFRICAN & DIASPORIC,200,200,4,no,65,0,no
-klinger_series,PRINTS & GRAPHICS,200,200,4,no,65,0,no
-kofun,ASIAN CIVILISATIONS,200,200,4,no,65,0,no
-kollwitz_series,PRINTS & GRAPHICS,200,200,4,no,65,0,no
-koma,AFRICAN & DIASPORIC,200,200,11,no,20,0,no
-kongo_kingdom,AFRICAN & DIASPORIC,200,200,6,no,44,0,no
-korean,ASIAN CIVILISATIONS,200,200,32,no,9,0,no
-korean_buddhist_expanded,MANUSCRIPTS & BOOKS,200,200,4,no,65,0,no
-kosrae,PACIFIC & OCEANIA,200,200,9,no,38,0,no
-kushan,ANCIENT & CLASSICAL,200,200,4,no,65,0,no
-labyrinth_symbolism,MYTHOLOGY & SYMBOLISM,200,200,19,no,9,0,no
-land_art,ART HISTORICAL,200,200,12,no,18,0,no
-landscape_painting,"PORTRAITURE, LANDSCAPE & GENRE",200,200,4,no,65,0,no
-lao,ASIAN CIVILISATIONS,200,200,18,no,9,0,no
-lao_manuscript_expanded,MANUSCRIPTS & BOOKS,200,200,4,no,65,0,no
-lapita,PACIFIC & OCEANIA,200,200,4,no,65,0,no
-latin_american_folk_magic,FOLK MAGIC & SHAMANISM,200,200,25,no,9,0,no
-linocut,PRINTS & GRAPHICS,200,200,3,no,67,0,no
-lithography,PRINTS & GRAPHICS,200,200,3,no,67,0,no
-louisiana_voodoo_expanded,ESOTERIC & OCCULT,200,200,4,no,65,0,no
-lydenburg,AFRICAN & DIASPORIC,200,200,4,no,65,0,no
-lydian,ANCIENT & CLASSICAL,200,200,4,no,65,0,no
-machalilla,INDIGENOUS AMERICAS,200,200,4,no,65,0,no
-mamluk_art,WORLD RELIGIONS & SPIRITUAL TRADITIONS,200,200,1,no,71,0,no
-mandaean,ABRAHAMIC RELIGIONS,200,200,16,yes,14,0,no
-manichaean_expanded,EASTERN RELIGIONS,200,200,4,no,65,0,no
-mannerism,ART HISTORICAL,200,200,4,no,65,0,no
-manuscripts,MANUSCRIPTS & BOOKS,433,433,20,yes,5,0,no
-maori_expanded,PACIFIC & OCEANIA,200,200,4,no,65,0,no
-maps,NATURAL & SCIENTIFIC,290,290,37,yes,0,0,no
-mapuche,INDIGENOUS AMERICAS,200,200,4,no,65,0,no
-mapungubwe,AFRICAN & DIASPORIC,200,200,4,no,65,0,no
-marine_biology,NATURAL & SCIENTIFIC,200,200,4,no,65,0,no
-mark_rothko_spiritual,ESOTERIC & OCCULT,200,200,4,no,65,0,no
-marquesas_expanded,PACIFIC & OCEANIA,200,200,16,no,18,0,no
-marshall_islands,PACIFIC & OCEANIA,200,200,12,no,18,0,no
-martinism,ESOTERIC & OCCULT,200,200,11,no,20,0,no
-maya_codices_expanded,MANUSCRIPTS & BOOKS,200,200,4,no,65,0,no
-medieval,ABRAHAMIC RELIGIONS,200,200,23,yes,5,0,no
-medieval_military,WAR & MILITARY ART,200,200,6,no,44,0,no
-megillah,MANUSCRIPTS & BOOKS,200,200,4,no,65,0,no
-melanesian,PACIFIC & OCEANIA,215,215,15,yes,14,0,no
-melanesian_expanded,PACIFIC & OCEANIA,200,200,4,no,65,0,no
-mesoamerican,INDIGENOUS AMERICAS,200,200,39,no,4,0,no
-mesoamerican_codices_expanded,MANUSCRIPTS & BOOKS,200,200,4,no,65,0,no
-mesoamerican_expanded,INDIGENOUS AMERICAS,200,200,4,no,65,0,no
-mesoamerican_mythology,MYTHOLOGY & SYMBOLISM,200,200,29,no,9,0,no
-mesopotamian,ANCIENT & CLASSICAL,225,225,38,no,4,0,no
-mesopotamian_mythology,MYTHOLOGY & SYMBOLISM,200,200,32,no,9,0,no
-metalwork_goldsmithing,ARCHITECTURE & DECORATIVE ARTS,200,200,7,no,42,0,no
-mexican_curanderismo,ESOTERIC & OCCULT,200,200,4,no,65,0,no
-mexican_muralism,ART HISTORICAL,200,200,10,no,22,0,no
-mezzotint_expanded,PRINTS & GRAPHICS,200,200,3,no,67,0,no
-micronesian,PACIFIC & OCEANIA,200,200,14,no,18,0,no
-migration_period,ABRAHAMIC RELIGIONS,200,200,4,no,65,0,no
-mina,AFRICAN & DIASPORIC,200,200,4,no,65,0,no
-miniature_portrait,"PORTRAITURE, LANDSCAPE & GENRE",200,200,4,no,65,0,no
-minimalism,ART HISTORICAL,200,200,4,no,65,0,no
-minoan,ANCIENT & CLASSICAL,200,200,30,no,9,0,no
-mishneh_torah,MANUSCRIPTS & BOOKS,200,200,3,no,67,0,no
-mixtec_codices_expanded,MANUSCRIPTS & BOOKS,200,200,4,no,65,0,no
-mogollon,INDIGENOUS AMERICAS,200,200,4,no,65,0,no
-momoyama,ASIAN CIVILISATIONS,200,200,4,no,65,0,no
-mongolian_buddhist,MANUSCRIPTS & BOOKS,200,200,4,no,65,0,no
-mongolian_shamanism,ESOTERIC & OCCULT,200,200,2,no,69,0,no
-monotype,PRINTS & GRAPHICS,200,200,3,no,67,0,no
-monsters,MYTHOLOGY & SYMBOLISM,200,200,24,yes,5,0,no
-moriori,PACIFIC & OCEANIA,200,200,4,no,65,0,no
-mormon,EASTERN RELIGIONS,200,200,15,no,18,0,no
-mughal,ASIAN CIVILISATIONS,200,200,39,no,4,0,no
-munch_series,PRINTS & GRAPHICS,200,200,4,no,65,0,no
-muromachi,ASIAN CIVILISATIONS,200,200,4,no,65,0,no
-mythology,MYTHOLOGY & SYMBOLISM,495,495,28,yes,5,0,no
-nabataean,ANCIENT & CLASSICAL,200,200,4,no,65,0,no
-nanzhao,ASIAN CIVILISATIONS,209,217,15,yes,14,0,no
-napoleonic_art,WAR & MILITARY ART,200,200,5,no,46,0,no
-nara,ASIAN CIVILISATIONS,200,200,12,no,18,0,no
-natural_magic,ESOTERIC & OCCULT,200,200,14,yes,14,0,no
-neoclassicism,ART HISTORICAL,200,200,11,no,20,0,no
-niue,PACIFIC & OCEANIA,200,200,4,no,65,0,no
-norse,ANCIENT & CLASSICAL,200,200,41,no,4,0,no
-norse_mythology,MYTHOLOGY & SYMBOLISM,351,351,51,no,4,0,no
-north_american,INDIGENOUS AMERICAS,204,204,44,no,4,0,no
-north_american_expanded,INDIGENOUS AMERICAS,200,200,4,no,65,0,no
-north_american_folk_magic,FOLK MAGIC & SHAMANISM,200,200,13,no,18,0,no
-nubian,AFRICAN & DIASPORIC,200,200,39,no,4,0,no
-omoloko,AFRICAN & DIASPORIC,200,200,4,no,65,0,no
-opera_design,RITUAL & EPHEMERA,200,200,4,no,65,0,no
-orientalism,ART HISTORICAL,200,200,4,no,65,0,no
-orientalist_art,TRAVEL & EXPLORATION,200,200,6,no,44,0,no
-ornithology_expanded,NATURAL & SCIENTIFIC,200,200,4,no,65,0,no
-oto,ESOTERIC & OCCULT,200,200,4,no,65,0,no
-ottoman_art,WORLD RELIGIONS & SPIRITUAL TRADITIONS,200,200,6,no,44,0,no
-ottonian,ABRAHAMIC RELIGIONS,200,200,4,no,65,0,no
-ozark_folk,ESOTERIC & OCCULT,200,200,3,no,67,0,no
-palauan_expanded,PACIFIC & OCEANIA,200,200,4,no,65,0,no
-paleontology_expanded,NATURAL & SCIENTIFIC,200,200,4,no,65,0,no
-palo,AFRICAN & DIASPORIC,200,200,13,no,18,0,no
-papus_expanded,ESOTERIC & OCCULT,200,200,4,no,65,0,no
-paradise_garden,MYTHOLOGY & SYMBOLISM,200,200,19,no,9,0,no
-parthian,ANCIENT & CLASSICAL,200,200,4,no,65,0,no
-patayan,INDIGENOUS AMERICAS,200,200,4,no,65,0,no
-pecheneg,ANCIENT & CLASSICAL,200,200,4,no,65,0,no
-pennsylvania_dutch,ESOTERIC & OCCULT,200,200,3,no,67,0,no
-performance_art,ART HISTORICAL,200,200,4,no,65,0,no
-performance_documentation,RITUAL & EPHEMERA,200,200,4,no,65,0,no
-persian,ANCIENT & CLASSICAL,345,345,18,no,9,0,no
-peruvian_curanderismo,ESOTERIC & OCCULT,200,200,4,no,65,0,no
-pharmaceutical_illustration,NATURAL & SCIENTIFIC,200,200,4,no,65,0,no
-photo_etching,PRINTS & GRAPHICS,200,200,4,no,65,0,no
-photomontage,PHOTOGRAPHY,200,200,9,no,38,0,no
-phrygian,ANCIENT & CLASSICAL,200,200,4,no,65,0,no
-pictorialist_photography,PHOTOGRAPHY,200,200,7,no,42,0,no
-piranesi_series,PRINTS & GRAPHICS,200,200,4,no,65,0,no
-pohnpei,PACIFIC & OCEANIA,200,200,4,no,65,0,no
-polish_symbolism,ART HISTORICAL,200,200,4,no,65,0,no
-political_caricature,"CARICATURE, SATIRE & ILLUSTRATION",200,200,6,no,44,0,no
-polynesian,PACIFIC & OCEANIA,200,200,38,yes,0,0,no
-polynesian_expanded,PACIFIC & OCEANIA,200,200,4,no,65,0,no
-pop_art,ART HISTORICAL,200,200,4,no,65,0,no
-postmodernism,ART HISTORICAL,200,200,4,no,65,0,no
-prehistoric,ART HISTORICAL,200,200,36,yes,0,0,no
-printmaking_techniques,PRINTS & GRAPHICS,200,200,9,no,38,0,no
-processional_arts,RITUAL & EPHEMERA,200,200,4,no,65,0,no
-psychiatric_illustration,NATURAL & SCIENTIFIC,200,200,4,no,65,0,no
-quimbaya,INDIGENOUS AMERICAS,200,200,4,no,65,0,no
-rapa_nui_expanded,PACIFIC & OCEANIA,200,200,2,no,69,0,no
-rastafari,EASTERN RELIGIONS,200,200,4,no,65,0,no
-realism,ART HISTORICAL,200,200,4,no,65,0,no
-rembrandt_series,PRINTS & GRAPHICS,200,200,4,no,65,0,no
-ritual,RITUAL & EPHEMERA,200,200,4,no,65,0,no
-rococo,ART HISTORICAL,200,200,4,no,65,0,no
-romanesque_expanded,ABRAHAMIC RELIGIONS,200,200,4,no,65,0,no
-romanian_folk_magic,ESOTERIC & OCCULT,200,200,3,no,67,0,no
-romanian_modernism,ART HISTORICAL,200,200,4,no,65,0,no
-romantic,ART HISTORICAL,348,348,24,no,9,0,no
-rosicrucian,ESOTERIC & OCCULT,253,253,20,yes,5,0,no
-royal_portraiture,"PORTRAITURE, LANDSCAPE & GENRE",200,200,5,no,46,0,no
-saami_shamanism_expanded,ESOTERIC & OCCULT,200,200,4,no,65,0,no
-sabean,ANCIENT & CLASSICAL,200,200,4,no,65,0,no
-sacred_geometry,MYTHOLOGY & SYMBOLISM,200,200,21,no,9,0,no
-safavid_art,WORLD RELIGIONS & SPIRITUAL TRADITIONS,200,200,5,no,46,0,no
-saints,MYTHOLOGY & SYMBOLISM,200,200,21,yes,5,0,no
-samaritan,ABRAHAMIC RELIGIONS,200,200,4,no,65,0,no
-san_agustin,INDIGENOUS AMERICAS,200,200,2,no,69,0,no
-sao,AFRICAN & DIASPORIC,200,200,4,no,65,0,no
-sarmatian,ANCIENT & CLASSICAL,200,200,4,no,65,0,no
-scandinavian_symbolism,ART HISTORICAL,200,200,4,no,65,0,no
-screen_printing,PRINTS & GRAPHICS,200,200,4,no,65,0,no
-scythian,ANCIENT & CLASSICAL,200,200,29,no,9,0,no
-sefer_raziel,MANUSCRIPTS & BOOKS,200,200,4,no,65,0,no
-sefer_yetzirah,MANUSCRIPTS & BOOKS,200,200,3,no,67,0,no
-seven_deadly_sins,MYTHOLOGY & SYMBOLISM,200,200,21,no,9,0,no
-shinto,ASIAN CIVILISATIONS,200,200,14,yes,14,0,no
-siberian,ANCIENT & CLASSICAL,200,200,4,no,65,0,no
-siberian_shamanism_expanded,ESOTERIC & OCCULT,200,200,2,no,69,0,no
-siddur,MANUSCRIPTS & BOOKS,200,200,4,no,65,0,no
-sikh,EASTERN RELIGIONS,200,200,36,yes,0,0,no
-silla,ASIAN CIVILISATIONS,200,200,4,no,65,0,no
-slavic,ANCIENT & CLASSICAL,327,327,30,yes,5,0,no
-slavic_mythology,MYTHOLOGY & SYMBOLISM,322,322,28,no,9,0,no
-social_caricature,"CARICATURE, SATIRE & ILLUSTRATION",200,200,6,no,44,0,no
-socialist_realism,ART HISTORICAL,200,200,4,no,65,0,no
-soft_ground_etching,PRINTS & GRAPHICS,200,200,4,no,65,0,no
-sogdian,ASIAN CIVILISATIONS,200,200,4,no,65,0,no
-sokoto,AFRICAN & DIASPORIC,200,200,4,no,65,0,no
-sound_art,RITUAL & EPHEMERA,200,200,4,no,65,0,no
-southeast_asian,ASIAN CIVILISATIONS,265,265,40,no,4,0,no
-spagyric,ESOTERIC & OCCULT,200,200,4,no,65,0,no
-steel_engraving,PRINTS & GRAPHICS,200,200,4,no,65,0,no
-stipple_engraving,PRINTS & GRAPHICS,200,200,4,no,65,0,no
-sufi,EASTERN RELIGIONS,205,205,38,yes,0,0,no
-sun_moon_art,MYTHOLOGY & SYMBOLISM,200,200,19,no,9,0,no
-surrealism_expanded,ART HISTORICAL,200,200,4,no,65,0,no
-surrealist_film,RITUAL & EPHEMERA,200,200,4,no,65,0,no
-symbolism,ART HISTORICAL,363,363,21,yes,5,0,no
-syriac_expanded,ABRAHAMIC RELIGIONS,200,200,4,no,65,0,no
-taino,INDIGENOUS AMERICAS,200,200,4,no,65,0,no
-tairona,INDIGENOUS AMERICAS,200,200,4,no,65,0,no
-tamna,ASIAN CIVILISATIONS,200,200,4,no,65,0,no
-tangut,ASIAN CIVILISATIONS,200,200,4,no,65,0,no
-tellem,AFRICAN & DIASPORIC,200,200,11,no,20,0,no
-temple_of_set,ESOTERIC & OCCULT,200,200,4,no,65,0,no
-tenrikyo,EASTERN RELIGIONS,200,200,4,no,65,0,no
-textile,RITUAL & EPHEMERA,200,200,4,no,65,0,no
-thai_khoi,MANUSCRIPTS & BOOKS,200,200,4,no,65,0,no
-theatre_design,RITUAL & EPHEMERA,200,200,4,no,65,0,no
-theatrical_costume,FASHION & COSTUME,200,200,6,no,44,0,no
-thelema_expanded,ESOTERIC & OCCULT,200,200,4,no,65,0,no
-theosophy,ESOTERIC & OCCULT,635,635,61,yes,0,0,no
-theosophy_expanded,ESOTERIC & OCCULT,200,200,4,no,65,0,no
-three_kingdoms_korea,ASIAN CIVILISATIONS,200,200,9,no,38,0,no
-tibetan_pecha_expanded,MANUSCRIPTS & BOOKS,200,200,4,no,65,0,no
-tokelau,PACIFIC & OCEANIA,200,200,4,no,65,0,no
-tokharian,ASIAN CIVILISATIONS,200,200,4,no,65,0,no
-traditional_dress,FASHION & COSTUME,200,200,5,no,46,0,no
-tree_of_life,MYTHOLOGY & SYMBOLISM,200,200,20,no,9,0,no
-tumaco,INDIGENOUS AMERICAS,200,200,4,no,65,0,no
-tungusic_shamanism,ESOTERIC & OCCULT,200,200,2,no,69,0,no
-tuvalu,PACIFIC & OCEANIA,200,200,4,no,65,0,no
-underworld_mythology,MYTHOLOGY & SYMBOLISM,200,200,27,no,9,0,no
-urartian,ANCIENT & CLASSICAL,200,200,4,no,65,0,no
-uyghur,ASIAN CIVILISATIONS,200,200,4,no,65,0,no
-valdivia,INDIGENOUS AMERICAS,200,200,12,no,18,0,no
-vanitas,MYTHOLOGY & SYMBOLISM,264,264,27,yes,5,0,no
-veduta,"PORTRAITURE, LANDSCAPE & GENRE",200,200,5,no,46,0,no
-veterinary_illustration,NATURAL & SCIENTIFIC,200,200,4,no,65,0,no
-video_art,ART HISTORICAL,200,200,4,no,65,0,no
-video_art_expanded,RITUAL & EPHEMERA,200,200,4,no,65,0,no
-viking_expanded,ABRAHAMIC RELIGIONS,200,200,4,no,65,0,no
-visionary,ART HISTORICAL,419,419,24,yes,5,0,no
-voyage_illustration,TRAVEL & EXPLORATION,200,200,5,no,46,0,no
-war_propaganda,WAR & MILITARY ART,200,200,6,no,44,0,no
-wedding_celebration,RITUAL & EPHEMERA,200,200,4,no,65,0,no
-west_african,AFRICAN & DIASPORIC,246,246,72,yes,0,0,no
-west_african_expanded,AFRICAN & DIASPORIC,200,200,4,no,65,0,no
-winti,AFRICAN & DIASPORIC,200,200,4,no,65,0,no
-witchcraft,ESOTERIC & OCCULT,343,343,23,yes,5,0,no
-witchcraft_celtic,ESOTERIC & OCCULT,200,200,4,no,65,0,no
-witchcraft_finnish,ESOTERIC & OCCULT,200,200,14,no,18,0,no
-witchcraft_italian,ESOTERIC & OCCULT,200,200,4,no,65,0,no
-witchcraft_portuguese,ESOTERIC & OCCULT,200,200,4,no,65,0,no
-witchcraft_scandinavian,ESOTERIC & OCCULT,200,200,4,no,65,0,no
-witchcraft_slavic,ESOTERIC & OCCULT,200,200,4,no,65,0,no
-witchcraft_spanish,ESOTERIC & OCCULT,200,200,4,no,65,0,no
-wood_engraving,PRINTS & GRAPHICS,200,200,4,no,65,0,no
-woodburytype,PRINTS & GRAPHICS,200,200,3,no,67,0,no
-xango,AFRICAN & DIASPORIC,200,200,4,no,65,0,no
-xiongnu,ANCIENT & CLASSICAL,200,200,4,no,65,0,no
-yapese,PACIFIC & OCEANIA,200,200,12,no,18,0,no
-yazidi,ABRAHAMIC RELIGIONS,200,200,23,yes,5,0,no
-yoruba_art,AFRICAN & DIASPORIC,200,200,7,no,42,0,no
-zimbabwe,AFRICAN & DIASPORIC,200,200,4,no,65,0,no
-zohar,MANUSCRIPTS & BOOKS,200,200,4,no,65,0,no
-zoological,NATURAL & SCIENTIFIC,227,227,20,yes,5,0,no
-zoroastrian_expanded,EASTERN RELIGIONS,200,200,4,no,65,0,no
+alevi,EASTERN RELIGIONS,200,592,4,no,65,0,yes
+allegory,MYTHOLOGY & SYMBOLISM,273,347,27,no,9,0,yes
+amazonian,INDIGENOUS AMERICAS,200,273,41,yes,0,0,yes
+amazonian_expanded,INDIGENOUS AMERICAS,200,460,4,no,65,0,yes
+anatomy,NATURAL & SCIENTIFIC,293,751,34,yes,5,0,yes
+ancestral_pueblo,INDIGENOUS AMERICAS,200,270,4,no,65,0,yes
+ancient_egypt,ANCIENT & CLASSICAL,417,794,62,no,4,0,yes
+ancient_greek,ANCIENT & CLASSICAL,253,556,53,no,4,0,yes
+ancient_roman,ANCIENT & CLASSICAL,200,1173,46,no,4,0,yes
+andalusian_moorish,WORLD RELIGIONS & SPIRITUAL TRADITIONS,200,268,6,no,44,0,yes
+andean,INDIGENOUS AMERICAS,200,273,39,no,4,0,yes
+andean_expanded,INDIGENOUS AMERICAS,200,267,4,no,65,0,yes
+andean_folk_catholicism,ESOTERIC & OCCULT,200,268,4,no,65,0,yes
+animation,RITUAL & EPHEMERA,200,269,4,no,65,0,yes
+anthroposophy,ESOTERIC & OCCULT,200,265,10,no,22,0,yes
+anthroposophy_expanded,ESOTERIC & OCCULT,886,848,4,no,65,0,yes
+apocalypse,MANUSCRIPTS & BOOKS,200,257,17,yes,14,0,yes
+apocalypse_eschatology,MYTHOLOGY & SYMBOLISM,200,266,24,no,9,0,yes
+appalachian_folk,ESOTERIC & OCCULT,200,273,4,no,65,0,yes
+aquatint_expanded,PRINTS & GRAPHICS,200,273,3,no,67,0,yes
+arara,AFRICAN & DIASPORIC,200,261,4,no,65,0,yes
+architectural_drawing,ARCHITECTURE & DECORATIVE ARTS,200,266,5,no,46,0,yes
+armenian_expanded,ABRAHAMIC RELIGIONS,200,272,4,no,65,0,yes
+art_deco,ART HISTORICAL,200,270,2,no,69,0,yes
+art_nouveau,ART HISTORICAL,221,293,32,yes,5,0,yes
+art_nouveau_architecture,ARCHITECTURE & DECORATIVE ARTS,200,260,7,no,42,0,yes
+arte_povera,ART HISTORICAL,200,968,3,no,67,0,yes
+asante_akan,AFRICAN & DIASPORIC,200,950,6,no,44,0,yes
+astrology,ESOTERIC & OCCULT,708,1118,70,yes,0,0,yes
+astrology_electional,ESOTERIC & OCCULT,200,954,4,no,65,0,yes
+astrology_horary,ESOTERIC & OCCULT,784,950,4,no,65,0,yes
+astrology_indian,ESOTERIC & OCCULT,198,949,4,no,65,0,yes
+astrology_medical,ESOTERIC & OCCULT,198,943,4,no,65,0,yes
+astrology_mundane,ESOTERIC & OCCULT,198,979,4,no,65,0,yes
+astrology_tibetan,ESOTERIC & OCCULT,198,557,4,no,65,0,yes
+asuka,ASIAN CIVILISATIONS,200,948,4,no,65,0,yes
+austral_islands,PACIFIC & OCEANIA,200,951,2,no,69,0,yes
+aztec_codices_expanded,MANUSCRIPTS & BOOKS,200,962,4,no,65,0,yes
+bactrian,ASIAN CIVILISATIONS,200,947,19,no,9,0,yes
+baekje,ASIAN CIVILISATIONS,200,950,4,no,65,0,yes
+balinese_lontar,MANUSCRIPTS & BOOKS,200,964,4,no,65,0,yes
+balkan_folk_magic,ESOTERIC & OCCULT,200,1033,27,no,9,0,yes
+ballet_design,RITUAL & EPHEMERA,200,996,4,no,65,0,yes
+bangwa,AFRICAN & DIASPORIC,200,269,11,no,20,0,yes
+barnett_newman,ESOTERIC & OCCULT,200,272,4,no,65,0,yes
+baroque_expanded,ART HISTORICAL,200,270,4,no,65,0,yes
+batuque,AFRICAN & DIASPORIC,200,273,4,no,65,0,yes
+bauhaus,ART HISTORICAL,200,265,11,no,20,0,yes
+benin_kingdom,AFRICAN & DIASPORIC,200,271,6,no,44,0,yes
+bestiaries,MANUSCRIPTS & BOOKS,200,270,31,yes,5,0,yes
+blake_series,PRINTS & GRAPHICS,200,269,3,no,67,0,yes
+bon_expanded,EASTERN RELIGIONS,200,265,13,no,18,0,yes
+botanical,NATURAL & SCIENTIFIC,300,370,37,yes,0,0,yes
+brazilian_candomble_expanded,ESOTERIC & OCCULT,200,261,4,no,65,0,yes
+brazilian_modernism,ART HISTORICAL,200,265,4,no,65,0,yes
+brazilian_quimbanda,ESOTERIC & OCCULT,200,267,4,no,65,0,yes
+brazilian_umbanda,ESOTERIC & OCCULT,200,255,24,no,9,0,yes
+buddhist,EASTERN RELIGIONS,200,995,109,no,4,0,yes
+buddhist_expanded,EASTERN RELIGIONS,200,273,4,no,65,0,yes
+bura,AFRICAN & DIASPORIC,200,269,4,no,65,0,yes
+burmese_parabaik_expanded,MANUSCRIPTS & BOOKS,200,270,4,no,65,0,yes
+byzantine,ABRAHAMIC RELIGIONS,227,284,25,no,9,0,yes
+calima,INDIGENOUS AMERICAS,200,269,37,no,4,0,yes
+callot_series,PRINTS & GRAPHICS,200,271,4,no,65,0,yes
+cambodian_palm_leaf,MANUSCRIPTS & BOOKS,200,272,4,no,65,0,yes
+canseliet,ESOTERIC & OCCULT,200,273,4,no,65,0,yes
+cao_dai,EASTERN RELIGIONS,200,272,2,no,69,0,yes
+caribbean_spirit,FOLK MAGIC & SHAMANISM,200,269,14,no,18,0,yes
+caroline_islands,PACIFIC & OCEANIA,15,274,13,no,18,0,yes
+celtic,ANCIENT & CLASSICAL,200,270,43,yes,0,0,yes
+celtic_mythology,MYTHOLOGY & SYMBOLISM,200,267,42,no,4,0,yes
+central_african,AFRICAN & DIASPORIC,200,954,43,yes,0,0,yes
+central_african_expanded,AFRICAN & DIASPORIC,200,945,4,no,65,0,yes
+central_asian,ASIAN CIVILISATIONS,200,271,31,no,9,0,yes
+ceramics_pottery,ARCHITECTURE & DECORATIVE ARTS,200,271,9,no,38,0,yes
+ceremonial,ESOTERIC & OCCULT,302,370,19,yes,5,0,yes
+ceremonial_expanded,ESOTERIC & OCCULT,200,273,4,no,65,0,yes
+chamorro_expanded,PACIFIC & OCEANIA,14,283,4,no,65,0,yes
+champa,ASIAN CIVILISATIONS,200,267,4,no,65,0,yes
+chancay,INDIGENOUS AMERICAS,200,270,4,no,65,0,yes
+chaos_magic,ESOTERIC & OCCULT,200,263,11,no,20,0,yes
+childrens_book_illustration,"CARICATURE, SATIRE & ILLUSTRATION",200,261,6,no,44,0,yes
+chinchorro,INDIGENOUS AMERICAS,200,269,4,no,65,0,yes
+chinese,ASIAN CIVILISATIONS,890,270,31,no,9,0,yes
+chinese_buddhist,MANUSCRIPTS & BOOKS,200,256,4,no,65,0,yes
+chinese_mythology,MYTHOLOGY & SYMBOLISM,200,263,29,no,9,0,yes
+chivalric,MANUSCRIPTS & BOOKS,200,273,25,no,9,0,yes
+chorrera,INDIGENOUS AMERICAS,200,270,4,no,65,0,yes
+church_of_satan,ESOTERIC & OCCULT,200,258,27,no,9,0,yes
+ciboney,INDIGENOUS AMERICAS,200,267,4,no,65,0,yes
+collotype,PRINTS & GRAPHICS,200,267,3,no,67,0,yes
+colonial_imagery,TRAVEL & EXPLORATION,200,271,5,no,46,0,yes
+color_field,ART HISTORICAL,200,265,11,no,20,0,yes
+conceptual_art,ART HISTORICAL,200,268,4,no,65,0,yes
+constructivism,ART HISTORICAL,200,274,4,no,65,0,yes
+cook_islands,PACIFIC & OCEANIA,200,272,11,no,20,0,yes
+coptic_expanded,ABRAHAMIC RELIGIONS,200,273,4,no,65,0,yes
+coronation_ceremony,RITUAL & EPHEMERA,200,274,4,no,65,0,yes
+cosmological_diagrams,MYTHOLOGY & SYMBOLISM,200,268,32,no,9,0,yes
+cuban_santeria_expanded,ESOTERIC & OCCULT,200,263,4,no,65,0,yes
+cubism,ART HISTORICAL,200,953,4,no,65,0,yes
+czech_symbolism,ART HISTORICAL,200,949,4,no,65,0,yes
+dada,ART HISTORICAL,200,952,4,no,65,0,yes
+daguerreotype,PHOTOGRAPHY,40,955,9,no,38,0,yes
+dai_viet,ASIAN CIVILISATIONS,200,950,4,no,65,0,yes
+de_stijl,ART HISTORICAL,200,955,4,no,65,0,yes
+demonology,ESOTERIC & OCCULT,369,953,22,yes,5,0,yes
+demonology_black_pullet,ESOTERIC & OCCULT,200,952,2,no,69,0,yes
+demonology_grand_grimoire,ESOTERIC & OCCULT,200,262,4,no,65,0,yes
+demonology_grimorium_verum,ESOTERIC & OCCULT,200,263,2,no,69,0,yes
+demonology_red_dragon,ESOTERIC & OCCULT,200,265,3,no,67,0,yes
+demonology_san_cipriano,ESOTERIC & OCCULT,200,266,3,no,67,0,yes
+dental_illustration,NATURAL & SCIENTIFIC,200,264,4,no,65,0,yes
+diaguita,INDIGENOUS AMERICAS,200,269,4,no,65,0,yes
+diaspora,AFRICAN & DIASPORIC,255,327,93,yes,0,0,yes
+digital_art,ART HISTORICAL,200,264,4,no,65,0,yes
+discordian,ESOTERIC & OCCULT,200,950,4,no,65,0,yes
+divination,ESOTERIC & OCCULT,232,941,30,yes,5,0,yes
+djenne,AFRICAN & DIASPORIC,200,948,4,no,65,0,yes
+documentary_photography,PHOTOGRAPHY,41,949,8,no,40,0,yes
+dragon_serpent,MYTHOLOGY & SYMBOLISM,200,912,28,no,9,0,yes
+druze,EASTERN RELIGIONS,200,940,16,no,18,0,yes
+durer_passion,PRINTS & GRAPHICS,200,932,4,no,65,0,yes
+dutch_golden_age,"PORTRAITURE, LANDSCAPE & GENRE",200,912,5,no,46,0,yes
+early_cinema,RITUAL & EPHEMERA,200,950,4,no,65,0,yes
+early_japanese,ASIAN CIVILISATIONS,200,262,8,no,40,0,yes
+early_renaissance,ART HISTORICAL,200,266,4,no,65,0,yes
+edo,ASIAN CIVILISATIONS,200,268,14,no,18,0,yes
+egyptian_mythology,MYTHOLOGY & SYMBOLISM,200,266,41,no,4,0,yes
+eliphas_levi_expanded,ESOTERIC & OCCULT,200,264,4,no,65,0,yes
+emblem,PRINTS & GRAPHICS,200,264,29,yes,5,0,yes
+emma_kunz,ESOTERIC & OCCULT,200,269,4,no,65,0,yes
+engraving,PRINTS & GRAPHICS,517,587,23,yes,5,0,yes
+enochian,ESOTERIC & OCCULT,200,269,26,no,9,0,yes
+ensor_series,PRINTS & GRAPHICS,200,272,4,no,65,0,yes
+entomology_expanded,NATURAL & SCIENTIFIC,200,273,4,no,65,0,yes
+ephemera,RITUAL & EPHEMERA,200,273,4,no,65,0,yes
+epidemiological_illustration,NATURAL & SCIENTIFIC,200,267,4,no,65,0,yes
+etching_revival,PRINTS & GRAPHICS,200,273,4,no,65,0,yes
+ethiopian_expanded,ABRAHAMIC RELIGIONS,200,273,4,no,65,0,yes
+ethnographic_illustration,TRAVEL & EXPLORATION,1103,1142,104,no,4,0,yes
+ethnographic_photography,PHOTOGRAPHY,200,947,7,no,42,0,yes
+etruscan,ANCIENT & CLASSICAL,200,955,27,no,9,0,yes
+eurasian_steppe,ANCIENT & CLASSICAL,200,956,7,no,42,0,yes
+european_folk_magic,FOLK MAGIC & SHAMANISM,200,947,31,no,9,0,yes
+evola,ESOTERIC & OCCULT,200,941,4,no,65,0,yes
+experimental_film,RITUAL & EPHEMERA,200,954,4,no,65,0,yes
+expressionism,ART HISTORICAL,200,872,15,no,18,0,yes
+faerie_art,MYTHOLOGY & SYMBOLISM,200,946,31,no,9,0,yes
+fairy_tale_illustration,"CARICATURE, SATIRE & ILLUSTRATION",200,667,6,no,44,0,yes
+fauvism,ART HISTORICAL,200,269,4,no,65,0,yes
+festival_design,RITUAL & EPHEMERA,200,265,4,no,65,0,yes
+fijian,PACIFIC & OCEANIA,200,270,13,no,18,0,yes
+filipino_baybayin,MANUSCRIPTS & BOOKS,200,262,4,no,65,0,yes
+filipino_folk_catholicism,ESOTERIC & OCCULT,200,253,22,no,9,0,yes
+finnish_folk_magic_expanded,ESOTERIC & OCCULT,200,519,3,no,67,0,yes
+fireworks_display,RITUAL & EPHEMERA,200,266,4,no,65,0,yes
+flaxman_series,PRINTS & GRAPHICS,200,267,4,no,65,0,yes
+flemish_baroque,"PORTRAITURE, LANDSCAPE & GENRE",200,265,5,no,46,0,yes
+fluxus,ART HISTORICAL,200,272,4,no,65,0,yes
+forensic_illustration,NATURAL & SCIENTIFIC,200,262,4,no,65,0,yes
+freemasonry,ESOTERIC & OCCULT,275,345,21,yes,5,0,yes
+fremont,INDIGENOUS AMERICAS,200,265,4,no,65,0,yes
+fulcanelli,ESOTERIC & OCCULT,200,265,4,no,65,0,yes
+funeral_decoration,RITUAL & EPHEMERA,200,265,4,no,65,0,yes
+funerary,RITUAL & EPHEMERA,200,692,32,yes,5,0,yes
+futurism,ART HISTORICAL,200,272,4,no,65,0,yes
+gaga,AFRICAN & DIASPORIC,200,273,4,no,65,0,yes
+gambier_islands,PACIFIC & OCEANIA,200,265,3,no,67,0,yes
+garden_illustration,"PORTRAITURE, LANDSCAPE & GENRE",200,268,4,no,65,0,yes
+gaya,ASIAN CIVILISATIONS,200,266,18,no,9,0,yes
+gnostic,ESOTERIC & OCCULT,960,1023,40,yes,0,0,yes
+goguryeo,ASIAN CIVILISATIONS,200,265,4,no,65,0,yes
+golden_dawn_expanded,ESOTERIC & OCCULT,200,268,2,no,69,0,yes
+golden_horde,ANCIENT & CLASSICAL,200,270,3,no,67,0,yes
+gothic_expanded,ABRAHAMIC RELIGIONS,200,266,4,no,65,0,yes
+goya_series_expanded,PRINTS & GRAPHICS,200,273,4,no,65,0,yes
+great_goddess,MYTHOLOGY & SYMBOLISM,200,267,23,no,9,0,yes
+greco_bactrian,ANCIENT & CLASSICAL,200,267,4,no,65,0,yes
+greek_folk_magic,ESOTERIC & OCCULT,200,257,13,no,18,0,yes
+grimoires,ESOTERIC & OCCULT,200,273,13,no,18,0,yes
+group_of_seven,ART HISTORICAL,200,265,10,no,22,0,yes
+guarani,INDIGENOUS AMERICAS,200,268,4,no,65,0,yes
+guatemalan_costumbre,ESOTERIC & OCCULT,200,269,4,no,65,0,yes
+guenon,ESOTERIC & OCCULT,200,264,4,no,65,0,yes
+gullah_gullah,ESOTERIC & OCCULT,200,272,4,no,65,0,yes
+haggadah,MANUSCRIPTS & BOOKS,200,262,4,no,65,0,yes
+haitian_vodou_expanded,ESOTERIC & OCCULT,200,262,14,no,18,0,yes
+hawaiian_expanded,PACIFIC & OCEANIA,200,255,23,no,9,0,yes
+hebrew_manuscripts,MANUSCRIPTS & BOOKS,200,261,10,no,22,0,yes
+heian,ASIAN CIVILISATIONS,200,261,13,no,18,0,yes
+heidelberg,ART HISTORICAL,200,269,4,no,65,0,yes
+heraldry,MYTHOLOGY & SYMBOLISM,200,272,15,no,18,0,yes
+hermetic,ESOTERIC & OCCULT,309,372,23,yes,5,0,yes
+hero_journey,MYTHOLOGY & SYMBOLISM,200,265,25,no,9,0,yes
+herpetology,NATURAL & SCIENTIFIC,200,270,4,no,65,0,yes
+high_renaissance,ART HISTORICAL,200,264,11,no,20,0,yes
+hilma_af_klint,ESOTERIC & OCCULT,200,266,2,no,69,0,yes
+himalayan,ASIAN CIVILISATIONS,200,273,19,no,9,0,yes
+hindu,EASTERN RELIGIONS,200,273,47,no,4,0,yes
+hindu_expanded,EASTERN RELIGIONS,200,270,4,no,65,0,yes
+hindu_mythology,MYTHOLOGY & SYMBOLISM,200,268,35,no,4,0,yes
+historical_fashion,FASHION & COSTUME,200,260,4,no,65,0,yes
+historical_portraiture,"PORTRAITURE, LANDSCAPE & GENRE",200,257,4,no,65,0,yes
+hogarth_series,PRINTS & GRAPHICS,200,273,3,no,67,0,yes
+hohokam,INDIGENOUS AMERICAS,200,266,4,no,65,0,yes
+hungarian_folk_magic,ESOTERIC & OCCULT,200,254,13,no,18,0,yes
+hungarian_symbolism,ART HISTORICAL,200,264,4,no,65,0,yes
+hunnic,ANCIENT & CLASSICAL,200,273,4,no,65,0,yes
+ichthyology,NATURAL & SCIENTIFIC,200,274,4,no,65,0,yes
+iconography,MYTHOLOGY & SYMBOLISM,470,543,42,no,4,0,yes
+igbo_ukwu,AFRICAN & DIASPORIC,200,260,3,no,67,0,yes
+indo_greek,ANCIENT & CLASSICAL,200,268,4,no,65,0,yes
+installation_art,ART HISTORICAL,200,263,3,no,67,0,yes
+insular,ABRAHAMIC RELIGIONS,200,272,4,no,65,0,yes
+international_gothic,ABRAHAMIC RELIGIONS,200,265,2,no,69,0,yes
+islamic,EASTERN RELIGIONS,200,270,39,no,4,0,yes
+islamic_architecture,ARCHITECTURE & DECORATIVE ARTS,200,259,6,no,44,0,yes
+islamic_expanded,EASTERN RELIGIONS,200,269,4,no,65,0,yes
+jain,EASTERN RELIGIONS,212,285,28,no,9,0,yes
+jain_expanded,EASTERN RELIGIONS,200,272,4,no,65,0,yes
+japanese,ASIAN CIVILISATIONS,200,259,45,no,4,0,yes
+japanese_mythology,MYTHOLOGY & SYMBOLISM,200,261,35,no,4,0,yes
+japanese_nara_ehon,MANUSCRIPTS & BOOKS,200,256,4,no,65,0,yes
+javanese,ASIAN CIVILISATIONS,200,263,4,no,65,0,yes
+javanese_lontar,MANUSCRIPTS & BOOKS,200,268,4,no,65,0,yes
+jewish,ABRAHAMIC RELIGIONS,200,271,8,no,40,0,yes
+jurchen,ASIAN CIVILISATIONS,200,267,4,no,65,0,yes
+kabbalah,ABRAHAMIC RELIGIONS,377,436,66,yes,0,0,yes
+kamakura,ASIAN CIVILISATIONS,200,258,10,no,22,0,yes
+ketubah,MANUSCRIPTS & BOOKS,200,263,4,no,65,0,yes
+khazar,ANCIENT & CLASSICAL,200,267,4,no,65,0,yes
+khitai,ASIAN CIVILISATIONS,200,260,18,no,9,0,yes
+khmer,ASIAN CIVILISATIONS,200,259,4,no,65,0,yes
+khotanese,ASIAN CIVILISATIONS,200,258,13,no,18,0,yes
+kiribati,PACIFIC & OCEANIA,200,262,12,no,18,0,yes
+kish,AFRICAN & DIASPORIC,200,272,4,no,65,0,yes
+klinger_series,PRINTS & GRAPHICS,200,273,4,no,65,0,yes
+kofun,ASIAN CIVILISATIONS,200,264,4,no,65,0,yes
+kollwitz_series,PRINTS & GRAPHICS,200,273,4,no,65,0,yes
+koma,AFRICAN & DIASPORIC,200,327,11,no,20,0,yes
+kongo_kingdom,AFRICAN & DIASPORIC,200,319,6,no,44,0,yes
+korean,ASIAN CIVILISATIONS,200,325,32,no,9,0,yes
+korean_buddhist_expanded,MANUSCRIPTS & BOOKS,200,325,4,no,65,0,yes
+kosrae,PACIFIC & OCEANIA,20,347,9,no,38,0,yes
+kushan,ANCIENT & CLASSICAL,200,335,4,no,65,0,yes
+labyrinth_symbolism,MYTHOLOGY & SYMBOLISM,200,331,19,no,9,0,yes
+land_art,ART HISTORICAL,200,322,12,no,18,0,yes
+landscape_painting,"PORTRAITURE, LANDSCAPE & GENRE",200,329,4,no,65,0,yes
+lao,ASIAN CIVILISATIONS,200,322,18,no,9,0,yes
+lao_manuscript_expanded,MANUSCRIPTS & BOOKS,200,333,4,no,65,0,yes
+lapita,PACIFIC & OCEANIA,200,329,4,no,65,0,yes
+latin_american_folk_magic,FOLK MAGIC & SHAMANISM,200,325,20,no,9,0,yes
+linocut,PRINTS & GRAPHICS,200,334,3,no,67,0,yes
+lithography,PRINTS & GRAPHICS,200,333,3,no,67,0,yes
+louisiana_voodoo_expanded,ESOTERIC & OCCULT,200,259,4,no,65,0,yes
+lydenburg,AFRICAN & DIASPORIC,200,261,4,no,65,0,yes
+lydian,ANCIENT & CLASSICAL,200,268,4,no,65,0,yes
+machalilla,INDIGENOUS AMERICAS,200,266,4,no,65,0,yes
+mamluk_art,WORLD RELIGIONS & SPIRITUAL TRADITIONS,200,265,17,no,18,0,yes
+mandaean,ABRAHAMIC RELIGIONS,200,272,16,yes,14,0,yes
+manichaean_expanded,EASTERN RELIGIONS,200,266,4,no,65,0,yes
+mannerism,ART HISTORICAL,200,270,4,no,65,0,yes
+manuscripts,MANUSCRIPTS & BOOKS,433,502,20,yes,5,0,yes
+maori_expanded,PACIFIC & OCEANIA,200,254,4,no,65,0,yes
+maps,NATURAL & SCIENTIFIC,290,360,37,yes,0,0,yes
+mapuche,INDIGENOUS AMERICAS,200,265,4,no,65,0,yes
+mapungubwe,AFRICAN & DIASPORIC,200,259,4,no,65,0,yes
+marine_biology,NATURAL & SCIENTIFIC,200,270,4,no,65,0,yes
+mark_rothko_spiritual,ESOTERIC & OCCULT,200,263,4,no,65,0,yes
+marquesas_expanded,PACIFIC & OCEANIA,200,260,16,no,18,0,yes
+marshall_islands,PACIFIC & OCEANIA,16,273,12,no,18,0,yes
+martinism,ESOTERIC & OCCULT,200,258,11,no,20,0,yes
+maya_codices_expanded,MANUSCRIPTS & BOOKS,200,270,4,no,65,0,yes
+medieval,ABRAHAMIC RELIGIONS,200,265,23,yes,5,0,yes
+medieval_military,WAR & MILITARY ART,200,271,6,no,44,0,yes
+megillah,MANUSCRIPTS & BOOKS,200,265,4,no,65,0,yes
+melanesian,PACIFIC & OCEANIA,215,284,15,yes,14,0,yes
+melanesian_expanded,PACIFIC & OCEANIA,200,265,4,no,65,0,yes
+mesoamerican,INDIGENOUS AMERICAS,200,265,39,no,4,0,yes
+mesoamerican_codices_expanded,MANUSCRIPTS & BOOKS,200,271,4,no,65,0,yes
+mesoamerican_expanded,INDIGENOUS AMERICAS,200,268,4,no,65,0,yes
+mesoamerican_mythology,MYTHOLOGY & SYMBOLISM,200,261,29,no,9,0,yes
+mesopotamian,ANCIENT & CLASSICAL,225,296,38,no,4,0,yes
+mesopotamian_mythology,MYTHOLOGY & SYMBOLISM,200,259,32,no,9,0,yes
+metalwork_goldsmithing,ARCHITECTURE & DECORATIVE ARTS,200,268,7,no,42,0,yes
+mexican_curanderismo,ESOTERIC & OCCULT,200,265,4,no,65,0,yes
+mexican_muralism,ART HISTORICAL,200,257,10,no,22,0,yes
+mezzotint_expanded,PRINTS & GRAPHICS,200,268,3,no,67,0,yes
+micronesian,PACIFIC & OCEANIA,90,361,14,no,18,0,yes
+migration_period,ABRAHAMIC RELIGIONS,200,273,4,no,65,0,yes
+mina,AFRICAN & DIASPORIC,200,262,4,no,65,0,yes
+miniature_portrait,"PORTRAITURE, LANDSCAPE & GENRE",200,259,4,no,65,0,yes
+minimalism,ART HISTORICAL,200,267,4,no,65,0,yes
+minoan,ANCIENT & CLASSICAL,200,273,30,no,9,0,yes
+mishneh_torah,MANUSCRIPTS & BOOKS,200,267,3,no,67,0,yes
+mixtec_codices_expanded,MANUSCRIPTS & BOOKS,200,267,4,no,65,0,yes
+mogollon,INDIGENOUS AMERICAS,200,268,4,no,65,0,yes
+momoyama,ASIAN CIVILISATIONS,200,263,4,no,65,0,yes
+mongolian_buddhist,MANUSCRIPTS & BOOKS,200,271,4,no,65,0,yes
+mongolian_shamanism,ESOTERIC & OCCULT,200,268,2,no,69,0,yes
+monotype,PRINTS & GRAPHICS,200,269,3,no,67,0,yes
+monsters,MYTHOLOGY & SYMBOLISM,200,260,24,yes,5,0,yes
+moriori,PACIFIC & OCEANIA,200,261,4,no,65,0,yes
+mormon,EASTERN RELIGIONS,200,265,15,no,18,0,yes
+mughal,ASIAN CIVILISATIONS,200,270,39,no,4,0,yes
+munch_series,PRINTS & GRAPHICS,200,272,4,no,65,0,yes
+muromachi,ASIAN CIVILISATIONS,200,263,4,no,65,0,yes
+mythology,MYTHOLOGY & SYMBOLISM,495,563,28,yes,5,0,yes
+nabataean,ANCIENT & CLASSICAL,200,269,4,no,65,0,yes
+nanzhao,ASIAN CIVILISATIONS,201,286,15,yes,14,0,yes
+napoleonic_art,WAR & MILITARY ART,200,267,5,no,46,0,yes
+nara,ASIAN CIVILISATIONS,200,255,12,no,18,0,yes
+natural_magic,ESOTERIC & OCCULT,200,264,14,yes,14,0,yes
+neoclassicism,ART HISTORICAL,200,266,11,no,20,0,yes
+niue,PACIFIC & OCEANIA,200,272,4,no,65,0,yes
+norse,ANCIENT & CLASSICAL,200,268,41,no,4,0,yes
+norse_mythology,MYTHOLOGY & SYMBOLISM,351,411,51,no,4,0,yes
+north_american,INDIGENOUS AMERICAS,204,269,44,no,4,0,yes
+north_american_expanded,INDIGENOUS AMERICAS,200,263,4,no,65,0,yes
+north_american_folk_magic,FOLK MAGIC & SHAMANISM,200,262,13,no,18,0,yes
+nubian,AFRICAN & DIASPORIC,200,267,39,no,4,0,yes
+omoloko,AFRICAN & DIASPORIC,200,273,4,no,65,0,yes
+opera_design,RITUAL & EPHEMERA,200,263,4,no,65,0,yes
+orientalism,ART HISTORICAL,200,268,4,no,65,0,yes
+orientalist_art,TRAVEL & EXPLORATION,200,261,6,no,44,0,yes
+ornithology_expanded,NATURAL & SCIENTIFIC,200,266,4,no,65,0,yes
+oto,ESOTERIC & OCCULT,200,273,4,no,65,0,yes
+ottoman_art,WORLD RELIGIONS & SPIRITUAL TRADITIONS,200,266,6,no,44,0,yes
+ottonian,ABRAHAMIC RELIGIONS,200,270,4,no,65,0,yes
+ozark_folk,ESOTERIC & OCCULT,200,265,3,no,67,0,yes
+palauan_expanded,PACIFIC & OCEANIA,15,274,4,no,65,0,yes
+paleontology_expanded,NATURAL & SCIENTIFIC,200,265,4,no,65,0,yes
+palo,AFRICAN & DIASPORIC,200,261,13,no,18,0,yes
+papus_expanded,ESOTERIC & OCCULT,200,266,4,no,65,0,yes
+paradise_garden,MYTHOLOGY & SYMBOLISM,200,268,19,no,9,0,yes
+parthian,ANCIENT & CLASSICAL,200,266,4,no,65,0,yes
+patayan,INDIGENOUS AMERICAS,200,266,4,no,65,0,yes
+pecheneg,ANCIENT & CLASSICAL,200,271,4,no,65,0,yes
+pennsylvania_dutch,ESOTERIC & OCCULT,200,268,3,no,67,0,yes
+performance_art,ART HISTORICAL,200,263,4,no,65,0,yes
+performance_documentation,RITUAL & EPHEMERA,200,272,4,no,65,0,yes
+persian,ANCIENT & CLASSICAL,345,416,18,no,9,0,yes
+peruvian_curanderismo,ESOTERIC & OCCULT,200,266,4,no,65,0,yes
+pharmaceutical_illustration,NATURAL & SCIENTIFIC,200,261,4,no,65,0,yes
+photo_etching,PRINTS & GRAPHICS,200,267,4,no,65,0,yes
+photomontage,PHOTOGRAPHY,200,268,9,no,38,0,yes
+phrygian,ANCIENT & CLASSICAL,200,266,4,no,65,0,yes
+pictorialist_photography,PHOTOGRAPHY,200,260,7,no,42,0,yes
+piranesi_series,PRINTS & GRAPHICS,200,273,4,no,65,0,yes
+pohnpei,PACIFIC & OCEANIA,14,273,4,no,65,0,yes
+polish_symbolism,ART HISTORICAL,200,263,4,no,65,0,yes
+political_caricature,"CARICATURE, SATIRE & ILLUSTRATION",200,269,6,no,44,0,yes
+polynesian,PACIFIC & OCEANIA,200,267,38,yes,0,0,yes
+polynesian_expanded,PACIFIC & OCEANIA,200,258,4,no,65,0,yes
+pop_art,ART HISTORICAL,200,264,4,no,65,0,yes
+postmodernism,ART HISTORICAL,200,267,4,no,65,0,yes
+prehistoric,ART HISTORICAL,200,264,36,yes,0,0,yes
+printmaking_techniques,PRINTS & GRAPHICS,200,270,9,no,38,0,yes
+processional_arts,RITUAL & EPHEMERA,200,257,4,no,65,0,yes
+psychiatric_illustration,NATURAL & SCIENTIFIC,200,265,4,no,65,0,yes
+quimbaya,INDIGENOUS AMERICAS,200,265,4,no,65,0,yes
+rapa_nui_expanded,PACIFIC & OCEANIA,200,266,2,no,69,0,yes
+rastafari,EASTERN RELIGIONS,200,271,4,no,65,0,yes
+realism,ART HISTORICAL,200,267,4,no,65,0,yes
+rembrandt_series,PRINTS & GRAPHICS,200,271,4,no,65,0,yes
+ritual,RITUAL & EPHEMERA,200,268,4,no,65,0,yes
+rococo,ART HISTORICAL,200,270,4,no,65,0,yes
+romanesque_expanded,ABRAHAMIC RELIGIONS,200,264,4,no,65,0,yes
+romanian_folk_magic,ESOTERIC & OCCULT,200,259,3,no,67,0,yes
+romanian_modernism,ART HISTORICAL,200,263,4,no,65,0,yes
+romantic,ART HISTORICAL,348,420,24,no,9,0,yes
+rosicrucian,ESOTERIC & OCCULT,253,313,20,yes,5,0,yes
+royal_portraiture,"PORTRAITURE, LANDSCAPE & GENRE",200,260,5,no,46,0,yes
+saami_shamanism_expanded,ESOTERIC & OCCULT,200,265,4,no,65,0,yes
+sabean,ANCIENT & CLASSICAL,200,273,4,no,65,0,yes
+sacred_geometry,MYTHOLOGY & SYMBOLISM,601,865,21,no,9,0,yes
+safavid_art,WORLD RELIGIONS & SPIRITUAL TRADITIONS,200,272,5,no,46,0,yes
+saints,MYTHOLOGY & SYMBOLISM,200,263,21,yes,5,0,yes
+samaritan,ABRAHAMIC RELIGIONS,200,271,4,no,65,0,yes
+san_agustin,INDIGENOUS AMERICAS,200,265,2,no,69,0,yes
+sao,AFRICAN & DIASPORIC,200,263,4,no,65,0,yes
+sarmatian,ANCIENT & CLASSICAL,200,266,4,no,65,0,yes
+scandinavian_symbolism,ART HISTORICAL,200,263,4,no,65,0,yes
+screen_printing,PRINTS & GRAPHICS,200,256,4,no,65,0,yes
+scythian,ANCIENT & CLASSICAL,200,273,29,no,9,0,yes
+sefer_raziel,MANUSCRIPTS & BOOKS,200,268,4,no,65,0,yes
+sefer_yetzirah,MANUSCRIPTS & BOOKS,200,267,3,no,67,0,yes
+seven_deadly_sins,MYTHOLOGY & SYMBOLISM,200,263,21,no,9,0,yes
+shinto,ASIAN CIVILISATIONS,200,264,14,yes,14,0,yes
+siberian,ANCIENT & CLASSICAL,200,264,4,no,65,0,yes
+siberian_shamanism_expanded,ESOTERIC & OCCULT,200,265,2,no,69,0,yes
+siddur,MANUSCRIPTS & BOOKS,200,269,4,no,65,0,yes
+sikh,EASTERN RELIGIONS,200,265,36,yes,0,0,yes
+silla,ASIAN CIVILISATIONS,200,264,4,no,65,0,yes
+slavic,ANCIENT & CLASSICAL,324,393,30,yes,5,0,yes
+slavic_mythology,MYTHOLOGY & SYMBOLISM,322,382,28,no,9,0,yes
+social_caricature,"CARICATURE, SATIRE & ILLUSTRATION",200,269,6,no,44,0,yes
+socialist_realism,ART HISTORICAL,200,271,4,no,65,0,yes
+soft_ground_etching,PRINTS & GRAPHICS,200,268,4,no,65,0,yes
+sogdian,ASIAN CIVILISATIONS,200,264,4,no,65,0,yes
+sokoto,AFRICAN & DIASPORIC,200,260,4,no,65,0,yes
+sound_art,RITUAL & EPHEMERA,200,263,4,no,65,0,yes
+southeast_asian,ASIAN CIVILISATIONS,265,332,40,no,4,0,yes
+spagyric,ESOTERIC & OCCULT,200,268,4,no,65,0,yes
+steel_engraving,PRINTS & GRAPHICS,200,267,4,no,65,0,yes
+stipple_engraving,PRINTS & GRAPHICS,200,268,4,no,65,0,yes
+sufi,EASTERN RELIGIONS,205,273,38,yes,0,0,yes
+sun_moon_art,MYTHOLOGY & SYMBOLISM,135,258,19,no,9,0,yes
+surrealism_expanded,ART HISTORICAL,200,266,4,no,65,0,yes
+surrealist_film,RITUAL & EPHEMERA,200,267,4,no,65,0,yes
+symbolism,ART HISTORICAL,363,433,21,yes,5,0,yes
+syriac_expanded,ABRAHAMIC RELIGIONS,200,266,4,no,65,0,yes
+taino,INDIGENOUS AMERICAS,200,266,4,no,65,0,yes
+tairona,INDIGENOUS AMERICAS,200,265,4,no,65,0,yes
+tamna,ASIAN CIVILISATIONS,200,262,4,no,65,0,yes
+tangut,ASIAN CIVILISATIONS,200,264,4,no,65,0,yes
+tellem,AFRICAN & DIASPORIC,200,261,11,no,20,0,yes
+temple_of_set,ESOTERIC & OCCULT,200,267,4,no,65,0,yes
+tenrikyo,EASTERN RELIGIONS,200,265,4,no,65,0,yes
+textile,RITUAL & EPHEMERA,200,265,4,no,65,0,yes
+thai_khoi,MANUSCRIPTS & BOOKS,200,264,4,no,65,0,yes
+theatre_design,RITUAL & EPHEMERA,200,265,4,no,65,0,yes
+theatrical_costume,FASHION & COSTUME,200,263,6,no,44,0,yes
+thelema_expanded,ESOTERIC & OCCULT,200,266,4,no,65,0,yes
+theosophy,ESOTERIC & OCCULT,635,686,60,yes,0,0,yes
+theosophy_expanded,ESOTERIC & OCCULT,200,263,4,no,65,0,yes
+three_kingdoms_korea,ASIAN CIVILISATIONS,200,258,9,no,38,0,yes
+tibetan_pecha_expanded,MANUSCRIPTS & BOOKS,200,263,4,no,65,0,yes
+tokelau,PACIFIC & OCEANIA,200,267,4,no,65,0,yes
+tokharian,ASIAN CIVILISATIONS,200,259,4,no,65,0,yes
+traditional_dress,FASHION & COSTUME,200,264,5,no,46,0,yes
+tree_of_life,MYTHOLOGY & SYMBOLISM,200,263,20,no,9,0,yes
+tumaco,INDIGENOUS AMERICAS,200,262,4,no,65,0,yes
+tungusic_shamanism,ESOTERIC & OCCULT,200,261,2,no,69,0,yes
+tuvalu,PACIFIC & OCEANIA,200,261,4,no,65,0,yes
+underworld_mythology,MYTHOLOGY & SYMBOLISM,200,261,27,no,9,0,yes
+urartian,ANCIENT & CLASSICAL,200,266,4,no,65,0,yes
+uyghur,ASIAN CIVILISATIONS,200,262,4,no,65,0,yes
+valdivia,INDIGENOUS AMERICAS,200,264,12,no,18,0,yes
+vanitas,MYTHOLOGY & SYMBOLISM,264,334,27,yes,5,0,yes
+veduta,"PORTRAITURE, LANDSCAPE & GENRE",200,268,5,no,46,0,yes
+veterinary_illustration,NATURAL & SCIENTIFIC,200,260,4,no,65,0,yes
+video_art,ART HISTORICAL,200,264,4,no,65,0,yes
+video_art_expanded,RITUAL & EPHEMERA,200,261,4,no,65,0,yes
+viking_expanded,ABRAHAMIC RELIGIONS,200,268,4,no,65,0,yes
+visionary,ART HISTORICAL,419,490,24,yes,5,0,yes
+voyage_illustration,TRAVEL & EXPLORATION,200,262,5,no,46,0,yes
+war_propaganda,WAR & MILITARY ART,200,268,6,no,44,0,yes
+wedding_celebration,RITUAL & EPHEMERA,200,269,4,no,65,0,yes
+west_african,AFRICAN & DIASPORIC,246,315,72,yes,0,0,yes
+west_african_expanded,AFRICAN & DIASPORIC,200,260,4,no,65,0,yes
+winti,AFRICAN & DIASPORIC,200,263,4,no,65,0,yes
+witchcraft,ESOTERIC & OCCULT,343,406,29,yes,5,0,yes
+witchcraft_celtic,ESOTERIC & OCCULT,200,270,4,no,65,0,yes
+witchcraft_finnish,ESOTERIC & OCCULT,200,264,14,no,18,0,yes
+witchcraft_italian,ESOTERIC & OCCULT,200,267,4,no,65,0,yes
+witchcraft_portuguese,ESOTERIC & OCCULT,200,268,4,no,65,0,yes
+witchcraft_scandinavian,ESOTERIC & OCCULT,200,274,4,no,65,0,yes
+witchcraft_slavic,ESOTERIC & OCCULT,200,263,4,no,65,0,yes
+witchcraft_spanish,ESOTERIC & OCCULT,200,267,4,no,65,0,yes
+wood_engraving,PRINTS & GRAPHICS,200,268,4,no,65,0,yes
+woodburytype,PRINTS & GRAPHICS,192,263,3,no,67,0,yes
+xango,AFRICAN & DIASPORIC,192,262,4,no,65,0,yes
+xiongnu,ANCIENT & CLASSICAL,192,269,4,no,65,0,yes
+yapese,PACIFIC & OCEANIA,15,269,12,no,18,0,yes
+yazidi,ABRAHAMIC RELIGIONS,200,269,23,yes,5,0,yes
+yoruba_art,AFRICAN & DIASPORIC,196,250,7,no,42,0,yes
+zimbabwe,AFRICAN & DIASPORIC,192,265,4,no,65,0,yes
+zohar,MANUSCRIPTS & BOOKS,192,264,4,no,65,0,yes
+zoological,NATURAL & SCIENTIFIC,227,293,20,yes,5,0,yes
+zoroastrian_expanded,EASTERN RELIGIONS,192,267,4,no,65,0,yes

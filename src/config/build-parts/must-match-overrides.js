@@ -835,23 +835,41 @@ const MUST_MATCH_OVERRIDES = {
     'kiribati warrior','kiribati traditional','tarawa kiribati',
   ],
 
-  // ── Micronesian — 'micronesian stick chart' had 'stick' matching walking sticks ─
-  // 'stick' now in ANCHOR_GENERIC; strengthen MUST_MATCH with compounds only.
+  // ── Micronesian — require place-specific or compound terms ─────────────────
   micronesian: [
     'micronesian navigation chart','micronesian canoe','micronesian art',
-    'carolinian loom','marshall islands navigation','micronesian tattoo',
+    'carolinian loom','marshal islands navigation','micronesian tattoo',
     'micronesian basket','micronesian mat','palau micronesia',
     'micronesian ceremonial','pohnpei archaeology','chuuk micronesia',
     'micronesian beads','micronesian ancestral',
+    // Strengthened compounds
+    'marshall islands stick chart','mattang navigation','rebbelib chart',
+    'palauan storyboard','yap stone money','yapese stone money',
+    'nan madol','chamorro latte stone','latte stone guam',
+    'caroline islands traditional','marshallese navigation',
+    'palau bai meeting','belau carving','chuuk lagoon',
+    'kosrae basalt','pohnpei basalt','micronesia ethnographic',
+    'micronesia outrigger canoe','federated states micronesia',
+    'mariana islands latte','micronesian wooden figure',
   ],
 
-  // ── Melanesian — 'relief' now in ANCHOR_GENERIC; explicit MUST_MATCH needed ───
+  // ── Melanesian — explicit MUST_MATCH with expanded specifics ────────────────
   melanesian: [
     'melanesian mask','melanesian figure','melanesian art',
     'papua new guinea','sepik river','asmat people',
     'solomon islands art','vanuatu traditional','new britain artifact',
     'malangan figure','melanesian carving','new ireland art',
     'melanesian shield','melanesian canoe','oceanic melanesia',
+    // Strengthened compounds
+    'sepik hook figure','asmat bis pole','asmat bisj pole',
+    'iatmul ceremonial','abelam spirit','maprik house facade',
+    'papuan gulf board','gope board','hevehe mask',
+    'massim kula','malanggan openwork','new ireland malanggan',
+    'solomon nguzu-nguzu','solomon kapkap','santa cruz feather',
+    'vanuatu sand drawing','kanak house post','torres strait mask',
+    'torres strait headdress','new guinea spirit house',
+    'tolai tubuan','baining mask new britain','dukduk figure',
+    'fijian tabua','fijian war club','fijian kava bowl',
   ],
 
   // ── Fijian — 'fijian' is fairly specific; reinforce with compound terms ────────
@@ -1052,7 +1070,25 @@ const MUST_MATCH_OVERRIDES = {
   ottoman_art: ['Ottoman','Iznik','Topkapi','Ottoman calligraphy','Ottoman manuscript','Ottoman textile'],
   safavid_art: ['Safavid','Persian miniature','Safavid manuscript','Tabriz school','Behzad'],
   andalusian_moorish: ['Alhambra','Moorish','Al-Andalus','Mudéjar','Nasrid','Andalusian'],
-  mamluk_art: ['Mamluk'],
+  mamluk_art: [
+    'Mamluk',
+    'mamluk',
+    'Bahri Mamluk',
+    'Burji',
+    'burji mamluk',
+    'Mamluk brass',
+    'Mamluk glass',
+    'Mamluk enamel',
+    'Mamluk manuscript',
+    'Mamluk Quran',
+    'Mamluk carpet',
+    'Cairo Mamluk',
+    'Damascus Mamluk',
+    'Syrian Mamluk',
+    'Egyptian Mamluk',
+    'Islamic manuscript Cairo',
+    'blazon mamluk',
+  ],
 
   // ── Travel & Exploration ─────────────────────────────────────────────────
   voyage_illustration: ['voyage illustration','expedition illustration','Cook voyage','Banks expedition','natural history voyage'],

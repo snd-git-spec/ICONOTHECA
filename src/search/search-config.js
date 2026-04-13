@@ -81,9 +81,15 @@ function buildSearchConfig(p) {
   if (!singleArchive && (bulkRecallMode || sectionQuick) && N > 1) {
     CONCURRENCY = Math.min(36, Math.max(28, CONCURRENCY));
   }
-  // Mid-size section rows (9–28 themes): drain larger P1 chunks without raising per-task HTTP_MS in sources.js.
-  if (!singleArchive && sectionQuick && N >= 9 && N <= 28) {
-    CONCURRENCY = Math.min(44, Math.max(CONCURRENCY, 38));
+  // Section rows (9–56 themes): overlap was 36 max for N>28 while 9–28 used 64 — large whole-row picks stayed serialized.
+  if (!singleArchive && sectionQuick && N >= 9 && N <= 56) {
+    var secConcCeil = N <= 28 ? 64 : 56;
+    var secConcFloor = N <= 28 ? 56 : 48;
+    CONCURRENCY = Math.min(secConcCeil, Math.max(CONCURRENCY, secConcFloor));
+  }
+  // 3–8 themes × all archives: same “wide” pain as section picks — keep overlap high so one slow API does not serialize the run.
+  if (!singleArchive && fewMultiWide) {
+    CONCURRENCY = Math.min(48, Math.max(CONCURRENCY, 36));
   }
   // Few themes: many more passes + huge candidate pool — relevance filters eat most hits.
   // Many themes + single archive: one P1 round only tries one random term per theme — far too few.

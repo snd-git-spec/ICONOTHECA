@@ -319,17 +319,6 @@ select:hover,select:focus{border-color:var(--gold2)}
         </optgroup>
       </select>
     </div>
-    <div>
-      <span class="control-label">Results</span>
-      <select id="countSelect" onchange="updatePreview()">
-        <option value="3">3 images</option>
-        <option value="6" selected>6 images</option>
-        <option value="9">9 images</option>
-        <option value="12">12 images</option>
-        <option value="18">18 images</option>
-        <option value="24">24 images</option>
-      </select>
-    </div>
     <span class="control-label" style="margin-top:6px">Discover by Mood</span>
     <div class="bundles" id="bundlesRow"></div>
     <button type="button" class="invoke" id="searchBtn" onclick="doSearch()">Search the Archive</button>
@@ -1041,9 +1030,6 @@ function resetAllFilters() {
   // Reset source to all
   var src = document.getElementById('sourceSelect');
   if (src) src.value = 'all';
-  // Reset count to 6
-  var cnt = document.getElementById('countSelect');
-  if (cnt) cnt.value = '6';
   // Clear results
   document.getElementById('resultsSection').innerHTML = '';
   setStatus('Filters reset. Select themes and search.');
@@ -2124,6 +2110,9 @@ async function fetchInternetArchive(term, n) {
   } catch(e){ console.warn("fetchInternetArchive error:", e.message||e); return []; }
 }
 
+/** Fixed batch size (matches main Iconotheca Discover; no per-request count UI). */
+var DISCOVER_BATCH_COUNT = 24;
+
 // ── MAIN SEARCH ──────────────────────────────────────────
 async function doSearch() {
   usedTerms = {}; // Reset term tracking so every search starts fresh
@@ -2134,7 +2123,7 @@ async function doSearch() {
   var keys=getActive();
   if (!keys.length){setStatus('Select at least one theme.');btn.disabled=false;return;}
 
-  var count=parseInt(document.getElementById('countSelect').value);
+  var count = DISCOVER_BATCH_COUNT;
   var src=document.getElementById('sourceSelect').value;
   setStatus('Searching archives…',true);
 

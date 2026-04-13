@@ -43,7 +43,10 @@ function createMakeTask(d) {
       // (e.g. "bacstrom zodiac") with no anchor substitution — 0-hit pool for tens of seconds.
       if (!noJitter && !d.singleArchive && term_ != null && term_ !== ''
         && (d.N > 1 || d.ultraFocus)) {
-        apiTerm = effectiveQueryTerm(k_, String(term_), fn_.name, d.runSalt, { ultraFocus: d.ultraFocus });
+        apiTerm = effectiveQueryTerm(k_, String(term_), fn_.name, d.runSalt, {
+          ultraFocus: d.ultraFocus,
+          sectionQuick: d.sectionQuick,
+        });
       }
       var fnName = fn_ && fn_.name;
       // Skip repeated HTTP when a fetcher already returned nothing several times (section + few-themes multi + bulk wide).

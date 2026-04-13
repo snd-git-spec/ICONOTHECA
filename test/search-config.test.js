@@ -230,7 +230,7 @@ describe('buildSearchConfig', () => {
     assert.strictEqual(cfg.fewMultiWide, true);
     assert.strictEqual(cfg.wideMultiTightOrchestration, true);
     assert.strictEqual(cfg.riskProfile, 'few_multi_wide');
-    assert.strictEqual(cfg.CONCURRENCY, 24);
+    assert.ok(cfg.CONCURRENCY >= 36 && cfg.CONCURRENCY <= 48, 'fewMultiWide: higher overlap so slow APIs do not serialize the run');
     assert.ok(cfg.fetchN >= 70 && cfg.fetchN <= 96, 'fewMultiWide: wider pages vs perSource-only ~15');
     assert.ok(cfg.bucketCapPerSource >= 48, 'fewMultiWide: widened per-source bucket cap should apply');
     assert.ok(cfg.fetchN_P1 >= 70, 'fewMultiWide: P1 row cap matches N>8-style boost');

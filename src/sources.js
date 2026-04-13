@@ -28,8 +28,12 @@ var iiifImage2FullDefaultJpeg = require('./sources/iiif-presets').iiifImage2Full
 // image in the grid). Use a small parallel pool + short stagger so the queue drains before timeouts fire.
 var _wikiQueue = [];
 var _wikiActive = 0;
-var WIKI_MAX_PARALLEL = 5;
-var WIKI_STAGGER_MS = 95;
+/** Mosaic now uses its own semaphore (mosaicFetchWikimedia) so only 2 concurrent calls
+ *  fire even with 3 parallel batch requests — no need for WIKI_MAX_PARALLEL=10.
+ *  4 parallel + 200ms stagger keeps queue drain fast enough for search while being
+ *  a polite client that won't trigger Wikimedia's IP rate-limiter. */
+var WIKI_MAX_PARALLEL = 4;
+var WIKI_STAGGER_MS = 200;
 function wikiRateLimit(fn) {
   return new Promise(function(resolve, reject) {
     _wikiQueue.push({ fn: fn, resolve: resolve, reject: reject });
@@ -278,8 +282,9 @@ function setBulkDesperateRelax(v) {
 }
 
 // Wikimedia-only fetch — serialised through the rate limiter above
+var WIKI_UA = { 'User-Agent': 'Iconothica/1.0 (iconothica.com; public domain art research)' };
 function wikiApiFetch(url, ms) {
-  return wikiRateLimit(function() { return fetchWithTimeout(url, ms); });
+  return wikiRateLimit(function() { return fetchWithTimeout(url, ms, WIKI_UA); });
 }
 
 /**
@@ -299,9 +304,10 @@ async function wikiApiFetchJson(url, ms) {
   try {
     return JSON.parse(text);
   } catch (e) {
+    // Common body: "You are making too many requests" (HTML/plain), 429 throttle page.
+    console.warn('[wiki] non-JSON from ' + host + ':', text.slice(0, 120));
     if (_apiDebugSink && host) {
       try {
-        // Common body: "You are making too many requests" (HTML/plain), seen as JSON parse error "Unexpected token 'Y'".
         _apiDebugSink({ host: host, status: 429, ok: false, synthetic: true, ms: 0 });
       } catch (e2) {}
     }
@@ -417,7 +423,13 @@ function isUsableEuropeanaImageUrl(url) {
   var hasExt = /\.(jpg|jpeg|png|gif|tif|tiff|webp)(\?|$)/.test(lower);
   var knownCdn = lower.indexOf('iiif') !== -1 || lower.indexOf('images.') !== -1
               || lower.indexOf('/image/') !== -1 || lower.indexOf('cdn.') !== -1
-              || lower.indexOf('media.') !== -1;
+              || lower.indexOf('media.') !== -1
+              // Google Arts & Culture CDN — used by Rijksmuseum, many European museums via Europeana.
+              // Returns image/jpeg with CORS open; no extension in URL but perfectly loadable.
+              || lower.indexOf('lh3.googleusercontent.com') !== -1
+              || lower.indexOf('lh4.googleusercontent.com') !== -1
+              || lower.indexOf('lh5.googleusercontent.com') !== -1
+              || lower.indexOf('lh6.googleusercontent.com') !== -1;
   // Also allow well-known museum domains regardless of extension
   var knownDomain = /fotothek\.|slub-dresden\.|palazzomadama\.|gallica\.|bnf\.fr|kb\.nl|rijksmuseum\.|wellcome\.|digitalt\.museum|kulturarv\.|lbimages\.|digi\.vatlib|wellcomecollection|deutsche-digitale|digitale-sammlungen|sammlungen\.|bsb-muenchen|museen-in-bayern|natmus\.dk|smk\.dk/i.test(lower);
   return hasExt || knownCdn || knownDomain;
@@ -442,8 +454,11 @@ function cleanUrl(url) {
 function imageUrlFingerprint(raw) {
   if (!raw) return '';
   var u = cleanUrl(String(raw).trim()).toLowerCase();
-  // Europeana (and same-origin /proxy?url=… wrappers): every thumb shares one path; identity is only in ?uri=…
-  if (u.indexOf('thumbnail-by-url.json') !== -1) {
+  // Europeana thumbnail service: identity is entirely in the ?uri=… query param —
+  // stripping it would make ALL Europeana thumbnails share one fingerprint.
+  // Also covers the older thumbnail-by-url.json endpoint for the same reason.
+  if (u.indexOf('thumbnail-by-url.json') !== -1 ||
+      (u.indexOf('europeana.eu/thumbnail') !== -1 && u.indexOf('?') !== -1)) {
     if (u.length <= 600) return u;
     return u.slice(0, 120) + '::' + u.length + '::' + u.slice(-80);
   }
@@ -545,7 +560,8 @@ async function fetchHarvard(term, n) {
   try {
     var eqH = normalizeEuropeanaQuery(term);
     if (!eqH) return [];
-    var start = Math.floor(Math.random() * 5) * n + n + 1; // random offset past BSB's first page
+    // Germany has 100k+ records; wide random offset avoids BSB overlap and gives fresh picks.
+    var start = Math.floor(Math.random() * 150) * n + 1;
     var url = 'https://api.europeana.eu/record/v2/search.json?wskey=apidemo&profile=rich'
       +'&reusability=open&media=true&query='+encodeURIComponent(eqH)
       +'&qf=TYPE:IMAGE&qf=COUNTRY:germany&rows='+(n*3)+'&start='+start;
@@ -658,7 +674,8 @@ async function fetchRijks(term, n, themeKey) {
     var eqRk = normalizeEuropeanaQuery(term);
     if (!eqRk) return [];
     var q = encodeURIComponent(eqRk) + '&qf=DATA_PROVIDER:"Rijksmuseum"';
-    var rijksStart = Math.floor(Math.random()*8)*n;
+    // Rijksmuseum has 3000-5000+ results per broad term; spread across many pages for variety.
+    var rijksStart = Math.floor(Math.random() * 200) * n;
     var url = 'https://api.europeana.eu/record/v2/search.json?wskey=apidemo&profile=rich'
       +'&reusability=open&media=true&query='+q
       +'&qf=TYPE:IMAGE&rows='+(n*3)+'&start='+(rijksStart+1);
@@ -782,6 +799,8 @@ async function fetchWikimedia(term, n, opts) {
   opts = opts || {};
   var sourceLabel = opts.source || 'Wikimedia Commons';
   var mfaDeep = !!opts.mfaCollectionsDeep;
+  /** Mosaic slideshow: not theme-constrained search — prefer volume + speed over strict art-historical filters. */
+  var mosaicBatch = !!opts.mosaicBatch;
   try {
     // Hard exclusions — modern photography and digital media
     var BAD_CATS = ['photographs taken','flickr','digital art','computer art','svg files',
@@ -798,6 +817,9 @@ async function fetchWikimedia(term, n, opts) {
     if (mfaDeep) {
       q = termBase + ' deepcategory:"Collections of the Museum of Fine Arts, Boston" filetype:bitmap -incategory:"Photographs" -incategory:"SVG files"';
       fallbackSearch = termBase + ' deepcategory:"Collections of the Museum of Fine Arts, Boston" filetype:bitmap';
+    } else if (mosaicBatch) {
+      q = (String(termBase || '').trim() || 'painting') + ' filetype:bitmap';
+      fallbackSearch = (String(termBase || '').trim() || 'art') + ' filetype:bitmap';
     } else {
       q = termBase + ' -incategory:"Photographs" -incategory:"SVG files" filetype:bitmap';
       fallbackSearch = termBase + ' filetype:bitmap';
@@ -858,25 +880,25 @@ async function fetchWikimedia(term, n, opts) {
       if (mime.indexOf('pdf') !== -1 || mime.indexOf('djvu') !== -1) return null;
       var isTiff = mime.indexOf('tiff') !== -1 || mime.indexOf('tif') !== -1;
       if (isTiff && (!ii.thumburl || ii.thumburl === ii.url)) return null;
-      var minW = relaxWidth ? wikiMinWidthRelaxed : wikiMinWidthStrict;
+      var minW = mosaicBatch ? 400 : (relaxWidth ? wikiMinWidthRelaxed : wikiMinWidthStrict);
       if (!ii.width || ii.width < minW) return null;
 
       var meta = ii.extmetadata || {};
       var dateStr = (meta.DateTimeOriginal&&meta.DateTimeOriginal.value)||'';
-      var yr = dateStr.match(/(19[6-9][0-9]|20[0-9][0-9])/);
-      if (yr) {
-        var y = parseInt(yr[1], 10);
-        if (y > wikiDateCutoff) {
-          // Date is often **scan/upload** year (2010+) for historical prints — do not drop if the file title
-          // still reads like celestial / manuscript / early print material.
-          var tlow = (page.title || '').toLowerCase();
-          var histCue = /(zodiac|celest|astrol|horoscope|chart|atlas|map|diagram|engrav|woodcut|manuscript|folio|plate|firmament|uranometria|calendar|sphere|eclipse|constellation|ptolemy|kepler|cellarius|fludd|tetrabiblos|almagest|moon|sun|star|planet|medieval|1[0-9]{3}|16th|17th|18th|19th)/i.test(tlow);
-          if (!histCue) return null;
+      if (!mosaicBatch) {
+        var yr = dateStr.match(/(19[6-9][0-9]|20[0-9][0-9])/);
+        if (yr) {
+          var y = parseInt(yr[1], 10);
+          if (y > wikiDateCutoff) {
+            var tlow = (page.title || '').toLowerCase();
+            var histCue = /(zodiac|celest|astrol|horoscope|chart|atlas|map|diagram|engrav|woodcut|manuscript|folio|plate|firmament|uranometria|calendar|sphere|eclipse|constellation|ptolemy|kepler|cellarius|fludd|tetrabiblos|almagest|moon|sun|star|planet|medieval|1[0-9]{3}|16th|17th|18th|19th)/i.test(tlow);
+            if (!histCue) return null;
+          }
         }
       }
 
       var cats = (page.categories||[]).map(function(cat){ return cat.title.toLowerCase(); });
-      if (cats.some(function(cat){
+      if (!mosaicBatch && cats.some(function(cat){
         return BAD_CATS.some(function(b){ return cat.indexOf(b) !== -1; });
       })) return null;
 
@@ -917,7 +939,7 @@ async function fetchWikimedia(term, n, opts) {
         var pages = Object.values(info.query.pages);
         shuffle(pages);
         for (var pi = 0; pi < pages.length && out.length < n; pi++) {
-          var row = rowFromWikiPage(pages[pi], false);
+          var row = rowFromWikiPage(pages[pi], mosaicBatch);
           if (row) out.push(row);
         }
         return out;
@@ -939,7 +961,9 @@ async function fetchWikimedia(term, n, opts) {
       });
     }
 
-    var win = Math.min(50, poolTitles.length, Math.max(Math.min(n * 3, 45), 22));
+    var win = mosaicBatch
+      ? Math.min(50, poolTitles.length, Math.max(Math.min(n * 4, 50), 28))
+      : Math.min(50, poolTitles.length, Math.max(Math.min(n * 3, 45), 22));
     var maxStart = Math.max(0, poolTitles.length - win);
     var start = maxStart === 0 ? 0 : randomInt0Through(maxStart);
     var sliceA = poolTitles.slice(start, start + win);
@@ -1056,12 +1080,13 @@ async function fetchDPLA(term, n) {
   try {
     var eqD = normalizeEuropeanaQuery(term);
     if (!eqD) return [];
-    // Rotate through Nordic countries to maximise variety across searches
-    var countries = ['sweden','norway','denmark','finland','estonia','latvia'];
+    // Rotate through Nordic/Baltic countries — latvia excluded (only 11 records)
+    var countries = ['sweden','denmark','finland','estonia','norway','belgium'];
     var country = countries[Math.floor(Math.random()*countries.length)];
+    var dplStart = Math.floor(Math.random() * 80) * n + 1;
     var url = 'https://api.europeana.eu/record/v2/search.json?wskey=apidemo&profile=rich'
       +'&reusability=open&media=true&query='+encodeURIComponent(eqD)
-      +'&qf=TYPE:IMAGE&qf=COUNTRY:'+country+'&rows='+(n*3);
+      +'&qf=TYPE:IMAGE&qf=COUNTRY:'+country+'&rows='+(n*3)+'&start='+dplStart;
     var dpr = await fetchEuropeanaSearchJson(url);
     var d = { items: dpr.items };
     if (!d.items||!d.items.length) {
@@ -1110,12 +1135,13 @@ async function fetchNGA(term, n) {
   try {
     var eqN = normalizeEuropeanaQuery(term);
     if (!eqN) return [];
-    // Rotate through Southern European countries
-    var countries = ['italy','spain','portugal','greece','czech_republic','hungary','austria'];
+    // Rotate through Southern/Central European countries — portugal/czech_republic excluded (near-zero records)
+    var countries = ['italy','greece','hungary','austria','romania','spain','belgium'];
     var country = countries[Math.floor(Math.random()*countries.length)];
+    var ngaStart = Math.floor(Math.random() * 80) * n + 1;
     var url = 'https://api.europeana.eu/record/v2/search.json?wskey=apidemo&profile=rich'
       +'&reusability=open&media=true&query='+encodeURIComponent(eqN)
-      +'&qf=TYPE:IMAGE&qf=COUNTRY:'+country+'&rows='+(n*3);
+      +'&qf=TYPE:IMAGE&qf=COUNTRY:'+country+'&rows='+(n*3)+'&start='+ngaStart;
     var ngr = await fetchEuropeanaSearchJson(url);
     var d = { items: ngr.items };
     if (!d.items||!d.items.length) {
@@ -1216,7 +1242,7 @@ async function fetchEuropeana(term, n, opts) {
     for (var i = 0; i < items.length && results.length < n; i++) {
       var item = items[i];
       var yr = String((item.year && item.year[0]) || '').match(/(19[3-9]\d|20\d\d)/);
-      if (yr && !_bulkDesperateRelax) continue;
+      if (yr && !_bulkDesperateRelax && !opts.mosaicBatch) continue;
       results.push({
         title: (item.title && item.title[0]) || 'Untitled',
         artist: (item.dcCreator && item.dcCreator[0]) || 'Unknown',
@@ -1323,12 +1349,36 @@ async function fetchBHL(term, n) {
 }
 
 async function fetchFlickrCommons(term, n) {
-  // Flickr Commons - 100+ cultural institutions, no known copyright
+  // Flickr Commons — 100+ cultural institutions, no known copyright
+  // Flickr's `text=` parameter is an OR across all words, so "astral plane illustration"
+  // would match aircraft photos (containing "plane") or anything with "illustration".
+  // Wrapping multi-word terms in double-quotes forces an exact phrase search, which is
+  // far more precise.  If the quoted search returns nothing we fall back to unquoted.
   try {
     var fPage = Math.floor(Math.random()*8)+1; // pages 1-8
-    var d = await fetchWithTimeout('https://api.flickr.com/services/rest/?method=flickr.photos.search&api_key=3e7cc266ae2b0e0d78e279ce8e361736&text='+encodeURIComponent(term)+'&license=7,8&is_commons=1&content_type=1&media=photos&per_page='+(n*3)+'&page='+fPage+'&format=json&nojsoncallback=1&extras=url_o,url_b,url_c,url_z,owner_name,date_taken,description', HTTP_MS).then(function(r){return r.json();});
-    if (!d.photos||!d.photos.photo||!d.photos.photo.length) // retry page 1
-      d = await fetchWithTimeout('https://api.flickr.com/services/rest/?method=flickr.photos.search&api_key=3e7cc266ae2b0e0d78e279ce8e361736&text='+encodeURIComponent(term)+'&license=7,8&is_commons=1&content_type=1&media=photos&per_page='+(n*3)+'&format=json&nojsoncallback=1&extras=url_o,url_b,url_c,url_z,owner_name,date_taken,description', HTTP_MS).then(function(r){return r.json();});
+    var termClean = String(term || '').replace(/"/g, '').trim();
+    // Use phrase search for multi-word terms to prevent single-word false-positives
+    var phraseQ = termClean.indexOf(' ') !== -1 ? '"' + termClean + '"' : termClean;
+    var flickrUrl = function(q, page) {
+      return 'https://api.flickr.com/services/rest/?method=flickr.photos.search'
+        + '&api_key=3e7cc266ae2b0e0d78e279ce8e361736'
+        + '&text=' + encodeURIComponent(q)
+        + '&license=7,8&is_commons=1&content_type=1&media=photos'
+        + '&per_page=' + (n * 3)
+        + (page ? '&page=' + page : '')
+        + '&format=json&nojsoncallback=1&extras=url_o,url_b,url_c,url_z,owner_name,date_taken,description';
+    };
+    var d = await fetchWithTimeout(flickrUrl(phraseQ, fPage), HTTP_MS).then(function(r) { return r.json(); });
+    if (!d.photos || !d.photos.photo || !d.photos.photo.length) {
+      // retry page 1 with phrase search
+      d = await fetchWithTimeout(flickrUrl(phraseQ, 0), HTTP_MS).then(function(r) { return r.json(); });
+    }
+    if ((!d.photos || !d.photos.photo || !d.photos.photo.length) && phraseQ !== termClean) {
+      // phrase search yielded nothing → fall back to unquoted (allows broader matching)
+      d = await fetchWithTimeout(flickrUrl(termClean, fPage), HTTP_MS).then(function(r) { return r.json(); });
+      if (!d.photos || !d.photos.photo || !d.photos.photo.length)
+        d = await fetchWithTimeout(flickrUrl(termClean, 0), HTTP_MS).then(function(r) { return r.json(); });
+    }
     if (!d.photos||!d.photos.photo||!d.photos.photo.length) return [];
     var BAD_FLICKR = ['portrait of','photograph of','photo of','picture of','modern','contemporary','1940','1950','1960','1970','1980','1990','2000','2001','2002','2003','2004','2005','2006','2007','2008','2009','2010'];
     var items = d.photos.photo.filter(function(p){
@@ -1533,8 +1583,8 @@ async function fetchDigitalNZ(term, n) {
   try {
     var eqZ = normalizeEuropeanaQuery(term);
     if (!eqZ) return [];
-    // Use a mid-range random offset to get different Deutsche Fotothek items than BSB/Harvard
-    var start = Math.floor(Math.random() * 10) * n + (n * 3) + 1;
+    // Germany has 100k+ records; spread widely to avoid overlap with BSB/Harvard.
+    var start = Math.floor(Math.random() * 150) * n + 1;
     var url = 'https://api.europeana.eu/record/v2/search.json?wskey=apidemo&profile=rich'
       +'&reusability=open&media=true&query='+encodeURIComponent(eqZ)
       +'&qf=TYPE:IMAGE&qf=COUNTRY:germany&rows='+(n*3)+'&start='+start;
@@ -1683,7 +1733,8 @@ async function fetchBSB(term, n) {
   // Post-filter: COUNTRY:germany still surfaces mis-tagged Nordic items — drop obvious non-German providers.
   var BSB_EXCLUDE_DATAPROVIDER = /\bDanish\b|\bDenmark\b|\bDanmarks\b|\bSwedish\b|\bSweden\b|\bNorwegian\b|\bNorway\b|\bFinnish\b|\bFinland\b|\bIceland(ic)?\b|\bNational Museum of Denmark\b|\bKulturstyrelsen\b|\bStatens Museum\b|\bsmk\.dk\b|\bkb\.dk\b|\bnatmus\.dk\b|\blouisiana\.dk\b/i;
   try {
-    var bsbStart = Math.floor(Math.random()*8)*n;
+    // Germany has 100k+ Europeana records; large random offset keeps each call fresh.
+    var bsbStart = Math.floor(Math.random() * 150) * n;
     var url = 'https://api.europeana.eu/record/v2/search.json?wskey=apidemo&profile=rich'
       +'&reusability=open&media=true&query='+encodeURIComponent(term)
       +'&qf=TYPE:IMAGE&qf=COUNTRY:germany&rows='+(n*3)+'&start='+(bsbStart+1);
@@ -1781,11 +1832,13 @@ async function fetchRISD(term, n) {
   try {
     var eqR = normalizeEuropeanaQuery(term);
     if (!eqR) return [];
-    var countries = ['czech_republic','hungary','poland','slovakia','slovenia','croatia','romania'];
+    // czech_republic returns 0 records in Europeana — replaced with working codes
+    var countries = ['romania','hungary','poland','slovakia','slovenia','croatia','austria'];
     var country = countries[Math.floor(Math.random()*countries.length)];
+    var risdStart = Math.floor(Math.random() * 80) * n + 1;
     var url = 'https://api.europeana.eu/record/v2/search.json?wskey=apidemo&profile=rich'
       +'&reusability=open&media=true&query='+encodeURIComponent(eqR)
-      +'&qf=TYPE:IMAGE&qf=COUNTRY:'+country+'&rows='+(n*3);
+      +'&qf=TYPE:IMAGE&qf=COUNTRY:'+country+'&rows='+(n*3)+'&start='+risdStart;
     var risr = await fetchEuropeanaSearchJson(url);
     var d = { items: risr.items };
     if (!d.items||!d.items.length) {
@@ -1836,11 +1889,12 @@ async function fetchOpenverse(term, n) {
     var eqO = normalizeEuropeanaQuery(term);
     if (!eqO) return [];
     // Rotate across countries to get variety across searches
-    var countries = ['netherlands','italy','spain','belgium','austria','sweden','denmark','portugal'];
+    var countries = ['netherlands','italy','belgium','austria','sweden','denmark','greece','romania'];
     var country = countries[Math.floor(Math.random()*countries.length)];
+    var ovStart = Math.floor(Math.random() * 80) * n + 1;
     var url = 'https://api.europeana.eu/record/v2/search.json?wskey=apidemo&profile=rich'
       +'&reusability=open&media=true&query='+encodeURIComponent(eqO)
-      +'&qf=TYPE:IMAGE&qf=COUNTRY:'+country+'&rows='+(n*3);
+      +'&qf=TYPE:IMAGE&qf=COUNTRY:'+country+'&rows='+(n*3)+'&start='+ovStart;
     var ovr = await fetchEuropeanaSearchJson(url);
     var d = { items: ovr.items };
     if (!d.items||!d.items.length) {
@@ -2067,7 +2121,8 @@ function nyplParseSearchCaptures(json) {
   if (!api || !api.response) return [];
   var resp = api.response;
   var hdr = resp.headers;
-  if (hdr && (String(hdr.status || '').toLowerCase() === 'error' || hdr.code)) return [];
+  // hdr.code is "200" on success — only bail on explicit error status, not on numeric codes.
+  if (hdr && String(hdr.status || '').toLowerCase() === 'error') return [];
   var raw = resp.capture;
   if (raw == null) raw = resp.result;
   if (raw == null && resp.results) raw = resp.results;
@@ -2216,25 +2271,30 @@ async function fetchNypl(term, n) {
       return [];
     }
     var perPage = Math.min(100, Math.max(10, n * 3));
-    var page = Math.floor(Math.random() * 10) + 1;
     var q = encodeURIComponent(String(term || '').trim());
     if (!q.length) return [];
     var auth = 'Token token=' + token;
+    // Fetch page 1 first so we know totalPages, then optionally re-fetch a random page.
     var url = 'https://api.repo.nypl.org/api/v2/items/search?q=' + q
-      + '&publicDomainOnly=true&per_page=' + perPage + '&page=' + page;
+      + '&publicDomainOnly=true&per_page=' + perPage + '&page=1';
     var r = await fetchWithTimeout(url, HTTP_MS, Object.assign({}, JSON_ACCEPT, { Authorization: auth }));
     if (!r.ok) return [];
     var json = await r.json();
     var caps = nyplParseSearchCaptures(json);
-    if (!caps.length) {
-      r = await fetchWithTimeout(
-        'https://api.repo.nypl.org/api/v2/items/search?q=' + q + '&publicDomainOnly=true&per_page=' + perPage + '&page=1',
-        HTTP_MS,
-        Object.assign({}, JSON_ACCEPT, { Authorization: auth })
-      );
-      if (!r.ok) return [];
-      json = await r.json();
-      caps = nyplParseSearchCaptures(json);
+    // If more pages exist, re-fetch a random page for variety.
+    var nyplTotalPages = parseInt((json.nyplAPI && json.nyplAPI.request && json.nyplAPI.request.totalPages) || '1', 10) || 1;
+    if (caps.length && nyplTotalPages > 1) {
+      var randPage = Math.floor(Math.random() * Math.min(nyplTotalPages, 50)) + 1;
+      if (randPage > 1) {
+        var urlR = 'https://api.repo.nypl.org/api/v2/items/search?q=' + q
+          + '&publicDomainOnly=true&per_page=' + perPage + '&page=' + randPage;
+        var rR = await fetchWithTimeout(urlR, HTTP_MS, Object.assign({}, JSON_ACCEPT, { Authorization: auth }));
+        if (rR.ok) {
+          var jsonR = await rR.json();
+          var capsR = nyplParseSearchCaptures(jsonR);
+          if (capsR.length) caps = capsR;
+        }
+      }
     }
     if (!caps.length) return [];
     shuffle(caps);
@@ -2538,6 +2598,42 @@ function gettyNormalizeSearchWords(term) {
   return s.split(/\s+/).filter(Boolean).slice(0, 6);
 }
 
+/**
+ * Words that must NOT be used as the sole term in a Getty SPARQL single-word fallback.
+ * These are generic English words, ambiguous surnames/place-names, or short tokens that
+ * return large irrelevant result sets (e.g. "cook" → 800+ photographs of cooks/people
+ * named Cook; "kimberley" → South African diamond-mine photos instead of Aboriginal art).
+ */
+var GETTY_FALLBACK_SKIP_WORDS = new Set([
+  // Common English verbs / nouns that double as surnames or place-names
+  'cook','cooke','cooks','cooking','cook',
+  // Generic geographic/cultural words (produce unrelated hits)
+  'island','islands','isle','isles','bay','cape','point','coast','coastal',
+  'north','south','east','west','upper','lower','central','inner','outer',
+  'great','little','old','new','middle','western','eastern','southern','northern',
+  // Materials / object types (too broad without qualifying words)
+  'art','arts','artifact','artifacts','object','objects','piece','item',
+  'figure','figures','carving','carvings','mask','masks','drum','drums',
+  'shield','shields','canoe','canoes','club','clubs','paddle','paddles',
+  'rock','stone','wood','bark','bone','shell','bead','cloth','cord','rope',
+  'mine','mines','mining','miner','miners',
+  // People / demography words
+  'man','men','woman','women','people','person','tribe','tribal','indigenous',
+  'native','national','chief','warrior','priest','artist','maker',
+  // Colour / adjective words
+  'black','white','brown','red','blue','green','golden','silver',
+  // Generic place/building words
+  'house','home','village','town','city','county','state','country','region',
+  'station','market','yard','garden','camp','field','road','street',
+  // Common proper-noun first-names that cause surname/place false-positives
+  'james','john','william','george','henry','charles','edward','robert','thomas',
+  // Ambiguous geographic names that refer to unrelated places in the Getty corpus
+  'kimberley',   // Australian rock-art region AND South African diamond-mine (both in Getty)
+  'marshall',    // Marshall Islands AND George/Thurgood Marshall etc.
+  'caroline',    // Caroline Islands AND personal name
+  'coral',       // Coral Sea AND personal name / decorative motif
+]);
+
 function gettySparqlEscapeWord(w) {
   return String(w).replace(/\\/g, '\\\\').replace(/"/g, '\\"');
 }
@@ -2676,8 +2772,17 @@ async function fetchGetty(term, n) {
     if (!q) return [];
     var uris = await fetchGettySparqlObjectUris(q, want * 6, null);
     if (!uris.length) {
-      var w = gettyNormalizeSearchWords(q);
-      if (w.length > 1) uris = await fetchGettySparqlObjectUris(w[0], want * 6, null);
+      // Single-word fallback: walk the normalised words in order and try the first one
+      // that is both long enough and not in the ambiguous/generic skip list.
+      // "cook islands" → skip 'cook' (too generic) + 'islands' (too generic) → give up.
+      // "kimberley rock art" → skip 'kimberley' (ambiguous: AU region vs SA mine) → skip
+      //   'rock', 'art' (generic) → give up — better to return nothing than mine photos.
+      var ws = gettyNormalizeSearchWords(q);
+      for (var _fi = 0; _fi < ws.length && !uris.length; _fi++) {
+        var _fw = ws[_fi];
+        if (_fw.length < 6 || GETTY_FALLBACK_SKIP_WORDS.has(_fw)) continue;
+        uris = await fetchGettySparqlObjectUris(_fw, want * 6, null);
+      }
     }
     shuffle(uris);
     var results = [];
@@ -2731,8 +2836,12 @@ async function fetchBritishMuseumGetty(term, n) {
     var bmOpt = { britishMuseum: true };
     var uris = await fetchGettySparqlObjectUris(q, want * 6, bmOpt);
     if (!uris.length) {
-      var w = gettyNormalizeSearchWords(q);
-      if (w.length > 1) uris = await fetchGettySparqlObjectUris(w[0], want * 6, bmOpt);
+      var ws2 = gettyNormalizeSearchWords(q);
+      for (var _fi2 = 0; _fi2 < ws2.length && !uris.length; _fi2++) {
+        var _fw2 = ws2[_fi2];
+        if (_fw2.length < 6 || GETTY_FALLBACK_SKIP_WORDS.has(_fw2)) continue;
+        uris = await fetchGettySparqlObjectUris(_fw2, want * 6, bmOpt);
+      }
     }
     shuffle(uris);
     var results = [];
@@ -3215,6 +3324,366 @@ async function fetchTate(term, n) {
   }
 }
 
+/**
+ * Bibliotheca Palatina Digital — Heidelberg University Library
+ * https://digi.ub.uni-heidelberg.de/bpd/
+ *
+ * The BPD has no keyword search API; we use a curated set of IIIF manifests
+ * from the Palatini Germanici / Latini collections and pick random illustrated
+ * pages from manuscripts whose topic tags match the incoming search term.
+ * IIIF Image API 2.x serves images at any resolution; all content is public domain.
+ */
+var HEIDELBERG_IIIF_BASE = 'https://digi.ub.uni-heidelberg.de/diglit/iiif/';
+var HEIDELBERG_IMG_BASE  = 'https://digi.ub.uni-heidelberg.de/iiif/2/';
+var HEIDELBERG_PAGE_BASE = 'https://digi.ub.uni-heidelberg.de/diglit/';
+
+/** Curated BPD manuscripts: id → { label, tags[] }. */
+var HEIDELBERG_MANIFESTS = {
+  // ── Illuminated & literary (core illustrated codices) ──────────────────────
+  cpg848: { label: 'Codex Manesse (Große Heidelberger Liederhandschrift)',
+    tags: ['medieval','heraldry','minnesang','poetry','love','knight','tournament','coat of arms','portrait','troubadour'] },
+  cpg112: { label: 'Rolandslied',
+    tags: ['medieval','epic','roland','knight','crusade','battle','warrior','carolingian'] },
+  cpg67:  { label: 'Sigenot',
+    tags: ['medieval','epic','giant','hero','knight','battle','Germanic legend'] },
+  cpg371: { label: 'Lanzelet',
+    tags: ['arthurian','lancelot','knight','court','romance','medieval','quest'] },
+  cpg92:  { label: 'Prosa-Lancelot',
+    tags: ['arthurian','lancelot','knight','medieval','romance','grail'] },
+  cpg143: { label: 'Wilhelm von Österreich',
+    tags: ['medieval','romance','German','epic','knight'] },
+  cpg154: { label: 'Kaiserchronik; Salomon und Markolf',
+    tags: ['chronicle','emperor','history','medieval','saints','biblical'] },
+  cpg351: { label: 'Lieder (Minnesang)',
+    tags: ['minnesang','medieval','poetry','songs','German literature','courtly love'] },
+  cpg359: { label: "Rosengarten zu Worms; Lucidarius",
+    tags: ['medieval','German epic','garden','heroic legend','encyclopedia'] },
+  cpg60:  { label: 'Historienbibel; Brandans Reise',
+    tags: ['biblical','bible','history','pilgrimage','travel','saints','illustrated'] },
+  cpg19:  { label: 'AT (Bücher Mose, Josua, Richter)',
+    tags: ['biblical','old testament','moses','religious','illustrated manuscript'] },
+  cpg148: { label: 'Biblia pauperum; Psalter',
+    tags: ['biblical','psalms','religious','illuminated','bible images','poor man bible'] },
+  cpg387: { label: 'Hamanus (German)',
+    tags: ['medieval','religious','German manuscript'] },
+  cpg428: { label: 'Deutsches Brevier (Easter)',
+    tags: ['liturgy','easter','religious','psalms','illuminated','breviary'] },
+  cpg39:  { label: 'Evangelistar; Marquard von Lindau',
+    tags: ['religious','evangelical','lectionary','medieval','illuminated'] },
+  // ── Science, natural philosophy, medicine ────────────────────────────────────
+  cpg300: { label: 'Das Buch der Natur (Megenberg)',
+    tags: ['natural history','nature','animals','plants','science','encyclopedia','fish','birds','minerals','illustrated'] },
+  cpg406: { label: 'Buch von den Falken, Habichten, Pferden und Hunden (Münsinger)',
+    tags: ['hunting','falconry','hawk','falcon','horses','dogs','animals','nature','heraldry'] },
+  cpg218: { label: 'Rezeptsammlungen',
+    tags: ['medicine','recipes','herbal','pharmacy','natural remedies','plants','healing'] },
+  cpg26:  { label: 'Paracelsus',
+    tags: ['alchemy','paracelsus','chemistry','medicine','pharmacy','natural philosophy','occult','esoteric'] },
+  // ── Astrology, divination, calendar ─────────────────────────────────────────
+  cpg12:  { label: 'Horoskop für Herzog Ludwig IX. von Bayern-Landshut',
+    tags: ['astrology','horoscope','astronomy','zodiac','divination','planets','calendar','celestial'] },
+  cpg7:   { label: 'Wahrsagebuch',
+    tags: ['divination','fortune telling','prophecy','occult','magic','prediction','esoteric'] },
+  cpg15:  { label: 'Kalender',
+    tags: ['calendar','astrology','astronomy','time','months','almanac'] },
+  // ── Law, chronicle, history ───────────────────────────────────────────────
+  cpg164: { label: 'Heidelberger Sachsenspiegel',
+    tags: ['law','medieval law','illuminated','Saxon law','legal manuscript'] },
+  cpg53:  { label: 'Schwabenspiegel',
+    tags: ['law','medieval','Swabian law','legal manuscript'] },
+  cpg78:  { label: 'Beschreibung des Armbrustschießens Stuttgart 1560',
+    tags: ['tournament','heraldry','archery','weapons','arms','crossbow','festival','coats of arms'] },
+  cpg130: { label: 'Zeughausinventar von Landshut',
+    tags: ['weapons','armoury','heraldry','inventory','military','arms'] },
+  // ── Theology, religious literature ───────────────────────────────────────────
+  cpg30:  { label: 'Die deutsche Summa Johannis',
+    tags: ['theology','religious','manuscript','medieval','Dominican'] },
+  cpg50:  { label: 'Bibliothekskatalog',
+    tags: ['catalog','library','medieval','manuscript','books'] },
+};
+
+/** Cached manifests: id → canvas array (each canvas has image service @id). */
+var _heidelbergManifestCache = {};
+
+async function _heidelbergFetchManifest(id) {
+  if (_heidelbergManifestCache[id]) return _heidelbergManifestCache[id];
+  var url = HEIDELBERG_IIIF_BASE + id + '/manifest';
+  var r = await fetchWithTimeout(url, HTTP_MS);
+  if (!r.ok) return null;
+  var d = await r.json();
+  var seqs = d.sequences || [];
+  var canvases = (seqs[0] || {}).canvases || [];
+  // Skip the first few and last few pages (covers/flyleaves)
+  var startSkip = Math.min(4, Math.floor(canvases.length * 0.03));
+  var endSkip   = Math.min(4, Math.floor(canvases.length * 0.03));
+  var usable = canvases.slice(startSkip, canvases.length - endSkip);
+  _heidelbergManifestCache[id] = usable;
+  return usable;
+}
+
+function _heidelbergImgFromCanvas(canvas) {
+  var imgs = canvas.images || [];
+  if (!imgs.length) return null;
+  var res = imgs[0].resource || {};
+  var svcId = (res.service || {})['@id'] || '';
+  if (!svcId) {
+    // Fall back to direct @id on resource (some canvases omit service)
+    var rid = res['@id'] || '';
+    if (rid && /iiif\/2\//i.test(rid)) svcId = rid.replace(/\/full\/.*$/, '');
+  }
+  if (!svcId) return null;
+  return {
+    downloadUrl: svcId.replace(/\/$/, '') + '/full/!1200,1200/0/default.jpg',
+    thumbnailUrl: svcId.replace(/\/$/, '') + '/full/!400,400/0/default.jpg',
+    pageLabel: (canvas.label || '').trim(),
+  };
+}
+
+async function fetchHeidelberg(term, n) {
+  try {
+    var want = Math.max(1, Math.min(48, parseInt(n, 10) || 12));
+    var q = String(term || '').replace(/[\x00-\x1f]+/g, ' ').replace(/['"]/g, '').toLowerCase().trim();
+    var words = q.split(/[\s,;:+|]+/).filter(function(w) { return w.length > 2; });
+
+    // Score each manifest by tag overlap with query words
+    var scored = Object.keys(HEIDELBERG_MANIFESTS).map(function(id) {
+      var info = HEIDELBERG_MANIFESTS[id];
+      var score = 0;
+      words.forEach(function(w) {
+        info.tags.forEach(function(t) {
+          if (t.indexOf(w) !== -1 || w.indexOf(t.replace(/\s+/g,'').slice(0,6)) !== -1) score++;
+        });
+        if (info.label.toLowerCase().indexOf(w) !== -1) score += 2;
+        if (id.toLowerCase().indexOf(w) !== -1) score++;
+      });
+      return { id: id, info: info, score: score };
+    });
+
+    // Pick from top-scoring group; fall back to full list when nothing matches
+    scored.sort(function(a, b) { return b.score - a.score; });
+    var pool = scored[0].score > 0
+      ? scored.filter(function(x) { return x.score >= scored[0].score * 0.6; })
+      : scored;
+
+    shuffle(pool);
+
+    var results = [];
+    // Try up to 3 manifests to reach want rows
+    for (var mi = 0; mi < Math.min(pool.length, 3) && results.length < want; mi++) {
+      var entry = pool[mi];
+      var canvases = await _heidelbergFetchManifest(entry.id);
+      if (!canvases || !canvases.length) continue;
+
+      // Sample up to (want * 2) random pages so we can filter bad ones
+      var sample = canvases.slice();
+      shuffle(sample);
+      var toTake = Math.min(sample.length, (want - results.length) * 2);
+
+      for (var ci = 0; ci < toTake && results.length < want; ci++) {
+        var img = _heidelbergImgFromCanvas(sample[ci]);
+        if (!img || !img.downloadUrl) continue;
+        var pageLabel = img.pageLabel || ('fol. ' + (ci + 1));
+        results.push({
+          title: entry.info.label + (pageLabel ? ' – ' + pageLabel : ''),
+          artist: 'Heidelberg University Library',
+          date: '',
+          source: 'Bibliotheca Palatina Digital',
+          description: 'Cod. Pal. germ. ' + entry.id.replace(/^cpg/, '') + ', Heidelberg University Library',
+          downloadUrl: img.downloadUrl,
+          thumbnailUrl: img.thumbnailUrl,
+          sourceUrl: HEIDELBERG_PAGE_BASE + entry.id,
+        });
+      }
+    }
+    return results;
+  } catch (e) {
+    console.warn('fetchHeidelberg error:', e.message || e);
+    return [];
+  }
+}
+
+/**
+ * Museum Data Service (MDS) — https://museumdata.uk/
+ *
+ * Unified access to 7.4 million object records from 125+ UK accredited museum
+ * collections, with ~1 million records linked to publicly accessible images.
+ * Images are served directly from contributing museums' own servers.
+ *
+ * Authentication: Bearer token obtained from museumdata.uk/object-search/
+ *   1. Go to https://museumdata.uk/object-search/
+ *   2. Run a broad search (you can leave the query blank and just filter to
+ *      images_potentially_available = Public).
+ *   3. At the bottom of the results, click "Get an API token", fill the short
+ *      form (declare licensing intent), and copy the token.
+ *   4. Set the env var  MDS_API_TOKEN=<token>  before starting the server.
+ *
+ * The token grants authenticated access.  The `q` parameter allows dynamic
+ * per-request keyword search across the full licensed corpus.
+ *
+ * API base: https://mds-data.ciim.k-int.com
+ * Spec:     https://mds-data-2.ciim.k-int.com/api/swagger-ui/index.html
+ */
+var MDS_API_BASE = 'https://mds-data.ciim.k-int.com';
+
+function getMdsToken() {
+  if (typeof process === 'undefined' || !process.env) return '';
+  return String(process.env.MDS_API_TOKEN || '').trim();
+}
+
+/**
+ * Extract the first publicly accessible image URL from a full MDS record's
+ * @document.units tree.  Images are hosted by contributing museums; the unit
+ * containing the URL may be typed as `ciim/media`, `spectrum/reproduction_*`,
+ * or any other museum-specific unit.  We do a breadth-first walk and return
+ * the first value that looks like a JPEG/PNG/TIFF URL.
+ */
+function mdsExtractImageUrl(units) {
+  if (!Array.isArray(units)) return '';
+  // BFS to avoid deep-recursion; most unit trees are shallow (3–6 levels)
+  var queue = units.slice();
+  while (queue.length) {
+    var u = queue.shift();
+    if (!u) continue;
+    var val = u.value;
+    if (typeof val === 'string') {
+      // Full URL with an image extension → use it
+      if (/^https?:\/\/.+\.(jpe?g|png|gif|tiff?|webp)/i.test(val)) return val;
+      // IIIF image endpoint without extension but with /full/
+      if (/^https?:\/\/.+\/full\/[^/]+\/[^/]+\/default\.(jpe?g|png)/i.test(val)) return val;
+    }
+    if (Array.isArray(u.units)) {
+      for (var j = 0; j < u.units.length; j++) queue.push(u.units[j]);
+    }
+  }
+  return '';
+}
+
+/** Join a SummaryValue (string[]) into a display string. */
+function mdsSummaryText(sv) {
+  if (!sv) return '';
+  if (Array.isArray(sv)) return sv.filter(Boolean).join('; ');
+  return String(sv).trim();
+}
+
+async function fetchMDS(term, n) {
+  try {
+    var token = getMdsToken();
+    if (!token) return []; // silently skip when no token is configured
+
+    var want = Math.max(1, Math.min(48, parseInt(n, 10) || 12));
+    var q = String(term || '')
+      .replace(/[\x00-\x1f]+/g, ' ')
+      .replace(/['"]/g, '')
+      .trim();
+    if (!q) return [];
+
+    // Random offset for variety across repeated calls with the same term
+    var maxOffset = 150;
+    var offset = Math.floor(Math.random() * maxOffset);
+
+    var searchUrl = MDS_API_BASE + '/api/v2/search'
+      + '?q=' + encodeURIComponent(q)
+      + '&filter=images_potentially_available:(public)'
+      + '&size=' + Math.min(want * 5, 60)
+      + '&from=' + offset;
+
+    var authHeaders = {
+      'Authorization': 'Bearer ' + token,
+      'Accept': 'application/json',
+      'User-Agent': HTTP_BROWSER_UA,
+    };
+
+    var t0 = Date.now();
+    var r = await hostRateLimit('mds-data.ciim.k-int.com', function() {
+      return fetchWithTimeout(searchUrl, HTTP_MS, authHeaders);
+    });
+    if (!r.ok) {
+      if (r.status === 401) console.warn('fetchMDS: token rejected (401) — check MDS_API_TOKEN');
+      return [];
+    }
+    var body = null;
+    try { body = await r.json(); } catch (e) { return []; }
+
+    var records = (body && body.data) || [];
+    if (!records.length) {
+      // Zero-offset retry when paged-in result was empty
+      if (offset > 0) {
+        var r2 = await hostRateLimit('mds-data.ciim.k-int.com', function() {
+          return fetchWithTimeout(
+            MDS_API_BASE + '/api/v2/search?q=' + encodeURIComponent(q)
+              + '&filter=images_potentially_available:(public)&size=' + Math.min(want * 5, 60),
+            HTTP_MS, authHeaders);
+        });
+        if (!r2.ok) return [];
+        try { body = await r2.json(); } catch (e) { return []; }
+        records = (body && body.data) || [];
+      }
+      if (!records.length) return [];
+    }
+
+    shuffle(records);
+
+    var results = [];
+    for (var i = 0; i < records.length && results.length < want; i++) {
+      var rec = records[i];
+      var summary = (rec && rec.summary) || {};
+      var admin   = (rec && rec['@admin']) || {};
+
+      // PID is required to fetch the full record for image URLs
+      var pid = mdsSummaryText(summary.pid);
+      if (!pid) continue;
+
+      // Only process records flagged as having publicly accessible images
+      var imgAvail = summary.images_potentially_available || [];
+      if (imgAvail.indexOf('public') === -1) continue;
+
+      // Fetch full record to extract the actual image URL
+      var getUrl = MDS_API_BASE + '/api/v2/get?pid=' + encodeURIComponent(pid);
+      var gr = await hostRateLimit('mds-data.ciim.k-int.com', function() {
+        return fetchWithTimeout(getUrl, HTTP_MS, authHeaders);
+      });
+      if (!gr.ok) continue;
+      var fullRec = null;
+      try { fullRec = await gr.json(); } catch (e) { continue; }
+
+      var doc = fullRec && fullRec['@document'];
+      var imgUrl = doc ? mdsExtractImageUrl(doc.units || []) : '';
+      if (!imgUrl) continue;
+
+      var title = mdsSummaryText(summary.title) || mdsSummaryText(summary.object_name) || 'Untitled';
+      if (title.length > 200) title = title.slice(0, 200) + '…';
+
+      var description = [
+        mdsSummaryText(summary.description),
+        mdsSummaryText(summary.object_name),
+        mdsSummaryText(summary.technique),
+        mdsSummaryText(summary.material),
+      ].filter(Boolean).join(' · ').slice(0, 400);
+
+      var collection = mdsSummaryText(summary.collection) || mdsSummaryText(admin.data_source && admin.data_source.organisation);
+      var artist = mdsSummaryText(summary.object_production_person);
+      var uid = admin.uid || '';
+      var sourceUrl = mdsSummaryText(summary.persistent_shareable_link)
+        || (uid ? 'https://museumdata.uk/objects/' + uid : '');
+
+      results.push({
+        title: title,
+        artist: artist || 'Unknown',
+        date: '',
+        source: 'Museum Data Service' + (collection ? ' — ' + collection.slice(0, 80) : ''),
+        description: description,
+        downloadUrl: imgUrl,
+        thumbnailUrl: imgUrl,
+        sourceUrl: sourceUrl,
+      });
+    }
+    return results;
+  } catch (e) {
+    console.warn('fetchMDS error:', e.message || e);
+    return [];
+  }
+}
+
 // ── MAIN SEARCH ──────────────────────────────────────────
 
-module.exports = { shuffle, cleanWikiMeta, fetchWithTimeout, proxyImageUrl, cleanUrl, imageUrlFingerprint, setBulkDesperateRelax, setApiDebugSink, clearApiDebugSink, setSearchAbortSignal, fetchMet, fetchChicago, fetchCleveland, fetchHarvard, fetchWellcome, fetchRijks, fetchWikimedia, fetchWikimediaCategory, fetchMfa, fetchDPLA, fetchNGA, fetchEuropeana, fetchWalters, fetchBHL, fetchFlickrCommons, fetchSmithsonian, fetchMIA, fetchSMK, fetchDigitalNZ, fetchScienceHistory, fetchPolona, fetchBSB, fetchFinna, fetchRISD, fetchOpenverse, fetchInternetArchive, fetchHistorypin, fetchBrooklyn, fetchNypl, fetchVatican, fetchPrinceton, fetchGetty, fetchBritishMuseumGetty, fetchYale, fetchBodleian, fetchNationalGalleryUk, fetchTate };
+module.exports = { shuffle, cleanWikiMeta, fetchWithTimeout, proxyImageUrl, cleanUrl, imageUrlFingerprint, setBulkDesperateRelax, setApiDebugSink, clearApiDebugSink, setSearchAbortSignal, fetchMet, fetchChicago, fetchCleveland, fetchHarvard, fetchWellcome, fetchRijks, fetchWikimedia, fetchWikimediaCategory, fetchMfa, fetchDPLA, fetchNGA, fetchEuropeana, fetchWalters, fetchBHL, fetchFlickrCommons, fetchSmithsonian, fetchMIA, fetchSMK, fetchDigitalNZ, fetchScienceHistory, fetchPolona, fetchBSB, fetchFinna, fetchRISD, fetchOpenverse, fetchInternetArchive, fetchHistorypin, fetchBrooklyn, fetchNypl, fetchVatican, fetchPrinceton, fetchGetty, fetchBritishMuseumGetty, fetchYale, fetchBodleian, fetchNationalGalleryUk, fetchTate, fetchHeidelberg, fetchMDS };

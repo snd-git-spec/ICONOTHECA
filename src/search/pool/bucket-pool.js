@@ -12,6 +12,7 @@ const {
   BAD_URL_RE,
   ANATOMY_RE,
   isRelevant,
+  getMustMatchRe,
   universalWeakMetadataReject,
   skipRelGlossaryBridgeRescue,
   astrologyNoiseReject,
@@ -33,6 +34,56 @@ const {
  * (e.g. “William Lilly”). Universal bridge uses config vocabulary; this catches those gaps.
  */
 var ASTRO_SKIP_REL_QUERY_RE = /\b(astrolog|zodiac|horoscope|planisphere|astrolab|uranomet|genitur|firmament|nakshatr|melothes|tibetan|horary|electional|lilly|stipple|ritual\s+implement)\b/i;
+
+/**
+ * Pacific/Oceanic themes whose MUST_MATCH check must still run during zero-pool
+ * cold-start bypass.  These have large, unambiguous MUST_MATCH vocabularies, so
+ * bypassing relevance entirely risks admitting unrelated rows (e.g. China missionary
+ * records matching a Micronesian Art search during desperate-fill phases).
+ */
+var PACIFIC_MUST_MATCH_THEMES = new Set([
+  'polynesian','melanesian','aboriginal','micronesian',
+  'polynesian_pacific','aboriginal_pacific',
+]);
+
+/**
+ * Generic/ambiguous words that must NOT be used as the matching token in the
+ * skipRelevance token-bypass path of passesMultiArchiveRelevance().
+ *
+ * These words commonly appear in museum metadata that has nothing to do with the
+ * theme being searched.  If the ONLY token hit is one of these words, we fall
+ * through to the proper isRelevant() MUST_MATCH check instead of accepting early.
+ *
+ * Examples of false-positives this prevents:
+ *   "cook islands" → token "cook" matches "Eliza Cook (1818-1889)" photograph
+ *   "cook islands" → token "islands" matches "Philippine Islands" photograph
+ *   "kimberley rock art" → token "rock" matches "Rock Drilling, Mine 1874"
+ *   "marshall islands" → token "islands" matches "Cooks at Relief Camp"
+ */
+var BYPASS_SKIP_TOKENS = new Set([
+  // Surnames / verbs / places that double as unrelated proper nouns
+  'cook','cooke','cooks','cooking',
+  'marshall','caroline','coral','baker','hunter','fisher','mason',
+  // Generic geographic words
+  'island','islands','isle','isles','bay','cape','coast','shore',
+  'north','south','east','west','upper','lower','central',
+  'great','little','old','new','middle',
+  // Generic object/material/type words
+  'art','arts','artifact','object','piece','item','work','type','form','style',
+  'figure','mask','drum','shield','carving','club','paddle','canoe','boat','ship',
+  'rock','stone','wood','bark','bone','shell','bead','cloth','cord','rope',
+  'mine','mines','mining','camp','station',
+  // People/demographic generics
+  'man','men','woman','women','girl','boy','child','people','person',
+  'native','tribe','tribal','indigenous','ethnic','chief','warrior',
+  // Colour & common adjectives
+  'black','white','brown','grey','gray','red','blue','green','gold','silver',
+  // Place/building generics
+  'house','home','village','town','city','county','state','country','region',
+  // Ultra-common English function words that slip through the ≥4 char filter
+  'that','this','with','from','into','onto','over','back','also','just',
+  'have','been','were','they','them','then','than','when','what','which',
+]);
 var ASTRO_SKIP_REL_BLOB_RE = /\b(astrolog|zodiac|horoscope|planisphere|astrolab|uranomet|genitur|firmament|nakshatr|melothes|chart|diagram|atlas|manuscript|globe|celestial|constellation|calendar|wheel|thangka|folio|plate|engrav|woodcut|stipple|lunar|solar|ephemer|tetrabiblos|almagest)\b/i;
 
 function astrologySkipRelStemRescue(themeKey, term, combPlain) {
@@ -120,11 +171,27 @@ function isAggregatorTitleDedupSource(src) {
 /**
  * Multi-archive relevance only (BAD_* / anatomy already applied in _passesCommonFilters).
  */
-function passesMultiArchiveRelevance(w, themeKey, term, skipRelevance, bulkRecallMode) {
+function passesMultiArchiveRelevance(w, themeKey, term, skipRelevance, bulkRecallMode, relaxFlags) {
   if (!themeKey) return true;
   // Curated Commons category fetches are keyed by theme in WIKIMEDIA_CATEGORIES — do not re-filter with
   // isRelevant when skipRelevance+null term would otherwise force a strict match (drops entire category merge).
   if (w && w._fromCommonsCategoryTheme) return true;
+
+  // Section-wide cold start: P1 uses skipRelevance but bridges often miss — do not starve the pool on
+  // isRelevant() alone while common filters already ran (see getRelaxFlags.zeroPoolRelevanceBypass).
+  if (relaxFlags && relaxFlags.zeroPoolRelevanceBypass && skipRelevance) {
+    // Pacific/Oceanic themes have specific-enough MUST_MATCH vocabularies that we should always
+    // apply them — even during zero-pool cold-start bypass — to prevent completely unrelated
+    // results (e.g. Chinese missionary records appearing for Micronesian Art searches).
+    if (PACIFIC_MUST_MATCH_THEMES.has(themeKey)) {
+      var _pacRe = getMustMatchRe(themeKey);
+      if (_pacRe) {
+        var _pacTxt = rowCombinedText(w).toLowerCase();
+        if (!_pacRe.test(_pacTxt)) return false;
+      }
+    }
+    return true;
+  }
 
   if (!skipRelevance) {
     if (term) w._searchTerm = term;
@@ -141,7 +208,12 @@ function passesMultiArchiveRelevance(w, themeKey, term, skipRelevance, bulkRecal
   if (term) w._searchTerm = term;
   var tq = String(term || '').trim().toLowerCase();
   if (tq.length >= 3) {
-    var tokens = tq.split(/[\s,;\-]+/).filter(function(p) { return p.length >= 4; });
+    // Only use tokens that are ≥5 chars AND not in the generic/ambiguous skip-list.
+    // Short or common words like "cook", "islands", "rock" match unrelated museum records
+    // (e.g. "cook islands" → "Eliza Cook"; "kimberley rock art" → South Africa mine photos).
+    var tokens = tq.split(/[\s,;\-]+/).filter(function(p) {
+      return p.length >= 5 && !BYPASS_SKIP_TOKENS.has(p);
+    });
     for (var ti = 0; ti < tokens.length; ti++) {
       if (textBlob.indexOf(tokens[ti]) !== -1) {
         // Grimoires is especially vulnerable to broad occult token matches during skipRelevance.
@@ -585,7 +657,7 @@ class BucketPool {
         }
       }
 
-      if (!passesMultiArchiveRelevance(w, themeKey, term, skipRelevance, this._bulkRecallMode)) {
+      if (!passesMultiArchiveRelevance(w, themeKey, term, skipRelevance, this._bulkRecallMode, rf)) {
         this._rejectBump(w, 'relevance');
         return;
       }

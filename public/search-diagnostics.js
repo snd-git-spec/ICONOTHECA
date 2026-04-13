@@ -230,5 +230,28 @@
   window.copySearchDebugJson = copySearchDebugJson;
   window.downloadSearchDebugJson = downloadSearchDebugJson;
 
+  /** Hide diagnostics panel on any non-local origin. */
+  function applyLocalhostGate() {
+    var h = window.location.hostname;
+    var isLocal = h === 'localhost' || h === '127.0.0.1' || h === '::1' || h === '';
+    if (!isLocal) {
+      var els = ['searchDebugDetails', 'searchDebugToggle'];
+      els.forEach(function(id) {
+        var el = document.getElementById(id);
+        if (el) {
+          el.hidden = true;
+          // Also hide the parent label/row so there's no gap
+          var row = el.closest('.search-debug-row, .search-debug-details');
+          if (row) row.hidden = true;
+        }
+      });
+      // Hide the whole debug row even if no child matched
+      document.querySelectorAll('.search-debug-row, .search-debug-details').forEach(function(el) {
+        el.hidden = true;
+      });
+    }
+  }
+
   initSearchDebugToggle();
+  applyLocalhostGate();
 })();

@@ -212,6 +212,9 @@ class PoolAssembler {
       if (la !== lb) return la - lb;
       return a.localeCompare(b);
     });
+    /** While the pool is still short of the requested grid, avoid random shuffles so each `assembleResults`
+     * call extends the same prefix — required for SSE partial deltas (`partial.slice(lastSent)`). */
+    var thinPool = this.pool.totalBuckets() < n;
     var _gk = 0;
     while (_gk < srcKeys.length) {
       var _lenEq = buckets[srcKeys[_gk]].length;
@@ -219,17 +222,14 @@ class PoolAssembler {
       while (_gj < srcKeys.length && buckets[srcKeys[_gj]].length === _lenEq) _gj++;
       if (_gj - _gk > 1) {
         var _chunk = srcKeys.slice(_gk, _gj);
-        shuffle(_chunk);
+        if (thinPool) {
+          _chunk.sort(function(a, b) { return String(a).localeCompare(String(b)); });
+        } else {
+          shuffle(_chunk);
+        }
         for (var _gc = 0; _gc < _chunk.length; _gc++) srcKeys[_gk + _gc] = _chunk[_gc];
       }
       _gk = _gj;
-    }
-    // Large Commons/Flickr buckets often arrive in API page order — shuffle so assembly samples varied imagery.
-    for (var _sh = 0; _sh < srcKeys.length; _sh++) {
-      var _sk = srcKeys[_sh];
-      if (aggHighRecallSource(_sk) && buckets[_sk] && buckets[_sk].length > n) {
-        shuffle(buckets[_sk]);
-      }
     }
     var ptrs = {}; srcKeys.forEach(function(s){ ptrs[s] = 0; });
     var out = []; var seenF = {};
@@ -245,6 +245,41 @@ class PoolAssembler {
     /** Flickr text search can dominate like Commons (debug 21: 44× Flickr, almost all Norse rune stones). */
     function aggHighRecallSource(s) {
       return /wikimedia commons|flickr commons/i.test(String(s));
+    }
+    /**
+     * Open-access museums with very broad collections (AIC ~120k works, Met ~470k) that return
+     * results for almost every search term and respond quickly. Without a per-source cap they
+     * dominate the grid whenever only a handful of sources have rows — same pathology as Wikimedia
+     * but via museum API rather than aggregator category merge.
+     */
+    function highVolumeMuseumSource(s) {
+      return /art institute of chicago|metropolitan museum/i.test(String(s));
+    }
+    /**
+     * When many sources are in the catalog (30+), limit high-volume museums proportionally to their
+     * fair share rather than a fixed percentage.  With 30 sources, fair share per museum = n/30; we
+     * allow ~2.5× that but no more — so one fast museum can't grab 14 %+ while slower ones are queued.
+     */
+    function hvMuseumProportionalCap(base) {
+      var q = sourcesToQuery.length;
+      if (q < 20) return base;
+      return Math.min(base, Math.max(2, Math.ceil(n * 2.5 / q)));
+    }
+    // Large Commons/Flickr buckets often arrive in API page order — shuffle so assembly samples varied imagery.
+    // High-volume museums (AIC, Met) also need shuffling: their APIs return results in relevance/date order
+    // which clusters similar item types (e.g. many consecutive book pages) — shuffle at a low threshold
+    // since their per-search bucket sizes are modest (7–20) and API order dominates visual clustering.
+    if (!thinPool) {
+      for (var _sh = 0; _sh < srcKeys.length; _sh++) {
+        var _sk = srcKeys[_sh];
+        if (buckets[_sk] && buckets[_sk].length > 3) {
+          if (aggHighRecallSource(_sk) && buckets[_sk].length > n) {
+            shuffle(buckets[_sk]);
+          } else if (highVolumeMuseumSource(_sk)) {
+            shuffle(buckets[_sk]);
+          }
+        }
+      }
     }
     function reserveAggTitleSlot(w, sourceLabel) {
       if (!aggHighRecallSource(sourceLabel)) return true;
@@ -326,29 +361,47 @@ class PoolAssembler {
             var hiFew = Math.min(n, Math.max(aggSlotCapRelaxed(), Math.ceil(n * 0.35)));
             return hiFew;
           }
+          // High-volume open-access museums (AIC, Met) also need a cap in the sparse-source case —
+          // without one they fill 50-60 % of the grid whenever ≤3 sources have rows.
+          if (highVolumeMuseumSource(s)) {
+            return Math.min(n, hvMuseumProportionalCap(Math.max(4, Math.ceil(n * 0.26))));
+          }
           return n;
         }
         if (srcKeys.length === 4) {
           if (aggHighRecallSource(s)) {
             return Math.min(Math.max(Math.ceil(n * 0.75), 6), Math.max(aggSlotCapRelaxed(), Math.ceil(n * 0.38)));
           }
+          // 4 sources: non-aggregator cap was ceil(n*0.75) = 18/24 — far too generous for broad museums.
+          if (highVolumeMuseumSource(s)) {
+            return Math.min(n, hvMuseumProportionalCap(Math.max(4, Math.ceil(n * 0.26))));
+          }
           return Math.max(Math.ceil(n * 0.75), 6);
         }
         var distWant = self.minDistinctSourcesForGrid();
         // If the pool only barely meets the distinct-source bar, relax caps for *non-aggregator* buckets.
         // Never return uncapped `n` for Wikimedia/Flickr — that path produced 40/48 Commons when distWant was met (debug 57).
+        // With 30+ sources, srcKeys ≈ distWant+1 fires early while MET/AIC are the only fast responders —
+        // keep them proportionally capped so other sources that arrive seconds later get fair slots.
         if (srcKeys.length <= distWant + 1) {
           if (aggHighRecallSource(s)) {
             return Math.min(n, Math.max(aggSlotCapRelaxed(), Math.ceil(n * 0.4)));
+          }
+          if (highVolumeMuseumSource(s)) {
+            return Math.min(n, hvMuseumProportionalCap(Math.max(3, Math.ceil(n * 0.14))));
           }
           return n;
         }
         var denom = Math.max(srcKeys.length, Math.min(sourcesToQuery.length, distWant));
         var cap = baseCapForSource(s, denom);
         // If source balancing itself makes the requested grid unreachable, loosen — but keep aggregators bounded.
+        // High-volume museums: proportional cap prevents MET/AIC from grabbing most slots via thin-pool relaxation.
         if (cappedSupply(function(key) { return baseCapForSource(key, denom); }) < n) {
           if (aggHighRecallSource(s)) {
             return Math.min(n, Math.max(aggSlotCapRelaxed(), Math.ceil(n * 0.48)));
+          }
+          if (highVolumeMuseumSource(s)) {
+            return Math.min(n, hvMuseumProportionalCap(Math.max(3, Math.ceil(n * 0.14))));
           }
           return n;
         }
@@ -361,7 +414,11 @@ class PoolAssembler {
     var cnt = {};
     if (bulkRecallMode && !singleArchive && N >= 10) {
       var floorOrder = keys.slice();
-      shuffle(floorOrder);
+      if (thinPool) {
+        floorOrder.sort(function(a, b) { return String(a).localeCompare(String(b)); });
+      } else {
+        shuffle(floorOrder);
+      }
       for (var fi = 0; fi < floorOrder.length && out.length < n; fi++) {
         var tf = floorOrder[fi];
         var hasRow = false;
@@ -448,11 +505,17 @@ class PoolAssembler {
             if (aggHighRecallSource(s)) {
               return Math.min(n, Math.max(aggSlotCapRelaxed(), Math.ceil(n * 0.42)));
             }
+            if (highVolumeMuseumSource(s)) {
+              return Math.min(n, hvMuseumProportionalCap(Math.max(4, Math.ceil(n * 0.30))));
+            }
             return n;
           }
           if (srcKeys.length === 4) {
             if (aggHighRecallSource(s)) {
               return Math.min(Math.max(Math.ceil(n * 0.85), 8), Math.max(aggSlotCapRelaxed(), Math.ceil(n * 0.45)));
+            }
+            if (highVolumeMuseumSource(s)) {
+              return Math.min(n, hvMuseumProportionalCap(Math.max(4, Math.ceil(n * 0.30))));
             }
             return Math.max(Math.ceil(n * 0.85), 8);
           }
@@ -461,6 +524,9 @@ class PoolAssembler {
             if (aggHighRecallSource(s)) {
               return Math.min(n, Math.max(aggSlotCapRelaxed(), Math.ceil(n * 0.44)));
             }
+            if (highVolumeMuseumSource(s)) {
+              return Math.min(n, hvMuseumProportionalCap(Math.max(4, Math.ceil(n * 0.16))));
+            }
             return n;
           }
           var denomRelaxed = Math.max(srcKeys.length, Math.min(sourcesToQuery.length, distWantRelaxed));
@@ -468,6 +534,9 @@ class PoolAssembler {
           if (cappedSupply(function(key) { return relaxedCapForSource(key, denomRelaxed); }) < n) {
             if (aggHighRecallSource(s)) {
               return Math.min(n, Math.max(aggSlotCapRelaxed(), Math.ceil(n * 0.52)));
+            }
+            if (highVolumeMuseumSource(s)) {
+              return Math.min(n, hvMuseumProportionalCap(Math.max(4, Math.ceil(n * 0.16))));
             }
             return n;
           }
@@ -509,6 +578,9 @@ class PoolAssembler {
           // Early passes cap aggregators for diversity; only stop here when the grid is almost full —
           // otherwise we strand short (e.g. 36/48) while hundreds of unique Commons rows remain.
           if (aggHighRecallSource(_ls) && (cnt[_ls] || 0) >= aggSlotCapBase() && out.length >= Math.floor(n * 0.88)) break;
+          // Same for broad open-access museums — let them finish the grid but brake early to leave
+          // room for any remaining smaller sources that the forward sweep sorted after them.
+          if (highVolumeMuseumSource(_ls) && (cnt[_ls] || 0) >= hvMuseumProportionalCap(Math.max(4, Math.ceil(n * 0.18))) && out.length >= Math.floor(n * 0.75)) break;
           var _lw = _lb[_lbi];
           var _lk = fk(_lw);
           if (seenF[_lk]) continue;
@@ -530,6 +602,47 @@ class PoolAssembler {
       });
     }
     return out.slice(0, n);
+  }
+
+  /**
+   * Deterministic, diversity-light slice for SSE when `assembleResults` is still empty (edge cases).
+   * Sorted source keys, row order within bucket, URL-fingerprint dedupe — stable across calls for thin pools.
+   */
+  flatPreviewRows(max) {
+    max = Math.max(0, Math.floor(Number(max) || 0));
+    if (max <= 0) return [];
+    var buckets = this.buckets;
+    var cleanUrl = this.cleanUrl;
+    function fk(w) {
+      var u = (w && (w.downloadUrl || w.thumbnailUrl)) ? String(w.downloadUrl || w.thumbnailUrl) : '';
+      var fp = u ? imageUrlFingerprint(u) : '';
+      if (fp) return fp;
+      return cleanUrl(u).toLowerCase().split('?')[0];
+    }
+    var srcKeys = Object.keys(buckets).filter(function(s) {
+      return buckets[s] && buckets[s].length > 0;
+    });
+    srcKeys.sort(function(a, b) {
+      return String(a).localeCompare(String(b));
+    });
+    var out = [];
+    var seenF = Object.create(null);
+    var nop = 0;
+    for (var si = 0; si < srcKeys.length && out.length < max; si++) {
+      var arr = buckets[srcKeys[si]];
+      for (var bi = 0; bi < arr.length && out.length < max; bi++) {
+        var w = arr[bi];
+        if (!w) continue;
+        var k = fk(w);
+        if (!k) {
+          k = 'nop::' + String(srcKeys[si]) + '::' + bi + '::' + String(nop++);
+        }
+        if (seenF[k]) continue;
+        seenF[k] = true;
+        out.push(w);
+      }
+    }
+    return out;
   }
 
   peekAssemblyState() {

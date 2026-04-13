@@ -53,6 +53,14 @@ test('effectiveQueryTerm museum: niche merged phrase is replaced by recall-list 
   assert.ok(q.length <= 52);
 });
 
+test('effectiveQueryTerm sectionQuick uses recall list for Wikimedia (not raw bulk when merged pool tiny)', () => {
+  var longNiche =
+    'oto metalwork object black pullet aesthetic experience transformative encounter nonsense';
+  var q = effectiveQueryTerm('theosophy', longNiche, 'fetchWikimedia', 11, { sectionQuick: true });
+  assert.ok(String(q).length <= 52);
+  assert.notStrictEqual(String(q).toLowerCase(), longNiche.toLowerCase());
+});
+
 test('effectiveQueryTerm ultraFocus forces anchor recall for wide backends (not 82% niche passthrough)', () => {
   var qEu = effectiveQueryTerm('astrology', 'karka cancer india', 'fetchEuropeana', 2, { ultraFocus: true });
   assert.notStrictEqual(String(qEu).toLowerCase(), 'karka cancer india');

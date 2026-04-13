@@ -3,6 +3,26 @@
 const crypto = require('crypto');
 
 /**
+ * Mosaic-specific Wikimedia throttle.
+ * The mosaic fires 3 parallel batches × up to 3 waves = up to 9 concurrent
+ * fetchWikimedia calls, each making 2+ HTTP requests to commons.wikimedia.org.
+ * That immediately triggers their rate limit ("You are making too many requests").
+ * This semaphore caps concurrent mosaic Wikimedia calls at 2, with a 1s cooldown
+ * between releases so we stay well under their rate limit.
+ */
+var _mosaicWikiSem = 0;
+var MOSAIC_WIKI_MAX_CONCURRENT = 2;
+function mosaicFetchWikimedia(term, n, opts) {
+  if (_mosaicWikiSem >= MOSAIC_WIKI_MAX_CONCURRENT) {
+    return Promise.resolve([]); // already at limit — skip this call
+  }
+  _mosaicWikiSem++;
+  return s.fetchWikimedia(term, n, opts).finally(function() {
+    setTimeout(function() { _mosaicWikiSem--; }, 1000);
+  });
+}
+
+/**
  * Uniform index in [0, n) — prefer crypto for mosaic variety across process lifetime.
  */
 function randBelow(n) {
@@ -56,8 +76,70 @@ var MOSAIC_FETCHERS_DIRECT = [
   s.fetchScienceHistory, s.fetchPolona, s.fetchFinna,
   s.fetchInternetArchive, s.fetchHistorypin, s.fetchBrooklyn, s.fetchNypl, s.fetchVatican,
   s.fetchPrinceton, s.fetchGetty, s.fetchBritishMuseumGetty, s.fetchYale, s.fetchBodleian,
-  s.fetchNationalGalleryUk, s.fetchTate,
+  s.fetchNationalGalleryUk, s.fetchTate, s.fetchHeidelberg, s.fetchMDS,
+  // Previously absent — distinct Europeana region filters + additional sources
+  s.fetchRijks, s.fetchDPLA, s.fetchNGA, s.fetchBSB,
+  s.fetchRISD, s.fetchOpenverse, s.fetchHarvard, s.fetchDigitalNZ,
 ];
+
+/**
+ * Ordered museum roster for the fast-wave round-robin (34 sources).
+ * AIC (fetchChicago, slot 27) and Met (fetchMet, slot 16) are placed ~11 positions
+ * apart so consecutive parallel batches don't both land on them.
+ * Previously-absent sources added: Rijks, DPLA, NGA, BSB, RISD, Openverse, Harvard,
+ * InternetArchive — all routed through distinct Europeana region filters or their
+ * own APIs, giving genuinely different cultural content.
+ * Europeana-backed sources share api.europeana.eu (HOST_MAX_PARALLEL=4) so they
+ * queue gracefully rather than flooding the endpoint.
+ */
+var MOSAIC_WAVE_MUSEUMS = [
+  // Slots 0-5
+  s.fetchCleveland, s.fetchWellcome, s.fetchRijks, s.fetchSmithsonian,
+  s.fetchMIA, s.fetchDPLA,
+  // Slots 6-11
+  s.fetchWalters, s.fetchPolona, s.fetchFlickrCommons, s.fetchNGA,
+  s.fetchFinna, s.fetchBHL,
+  // Slots 12-17 — Met kept here
+  s.fetchScienceHistory, s.fetchNypl, s.fetchRISD, s.fetchPrinceton,
+  s.fetchMet, s.fetchVatican,
+  // Slots 18-23
+  s.fetchGetty, s.fetchYale, s.fetchOpenverse, s.fetchBSB,
+  s.fetchBrooklyn, s.fetchHarvard,
+  // Slots 24-29 — Chicago kept far from Met (slot 16 vs 28)
+  s.fetchSMK, s.fetchMfa, s.fetchHistorypin, s.fetchChicago,
+  s.fetchNationalGalleryUk, s.fetchTate,
+  // Slots 30-35
+  s.fetchBodleian, s.fetchBritishMuseumGetty, s.fetchHeidelberg, s.fetchInternetArchive,
+  s.fetchDigitalNZ, s.fetchMDS,
+];
+
+/**
+ * Global round-robin index shared across all concurrent batch requests so that
+ * three parallel pump calls each get a DIFFERENT slice of the museum roster
+ * rather than all independently sampling and landing on the same fast sources.
+ */
+var _mosaicMuseumRingIdx = 0;
+
+/**
+ * Return `n` distinct museums advancing the shared ring.  When the ring
+ * completes a full revolution it is re-shuffled (keeps the broad ordering
+ * constraint while varying the exact rotation each pass).
+ */
+function pickMuseumRingSlice(n) {
+  var ring = MOSAIC_WAVE_MUSEUMS;
+  var len = ring.length;
+  var result = [];
+  for (var i = 0; i < n; i++) {
+    var idx = _mosaicMuseumRingIdx % len;
+    _mosaicMuseumRingIdx++;
+    // Full reshuffle on each complete revolution so order varies across sessions.
+    if (_mosaicMuseumRingIdx % len === 0) {
+      mosaicShuffle(ring);
+    }
+    result.push(ring[idx]);
+  }
+  return result;
+}
 
 function mosaicFetcherRing() {
   var ring = MOSAIC_FETCHERS_DIRECT.slice();
@@ -86,9 +168,9 @@ function workMatchesExclude(w, excludeSet) {
   return false;
 }
 
-/** Rolling server-side image fingerprints so successive /api/mosaic/batch calls avoid repeats even when the client exclude= string is short or mismatched. */
+/** Rolling server-side fingerprints — small so rows are not rejected when the client also sends exclude=. */
 var MOSAIC_SERVER_RECENT_FP = [];
-var MOSAIC_SERVER_RECENT_MAX = 4000;
+var MOSAIC_SERVER_RECENT_MAX = 220;
 
 function mergeBatchExcludeWithServerRecent(clientSet) {
   var merged = new Set();
@@ -199,6 +281,30 @@ function mosaicBatchRandomSearchString(usedLower) {
  * Single random term from the merged catalog — Commons/Europeana match this reliably; compound
  * strings are often too narrow and return few rows (felt like “one tile every few seconds”).
  */
+/**
+ * Broad art terms for geographic Europeana sources (Rijks, DPLA, NGA, RISD etc.).
+ * These archives return 0 for esoteric terms like 'sigil' or 'tarot' but respond
+ * well to mainstream historical-art vocabulary.
+ */
+var MOSAIC_BROAD_ART_TERMS = [
+  'painting','drawing','engraving','etching','miniature','manuscript','illuminated',
+  'portrait','landscape','ornament','decoration','emblem','tapestry','fresco',
+  'medieval','renaissance','baroque','rococo','gothic','classical','antique',
+  'celestial','mythological','allegory','symbol','sacred','botanical','heraldry',
+  'zodiac','astrology','devotional','ritual','ancient','icon','inscription',
+  'astronomy','cosmology','geometry','alchemy','occult','mystical','esoteric',
+];
+function mosaicBatchBroadArtTerm(usedLower) {
+  var tries = 0;
+  while (tries < 50) {
+    tries++;
+    var q = MOSAIC_BROAD_ART_TERMS[randBelow(MOSAIC_BROAD_ART_TERMS.length)];
+    var low = q.toLowerCase();
+    if (!usedLower[low]) { usedLower[low] = true; return q; }
+  }
+  return MOSAIC_BROAD_ART_TERMS[randBelow(MOSAIC_BROAD_ART_TERMS.length)];
+}
+
 function mosaicBatchSingleRandomTerm(usedLower) {
   var flat = getAllExpandedSearchTermsDeduped();
   if (!flat.length) return 'art';
@@ -239,9 +345,9 @@ function randomMosaicContext() {
  * included — random museums alone often time out or return [] for odd terms, which felt like
  * “nothing ever loads”. If the parallel wave still yields nothing, try Europeana once same attempt.
  */
-var MOSAIC_FETCH_TIMEOUT_MS = 12000;
+var MOSAIC_FETCH_TIMEOUT_MS = 8000;
 /** Wikimedia + this many extra random direct fetchers per attempt. */
-var MOSAIC_EXTRA_PARALLEL = 2;
+var MOSAIC_EXTRA_PARALLEL = 3;
 
 function runMosaicFetcherWithTimeout(fn, term, n) {
   return new Promise(function(resolve) {
@@ -360,8 +466,14 @@ function annotateWork(w, themeKey, term, label, fetcherName) {
   return o;
 }
 
-/** Per parallel slot wall time — lower = snappier batch; empty [] on slow museums (wave 2 or next client pump). */
-var MOSAIC_BATCH_SOURCE_TIMEOUT_MS = 5600;
+/** Museum supplement — few slots; wall time must allow slow APIs to return rows. */
+var MOSAIC_BATCH_SOURCE_TIMEOUT_MS = 5200;
+/** First fast wave — keep short so the client gets JSON quickly; relaxed mosaic filters fill the pool faster. */
+var MOSAIC_FAST_WAVE1_MS = 4200;
+/** Second phase: two parallel fast waves when wave 1 did not fill `want`. */
+var MOSAIC_FAST_WAVE_MORE_MS = 5500;
+/** Only when fast + museum still produced zero usable rows. */
+var MOSAIC_BATCH_RESCUE_TIMEOUT_MS = 5200;
 
 /**
  * @param {{ sr?: number, eu?: number }} [slotBumps] — mosaic batch only: jitter Wikimedia sr offset + Europeana start.
@@ -375,7 +487,7 @@ function runSourceWithTimeout(fn, term, count, timeoutMs, slotBumps) {
     if (fn === s.fetchWikimedia) {
       p = fn(term, count, { mosaicSrOffsetBump: slotBumps.sr | 0, mosaicBatch: true });
     } else if (fn === s.fetchEuropeana) {
-      p = fn(term, count, { euStartBump: slotBumps.eu | 0 });
+      p = fn(term, count, { euStartBump: slotBumps.eu | 0, mosaicBatch: true });
     } else {
       p = fn(term, count);
     }
@@ -391,12 +503,45 @@ function runSourceWithTimeout(fn, term, count, timeoutMs, slotBumps) {
   });
 }
 
+/**
+ * Three-tier per-source slot budget used in fillWorksFromPool.
+ *
+ * Tier 1 — high-volume fast-responding art museums (AIC, Met): respond to
+ *   almost every term and historically take 40%+ of the grid.
+ *   Cap: max(2, ceil(want/14)) → 2 slots in a 24-cell batch.
+ *
+ * Tier 2 — book/library-heavy sources (BHL, Heidelberg, Polona, Bodleian,
+ *   InternetArchive): return mostly manuscript pages, book illustrations,
+ *   and text scans. Beautiful individually but clustered en masse.
+ *   Cap: max(1, ceil(want/18)) → 1–2 slots per 24-cell batch.
+ *
+ * Tier 3 — all other sources: default cap (want/5 ≈ 20%).
+ *
+ * Soft cap only: a second pass fills any remaining slots without it.
+ */
+function mosaicSrcTierCap(fetcherName, want) {
+  // AIC/Met: cap at ~12% of batch so they can't solo-fill the grid when others fail.
+  if (fetcherName === 'fetchChicago' || fetcherName === 'fetchMet') {
+    return Math.max(2, Math.ceil(want / 10));
+  }
+  // Book/library-heavy: one source shouldn't exceed ~10% of the grid.
+  if (
+    fetcherName === 'fetchBHL' || fetcherName === 'fetchHeidelberg' ||
+    fetcherName === 'fetchPolona' || fetcherName === 'fetchBodleian' ||
+    fetcherName === 'fetchInternetArchive'
+  ) {
+    return Math.max(2, Math.ceil(want / 10));
+  }
+  return Math.max(4, Math.ceil(want / 5));
+}
+
 function fillWorksFromPool(pool, want, excludeSet, seenFp) {
   var works = [];
   var i;
   var w;
   var a;
   var b;
+  var srcCnt = Object.create(null);
   mosaicShuffle(pool);
   for (i = 0; i < pool.length && works.length < want; i++) {
     w = pool[i];
@@ -404,9 +549,27 @@ function fillWorksFromPool(pool, want, excludeSet, seenFp) {
     a = s.imageUrlFingerprint(w.downloadUrl || '');
     b = s.imageUrlFingerprint(w.thumbnailUrl || '');
     if ((a && seenFp[a]) || (b && seenFp[b])) continue;
+    var src = w._slideshowFetcher || 'unknown';
+    if ((srcCnt[src] || 0) >= mosaicSrcTierCap(src, want)) continue;
     if (a) seenFp[a] = true;
     if (b) seenFp[b] = true;
+    srcCnt[src] = (srcCnt[src] || 0) + 1;
     works.push(w);
+  }
+  /* Second pass: fill any slots still empty after the diversity cap.
+   * Items accepted in pass 1 are already in seenFp and are skipped naturally;
+   * items skipped only because of srcCap are still available here. */
+  if (works.length < want) {
+    for (i = 0; i < pool.length && works.length < want; i++) {
+      w = pool[i];
+      if (workMatchesExclude(w, excludeSet)) continue;
+      a = s.imageUrlFingerprint(w.downloadUrl || '');
+      b = s.imageUrlFingerprint(w.thumbnailUrl || '');
+      if ((a && seenFp[a]) || (b && seenFp[b])) continue;
+      if (a) seenFp[a] = true;
+      if (b) seenFp[b] = true;
+      works.push(w);
+    }
   }
   return works;
 }
@@ -447,8 +610,9 @@ function pickShuffledBatchFetchers(maxCount) {
 }
 
 /**
- * GET /api/mosaic/batch — one parallel wave across many distinct sources (Wikimedia, Europeana,
- * museums). Second shuffled wave only if the pool is still short after dedupe/exclude.
+ * GET /api/mosaic/batch — one fast wave first (HTTP returns as soon as the pool hits an early minimum),
+ * then two more fast waves only if needed; museums only if the fast path still has zero rows.
+ * Client runs parallel batch fetches with smaller `n` so tiles keep arriving while requests overlap.
  */
 async function fetchRandomSlideshowWorksBatch(opts) {
   opts = opts || {};
@@ -458,13 +622,32 @@ async function fetchRandomSlideshowWorksBatch(opts) {
   var excludeClient = opts.exclude instanceof Set && opts.exclude.size ? opts.exclude : null;
   var excludeEffective = mergeBatchExcludeWithServerRecent(excludeClient);
 
-  var waveSize = Math.min(mosaicBatchAllFetchers().length, Math.min(18, Math.max(12, Math.ceil(want * 0.4))));
-  var perCallN = Math.max(7, Math.min(14, Math.ceil(want / Math.max(6, waveSize * 0.45)) + 2));
-  var rowCapPerFetcher = Math.max(5, Math.min(12, Math.ceil((want * 0.9) / Math.max(8, waveSize))));
+  // Wider first wave: one round-trip should fill the grid; client pumps again at ~0ms if short.
+  var waveSize = Math.min(mosaicBatchAllFetchers().length, Math.min(24, Math.max(16, Math.ceil(want * 0.58))));
+  var perCallN = Math.max(9, Math.min(18, Math.ceil(want / Math.max(6, waveSize * 0.4)) + 2));
+  var rowCapPerFetcher = Math.max(5, Math.min(16, Math.ceil((want * 0.9) / Math.max(8, waveSize))));
 
   var pool = [];
+  /**
+   * Cross-wave pool cap: prevents any single museum source from flooding the
+   * shared pool across multiple rescue waves (e.g. when Wikimedia times out and
+   * AIC reliably returns results every time).  Wikimedia / Europeana are exempt —
+   * they are intentionally used for bulk fill in fast waves.
+   */
+  var poolFetcherCnt = Object.create(null);
+  /** Cross-wave pool caps — slightly above the assembly caps so the pool always has
+   *  enough rows to fill the grid after diversity filtering. */
+  var poolPerFetcherCap = Math.max(5, Math.ceil(want / 4));
+  /** Pool caps — slightly above the assembly caps so diversity filtering in
+   *  fillWorksFromPool still has items to pick from when some sources time out. */
+  var poolHvMuseumCap = Math.max(3, Math.ceil(want / 7));
+  var poolBookHeavyCap = Math.max(3, Math.ceil(want / 8));
 
-  async function runWave(fetcherFns) {
+  async function runWave(fetcherFns, timeoutOverrideMs) {
+    var waveCap = timeoutOverrideMs != null && timeoutOverrideMs > 0 ? timeoutOverrideMs : MOSAIC_BATCH_SOURCE_TIMEOUT_MS;
+    var fastOnly = fetcherFns.every(function(f) {
+      return f === s.fetchWikimedia || f === s.fetchEuropeana;
+    });
     var usedTermLower = Object.create(null);
     var perFetcherRowCount = Object.create(null);
     var meta = [];
@@ -476,23 +659,38 @@ async function fetchRandomSlideshowWorksBatch(opts) {
     var tm;
     var lb;
     var fn;
+    // Europeana-backed sources use geographic/provider filters that make compound
+    // esoteric terms return 0 results. Give them single terms like Wikimedia/Europeana.
+    var europeanaBackedSources = new Set([
+      s.fetchRijks, s.fetchDPLA, s.fetchNGA, s.fetchBSB,
+      s.fetchRISD, s.fetchOpenverse, s.fetchHarvard, s.fetchDigitalNZ,
+    ]);
     for (ix = 0; ix < fetcherFns.length; ix++) {
       fn = fetcherFns[ix];
+      // Use the throttled wrapper for Wikimedia to avoid hitting their rate limit.
+      var callFn = (fn === s.fetchWikimedia) ? mosaicFetchWikimedia : fn;
       tk = randomThemeKey();
       if (fn === s.fetchWikimedia || fn === s.fetchEuropeana) {
+        // Fast aggregators: single esoteric term from the full theme catalog.
         tm = mosaicBatchSingleRandomTerm(usedTermLower);
       } else {
-        tm = mosaicBatchRandomSearchString(usedTermLower);
+        // ALL museum/library sources — whether Europeana-backed or native API — return 0
+        // for compound esoteric strings like "hermetic alchemical manuscript".
+        // Single broad art terms (including on-theme words: alchemy, zodiac, celestial…)
+        // unlock Cleveland, Walters, SMK, Tate, NYPL, Princeton, Finna, Getty, etc.
+        tm = mosaicBatchBroadArtTerm(usedTermLower);
       }
       lb = themeLabel(tk);
       meta.push({ themeKey: tk, term: tm, label: lb, fn: fn });
       var slotSr = (waveSr + ix * 9973 + randBelow(997)) % 8001;
       var slotEu = (waveEu + ix * 10007 + randBelow(503)) % 25001;
       var nAsk = perCallN;
-      if (fn === s.fetchWikimedia || fn === s.fetchEuropeana) {
+      if (fastOnly && (fn === s.fetchWikimedia || fn === s.fetchEuropeana)) {
+        nAsk = Math.min(55, Math.max(want + 12, 32));
+      } else if (fn === s.fetchWikimedia || fn === s.fetchEuropeana) {
         nAsk = Math.min(28, perCallN + 10);
       }
-      promises.push(runSourceWithTimeout(fn, tm, nAsk, MOSAIC_BATCH_SOURCE_TIMEOUT_MS, { sr: slotSr, eu: slotEu }));
+      promises.push(runSourceWithTimeout(callFn, tm, nAsk, waveCap, { sr: slotSr, eu: slotEu }));
     }
     var rowLists;
     try {
@@ -515,6 +713,10 @@ async function fetchRandomSlideshowWorksBatch(opts) {
       batches.push({ wm: wm, rows: rows });
     }
     mosaicShuffle(batches);
+    if (batches.length) {
+      var _bsrc = batches.map(function(b) { return (b.wm.fn && b.wm.fn.name ? b.wm.fn.name : '?') + ':' + b.rows.length; });
+      console.log('[wave] hits: ' + _bsrc.join(', '));
+    }
     for (i = 0; i < batches.length; i++) {
       wm = batches[i].wm;
       rows = batches[i].rows;
@@ -525,10 +727,31 @@ async function fetchRandomSlideshowWorksBatch(opts) {
         if (!rowHasImage(row)) continue;
         var fc = perFetcherRowCount[fname] || 0;
         var cap = rowCapPerFetcher;
-        if (fname === 'fetchWikimedia' || fname === 'fetchEuropeana') {
+        if (fastOnly && (fname === 'fetchWikimedia' || fname === 'fetchEuropeana')) {
+          cap = Math.min(48, want + 12);
+        } else if (fname === 'fetchWikimedia' || fname === 'fetchEuropeana') {
           cap = Math.min(22, rowCapPerFetcher + 10);
         }
         if (fc >= cap) continue;
+        // Cross-wave pool cap — Wikimedia/Europeana exempt (fast-fill aggregators).
+        // AIC/Met and book-heavy library sources get tighter caps.
+        if (fname !== 'fetchWikimedia' && fname !== 'fetchEuropeana') {
+          var pfc = poolFetcherCnt[fname] || 0;
+          var effectivePoolCap;
+          if (fname === 'fetchChicago' || fname === 'fetchMet') {
+            effectivePoolCap = poolHvMuseumCap;
+          } else if (
+            fname === 'fetchBHL' || fname === 'fetchHeidelberg' ||
+            fname === 'fetchPolona' || fname === 'fetchBodleian' ||
+            fname === 'fetchInternetArchive'
+          ) {
+            effectivePoolCap = poolBookHeavyCap;
+          } else {
+            effectivePoolCap = poolPerFetcherCap;
+          }
+          if (pfc >= effectivePoolCap) continue;
+          poolFetcherCnt[fname] = pfc + 1;
+        }
         perFetcherRowCount[fname] = fc + 1;
         pool.push(annotateWork(row, wm.themeKey, wm.term, wm.label, fname));
       }
@@ -536,19 +759,67 @@ async function fetchRandomSlideshowWorksBatch(opts) {
   }
 
   var seenFp = Object.create(null);
-  await runWave(pickShuffledBatchFetchers(waveSize));
+  var more;
+  var mi;
+  /**
+   * Eight slots: 1 Wikimedia + 1 Europeana + 6 museums from the global round-robin.
+   * Concurrent batch requests advance the same ring index so they each get a
+   * different slice — preventing the same fast sources (AIC, Met) from appearing
+   * in every parallel batch on the same pump cycle.
+   */
+  function fastRingFresh() {
+    var museums = pickMuseumRingSlice(6);
+    var r = [s.fetchWikimedia, s.fetchEuropeana].concat(museums);
+    mosaicShuffle(r);
+    return r;
+  }
+  /**
+   * Wave 1 alone — HTTP returns as soon as we have `earlyMin` unique works (client runs parallel pumps + smaller `n`).
+   * Previously: await three waves (~same wall as one wave but ~11s cap) before any JSON → felt stuck.
+   */
+  await runWave(fastRingFresh(), MOSAIC_FAST_WAVE1_MS);
   var works = fillWorksFromPool(pool, want, excludeEffective, seenFp);
-  var minSecondWave = Math.max(18, Math.ceil(want * 0.88));
-  if (works.length < want && works.length < minSecondWave) {
-    await runWave(pickShuffledBatchFetchers(waveSize));
-    var more = fillWorksFromPool(pool, want - works.length, excludeEffective, seenFp);
-    var mi;
+  /** Return as soon as anything is usable — client parallel-pumps; do not wait for a “full” mini-batch. */
+  if (works.length >= 1) {
+    mosaicShuffle(works);
+    recordMosaicBatchReturnedWorks(works);
+    var _d1 = Object.create(null);
+    for (var _i1 = 0; _i1 < works.length; _i1++) { var _f1 = works[_i1]._slideshowFetcher || '?'; _d1[_f1] = (_d1[_f1] || 0) + 1; }
+    console.log('[mosaic] n=' + want + ' got=' + works.length + ' ' + JSON.stringify(_d1));
+    return works;
+  }
+  await Promise.all([
+    runWave(fastRingFresh(), MOSAIC_FAST_WAVE_MORE_MS),
+    runWave(fastRingFresh(), MOSAIC_FAST_WAVE_MORE_MS),
+  ]);
+  works = fillWorksFromPool(pool, want, excludeEffective, seenFp);
+
+  /**
+   * Do **not** block the HTTP response on slow museums when Commons/Europeana already returned rows.
+   * Return a partial `works` array; the client pumps again immediately (nextMs=0) to fill the grid.
+   */
+  if (works.length === 0) {
+    await runWave(pickShuffledBatchFetchers(Math.min(8, waveSize)), null);
+    more = fillWorksFromPool(pool, want, excludeEffective, seenFp);
+    for (mi = 0; mi < more.length; mi++) {
+      works.push(more[mi]);
+    }
+  }
+  if (works.length === 0) {
+    await runWave(pickShuffledBatchFetchers(Math.min(10, waveSize)), MOSAIC_BATCH_RESCUE_TIMEOUT_MS);
+    more = fillWorksFromPool(pool, want - works.length, excludeEffective, seenFp);
     for (mi = 0; mi < more.length; mi++) {
       works.push(more[mi]);
     }
   }
   mosaicShuffle(works);
   recordMosaicBatchReturnedWorks(works);
+  var _dist = Object.create(null);
+  for (var _di = 0; _di < works.length; _di++) {
+    var _df = works[_di]._slideshowFetcher || '?';
+    _dist[_df] = (_dist[_df] || 0) + 1;
+  }
+  console.log('[mosaic] n=' + want + ' got=' + works.length + ' ' + JSON.stringify(_dist));
   return works;
 }
 

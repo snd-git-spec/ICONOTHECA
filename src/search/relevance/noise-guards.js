@@ -81,7 +81,7 @@ function universalWeakMetadataReject(text, themeKey) {
   if (!text || !String(text).trim()) return true;
   var t = String(text).toLowerCase();
   var grp = themeKey && THEMES[themeKey] && THEMES[themeKey].group;
-  var blockPasForGroup = grp && /ESOTERIC & OCCULT|MYTHOLOGY & SYMBOLISM|RITUAL & EPHEMERA|FOLK MAGIC|SHAMANISM|ABRAHAMIC RELIGIONS/i.test(grp)
+  var blockPasForGroup = grp && /ESOTERIC & OCCULT|MYTHOLOGY & SYMBOLISM|RITUAL & EPHEMERA|FOLK MAGIC|SHAMANISM|ABRAHAMIC RELIGIONS|MANUSCRIPTS & BOOKS|NATURAL & SCIENTIFIC|PRINTMAKING & GRAPHIC/i.test(grp)
     && !/^ANCIENT & CLASSICAL|^PREHISTORIC|^ARMOUR|^COINS|^METALWORK|^NUMISMATIC/i.test(grp);
 
   if (blockPasForGroup) {
@@ -94,11 +94,11 @@ function universalWeakMetadataReject(text, themeKey) {
     // Europeana partners often mirror PAS-style titles without naming the scheme.
     if (!esotericOccultRescue && t.length < 320 &&
         /\b(early medieval|post medieval|iron age|bronze age|mesolithic|roman)\b/i.test(t) &&
-        /\b(helmet|palstave|axehead|socketed|coin hoard|rear charge rifle|skillet|bridle|pendant|brooch|strap end|mount|fitting|rifle|finger ring)\b/i.test(t)) return true;
+        /\b(helmet|palstave|axehead|socketed|coin hoard|rear charge rifle|skillet|bridle|pendant|brooch|strap end|mount|fitting|rifle|finger ring|seal matrix|ampulla|crotal|thimble|buckle|clasp|ferrule|harness fitting|stud|disc brooch|clench bolt)\b/i.test(t)) return true;
     var trimmed = String(text).trim();
     if (trimmed.length < 95 && trimmed.length > 8 && /^[A-Z0-9][A-Z0-9\s\.,\-]{6,90}$/.test(trimmed) && !/[a-z]/.test(trimmed)) {
       if (/\b(ROMAN|IRON AGE|MEDIEVAL|MESOLITHIC|POST MEDIEVAL|EARLY MEDIEVAL|VIKING|ANGLO-SAXON|BRONZE AGE)\b/.test(trimmed) &&
-          /\b(BEAD|BROOCH|KNIFE|SCRAPER|TOILET|RING|MOUNT|FITTING|CHAPE|BADGE|ARTICLE|TOOL|CART|WHORL|SPINDLE|VESSEL|SPEARHEAD|STRAP|HELMET|PALSTAVE|AXEHEAD|SOCKETED|SKILLET|RIFLE|BRIDLE|PENDANT|COIN\s+HOARD|HOARD)\b/.test(trimmed) &&
+          /\b(BEAD|BROOCH|KNIFE|SCRAPER|TOILET|RING|FINGER\s+RING|MOUNT|FITTING|CHAPE|BADGE|ARTICLE|TOOL|CART|WHORL|SPINDLE|VESSEL|SPEARHEAD|STRAP|HELMET|PALSTAVE|AXEHEAD|SOCKETED|SKILLET|RIFLE|BRIDLE|PENDANT|COIN\s+HOARD|HOARD|SEAL|SEAL\s+MATRIX|MATRIX|AMPULLA|TOKEN|CROTAL|THIMBLE|PURSE|BELL|BUCKLE|CLASP|FERRULE|BUTTON|PADLOCK|TWEEZERS|FORCEPS|PUNCH|AWLHEAD|CLENCH\s+BOLT|STUD|DISC|RIVET|HARNESS)\b/.test(trimmed) &&
           !/\b(HERMETIC|ALCHEM|TAROT|ASTROLOG|DIVINATION|OCCULT)/.test(trimmed)) return true;
     }
   }

@@ -229,12 +229,21 @@ function isRelevant(w, themeKey) {
         if (themeKey === 'grimoires' && (t === 'demon' || t === 'demons' || t === 'devil' || t === 'satan' || t === 'lucifer' || t === 'fallen' || t === 'angels')) return false;
         // "magic" matches magical/magic realism in generic museum copy; these themes need compound MUST_MATCH hits.
         if ((themeKey === 'european_folk_magic' || themeKey === 'north_american_folk_magic' || themeKey === 'latin_american_folk_magic') && t === 'magic') return false;
+        // "kimberley" for aboriginal/pacific themes: the word is shared with the South African diamond-mine
+        // region; allow only if the result text also contains an Oceanic/Aboriginal context word.
+        // (Handled below in the post-match noise guard rather than at the filter stage.)
         if (t.length >= 7) return true;
         if (t.length === 4 && len4TermAllowed(t, themeKey)) return true;
         if (t.length >= 5 && !TERM_WORD_MIN5_SKIP.has(t)) return true;
         return false;
       })
-      .map(esc);
+      .map(function(t) {
+        var e = esc(t);
+        // Short tokens (≤6 chars) use word boundaries to prevent substring false-positives:
+        // "plane" must not match "airplane" or "biplane"; "fire" must not match "firefox".
+        // Longer tokens (7+ chars) are specific enough that substring matching is acceptable.
+        return t.length <= 6 ? ('\\b' + e + '\\b') : e;
+      });
     if (termWords.length > 0) {
       var anyRe = new RegExp(termWords.join('|'), 'i');
       if (anyRe.test(text)) {
@@ -253,6 +262,13 @@ function isRelevant(w, themeKey) {
         if ((themeKey === 'norse_mythology' || themeKey === 'norse') && invokeNoiseGuard('norseMythologyNoiseReject', norseMythologyNoiseReject, text)) return false;
         if (themeKey === 'faerie_art' && invokeNoiseGuard('faerieArtNoiseReject', faerieArtNoiseReject, text)) return false;
         if (occultClusterNoiseDrop(text)) return false;
+        // Pacific/Oceanic noise guard: reject rows whose term-word hit is an ambiguous
+        // geographic token that also refers to unrelated industrial or colonial contexts.
+        // "kimberley" → South African diamond mine vs Australian Aboriginal rock art region.
+        // "cook" → Captain Cook vs cooking/people named Cook (handled upstream, belt+braces).
+        if (/\b(polynesian|melanesian|aboriginal|micronesian|aboriginal_pacific)\b/.test(themeKey)) {
+          if (/\b(mine|mining|miner|engine\s+shaft|stope|kibble|winding\s+engine|headgear|shaft|south\s+africa|de\s+beers|diamond\s+mining)\b/i.test(text)) return false;
+        }
         return true;
       }
     }

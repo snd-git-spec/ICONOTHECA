@@ -33,7 +33,8 @@ const PORT   = Number(process.env.PORT || 8000);
 const PUBLIC = path.join(__dirname, 'public');
 
 /** Normalised image URL fingerprints from the client session (cross-search dedup). */
-const MAX_EXCLUDE_FINGERPRINTS = 80;
+/** Discover infinite scroll sends many prior-image keys; keep above max grid cap (888). */
+const MAX_EXCLUDE_FINGERPRINTS = 960;
 function parseExcludeFingerprints(qs) {
   const ex = qs.exclude;
   if (ex == null || ex === '') return new Set();
@@ -176,7 +177,13 @@ function serveStatic(req, res) {
     }
     const ext = path.extname(filePath).toLowerCase();
     cors(res);
-    res.writeHead(200, { 'Content-Type': MIME[ext] || 'application/octet-stream' });
+    const headers = { 'Content-Type': MIME[ext] || 'application/octet-stream' };
+    // Avoid stale Discover UI after deploy (index.html is fully inlined).
+    if (ext === '.html' || ext === '.htm') {
+      headers['Cache-Control'] = 'no-store, no-cache, must-revalidate';
+      headers['Pragma'] = 'no-cache';
+    }
+    res.writeHead(200, headers);
     res.end(data);
   });
 }
@@ -474,7 +481,8 @@ async function handleSearchStream(req, res) {
   const qs     = parsed.query;
 
   const themes = (qs.themes || '').split(',').map(s => s.trim()).filter(Boolean);
-  const count  = Math.min(Math.max(parseInt(qs.count  || '24', 10), 1), 96);
+  /** Discover chains batches up to 888; single stream run can fill up to this (orchestration wall budgets still apply). */
+  const count  = Math.min(Math.max(parseInt(qs.count  || '24', 10), 1), 888);
   const source = normalizeSourceQuery(qs);
   const traceApi = qs.trace === '1' || qs.trace === 'true';
 
@@ -500,8 +508,52 @@ async function handleSearchStream(req, res) {
 
   // Default SSE `data:` only (no custom `event:` names) — some browsers/proxies never deliver
   // named events to EventSource.addEventListener('searchprogress'), so the UI stuck on "Connecting…".
+  /** @returns {boolean} false when closed or JSON/write failed — callers must not advance partial cursor on false. */
   function sseData(obj) {
-    if (!closed) res.write('data: ' + JSON.stringify(obj) + '\n\n');
+    if (closed) return false;
+    try {
+      const line = JSON.stringify(obj, function(_k, v) {
+        return typeof v === 'bigint' ? v.toString() : v;
+      });
+      res.write('data: ' + line + '\n\n');
+      if (typeof res.flush === 'function') res.flush();
+      return true;
+    } catch (e) {
+      console.error('[stream] sseData JSON.stringify failed:', e && e.message);
+      return false;
+    }
+  }
+
+  function truncateForStream(s, maxLen) {
+    if (s == null) return s;
+    var t = String(s);
+    return t.length > maxLen ? t.slice(0, maxLen) : t;
+  }
+
+  /** Plain JSON-safe rows for SSE — API rows may carry non-enumerable or circular junk. */
+  function pickWorkForStream(w) {
+    if (!w || typeof w !== 'object') return {};
+    return {
+      downloadUrl: w.downloadUrl || w.imageUrl || w.imgUrl || w.url || w.previewUrl || w.representativeImageUrl || w.edmPreview,
+      thumbnailUrl: w.thumbnailUrl || w.thumbnail || w.thumbUrl || w.smallUrl || w.mediumUrl,
+      sourceUrl: w.sourceUrl || w.objectUrl || w.link,
+      source: w.source,
+      title: truncateForStream(w.title == null ? '' : String(w.title), 2000),
+      artist: truncateForStream(w.artist == null ? '' : String(w.artist), 800),
+      date: w.date == null ? '' : String(w.date),
+      description: truncateForStream(w.description == null ? '' : String(w.description), 480),
+      _themeLabel: w._themeLabel,
+      _theme: w._theme,
+      _searchTerm: w._searchTerm,
+    };
+  }
+  /** Progress `streamPeek` only — omit description so each progress line stays small (was stalling SSE/thumbnail paint). */
+  function pickStreamPeekRow(w) {
+    const o = pickWorkForStream(w);
+    o.description = '';
+    if (o.title && o.title.length > 400) o.title = o.title.slice(0, 400);
+    if (o.artist && o.artist.length > 200) o.artist = o.artist.slice(0, 200);
+    return o;
   }
 
   const streamT0 = Date.now();
@@ -511,8 +563,48 @@ async function handleSearchStream(req, res) {
     sseData({ kind: 'tick', elapsedMs: Date.now() - streamT0, note: 'search in progress' });
   }, tickEveryMs);
 
+  /** Rows successfully written via `onPartial` SSE for this stream (matches doSearch `lastPartialLen`). Peek-only partials do not advance this. */
+  let lastPartialSentLen = 0;
+
   function onProgress(info) {
-    sseData(Object.assign({ kind: 'progress' }, info));
+    if (closed || !info || typeof info !== 'object') return;
+    const peek = info.streamPeek;
+    const lean = Object.assign({}, info);
+    if (peek) delete lean.streamPeek;
+    /** Lite thumbnails on every `query/done` so Discover paints immediately (client reads `d.streamPeek`). */
+    const progressPayload = Object.assign({ kind: 'progress' }, lean);
+    if (peek && Array.isArray(peek) && peek.length > 0) {
+      const maxPeek = 16;
+      progressPayload.streamPeek = peek.slice(0, maxPeek).map(pickStreamPeekRow);
+    }
+    sseData(progressPayload);
+    /** Thumbnails: `streamPeek` on this same `progress` line + doSearch `onPartial` batches (no duplicate peek flood). */
+  }
+  /** Batch rows per SSE line so large pools do not sync-write hundreds of tiny chunks (blocks the event loop). */
+  /** Smaller chunks = first partial line reaches the browser sooner on large pool bursts (coalesced flushes). */
+  const PARTIAL_SSE_CHUNK = 8;
+  /**
+   * @param {object[]} delta — NEW pool rows only (not a prefix). doSearch sends slice(lastAck, cap) per flush.
+   * @returns {number} cumulative rows successfully written; doSearch must set lastPartialLen to this.
+   */
+  function onPartial(delta) {
+    if (closed || !delta || !Array.isArray(delta) || delta.length === 0) return lastPartialSentLen;
+    const picked = delta.map(pickWorkForStream);
+    let pos = 0;
+    while (pos < picked.length) {
+      const hi = Math.min(pos + PARTIAL_SSE_CHUNK, picked.length);
+      const chunk = picked.slice(pos, hi);
+      const ok = sseData({
+        kind: 'partial',
+        results: chunk,
+        totalSoFar: lastPartialSentLen + chunk.length,
+        requestedCount: count,
+      });
+      if (!ok) return lastPartialSentLen;
+      lastPartialSentLen += chunk.length;
+      pos = hi;
+    }
+    return lastPartialSentLen;
   }
 
   /** Explicit copy for first SSE line — avoids spread/omit quirks and keeps diagnostics tiny vs `results`. */
@@ -570,8 +662,16 @@ async function handleSearchStream(req, res) {
     sseData({ kind: 'tick', elapsedMs: 0, note: 'search in progress' });
     const { doSearch } = getSearch();
     const recentUrlKeys = parseExcludeFingerprints(qs);
-    // Single payload on completion — no streaming of partial grids or early events (keeps one clear result moment).
-    const result = await doSearch({ themes, count, source, onProgress, traceApi, recentUrlKeys, searchSeq: qs.seq });
+    const result = await doSearch({
+      themes,
+      count,
+      source,
+      onProgress,
+      onPartial,
+      traceApi,
+      recentUrlKeys,
+      searchSeq: qs.seq,
+    });
     clearInterval(heartbeat);
     clearInterval(tickIv);
     sseData(pickDoneMetaPayload(result, closed));
@@ -587,7 +687,9 @@ async function handleSearchStream(req, res) {
 }
 
 // ── Main HTTP server ──────────────────────────────────────────────────────────
-const server = http.createServer((req, res) => {
+// Default maxHeaderSize is 16KB; Discover sends long GET /api/search/stream?...&exclude=... (fingerprints)
+// and can hit HTTP 431 without a larger limit (or use POST for stream — not yet).
+const server = http.createServer({ maxHeaderSize: 262144 }, (req, res) => {
   if (req.method === 'OPTIONS') {
     cors(res);
     res.writeHead(204);

@@ -12,6 +12,18 @@ This document ties together the **policy layer**, **facet coverage**, **auditor*
 6. **Result diversity (optional):** `python tools/term_result_diversity_probe.py --themes key1,key2` — samples Europeana result **types** for a few queries per theme.
 7. **Search smoke:** After `MUST_MATCH` or term changes, spot-check [singular-search-smoke-keys.md](singular-search-smoke-keys.md).
 
+## Python environment (auditor / optimizer)
+
+- Prefer **Python 3.10–3.12** with a project venv: `python3.12 -m venv .venv && .venv/bin/pip install -r tools/requirements-term-audit.txt` and `.venv/bin/python -m spacy download en_core_web_md`.
+- Some macOS installs ship **Python 3.13** without compatible **torch** wheels for the pinned stack; use 3.12 if `pip install` fails.
+- Run tools via `.venv/bin/python tools/term_auditor.py …` so CI and laptops match.
+
+## Inventory and batch tiers
+
+- After `node build-themes.js`, run `node scripts/audit-per-theme-term-counts.js --target=200 --csv=reports/theme-term-audit.csv`.
+- See **[reports/PILOT_THEMES_AND_BATCHES.md](../reports/PILOT_THEMES_AND_BATCHES.md)** for tier definitions (P0–P3), pilot theme picks, and pointers to `reports/theme-group-risk-summary.txt`.
+- **Per-theme JSON gotcha:** a file in `per-theme-json/<key>.json` **replaces** the entire `per-theme/<key>.js` array for that key (last writer in [`load-extended-terms.js`](../src/config/load-extended-terms.js)). Accidentally checking in a short optimizer preview can collapse a 500+ term list to dozens—verify merged `THEMES[key].terms.length` after any JSON add.
+
 ## Key files
 
 | File | Purpose |
@@ -24,7 +36,7 @@ This document ties together the **policy layer**, **facet coverage**, **auditor*
 
 ## Authoritative per-theme lists
 
-Some keys use **[`src/config/build-parts/authoritative-extended-keys.js`](../src/config/build-parts/authoritative-extended-keys.js)** so `build-themes.js` does **not** re-merge stale strings from the previous `themes.js` into that theme. Add a key there after a major cleanup of `terms/per-theme/*.js`. Current keys: `alchemy_world`.
+Some keys use **[`src/config/build-parts/authoritative-extended-keys.js`](../src/config/build-parts/authoritative-extended-keys.js)** so `build-themes.js` does **not** re-merge stale strings from the previous `themes.js` into that theme. Add a key there after a major cleanup of `terms/per-theme/*.js`. Current keys include `alchemy` and `alchemy_world`.
 
 ## Pilot batch (`alchemy_world`)
 
@@ -63,3 +75,9 @@ The Met collection API may return **HTTP 403** under automation or rate limits. 
 ## MUST_MATCH and strict buckets
 
 Themes listed in [singular-search-smoke-keys.md](singular-search-smoke-keys.md) (e.g. `calima`, `bactrian`) may need [`must-match-overrides.js`](../src/config/build-parts/must-match-overrides.js) updates when term lists change materially.
+
+## Scaling beyond the pilot
+
+- Process **batches** by CSV section or by descending `riskScore` / `gapTo200` from `reports/theme-term-audit.csv` (see [reports/PILOT_THEMES_AND_BATCHES.md](../reports/PILOT_THEMES_AND_BATCHES.md)).
+- Prefer **small PRs** per section or tier so `must-match-overrides.js` and smoke keys stay reviewable.
+- Optional pilot notes and decisions: [reports/CURATE_PILOT_NOTES.md](../reports/CURATE_PILOT_NOTES.md).

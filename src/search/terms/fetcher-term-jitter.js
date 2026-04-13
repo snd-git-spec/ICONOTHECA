@@ -90,8 +90,8 @@ function fnv1a32(str) {
 /**
  * Per-fetcher query string so concurrent APIs are not all identical (reduces duplicate hits across museums).
  * Stable for a given (runSalt, fetcherName, baseTerm, themeKey).
- * @param {{ ultraFocus?: boolean }} [opts] — if ultraFocus, all backends use anchor-hash recall (wide APIs
- *   otherwise keep the niche base string ~82% of the time and return empty hits).
+ * @param {{ ultraFocus?: boolean, sectionQuick?: boolean }} [opts] — ultraFocus: all backends use anchor-hash recall.
+ *   sectionQuick: wide aggregators use the same recall path (otherwise niche base passes through ~58–82% of the time → 0-hit waves).
  */
 function effectiveQueryTerm(themeKey, baseTerm, fetcherName, runSalt, opts) {
   if (!themeKey || !fetcherName) return baseTerm;
@@ -100,6 +100,11 @@ function effectiveQueryTerm(themeKey, baseTerm, fetcherName, runSalt, opts) {
   // N=1 single-theme: Europeana / IA / Openverse / Wikimedia used to pass through the niche sampler term
   // most waves — same UI string for every source and pool 0 for half a minute.
   if (opts && opts.ultraFocus) {
+    return museumRecallPick(themeKey, fetcherName, runSalt, base);
+  }
+  // Whole-row section: MUST run before the expandedTerms length check below — tiny/merged pools (length 0–1)
+  // used to return raw bulkTermPick here, so Wikimedia/Met/DPLA literally searched “black pullet aesthetic…” etc.
+  if (opts && opts.sectionQuick) {
     return museumRecallPick(themeKey, fetcherName, runSalt, base);
   }
   var pool = expandedTermsForTheme(themeKey);

@@ -69,7 +69,8 @@ async function runBulkMandatoryBootstrapPass(ctx) {
       var sfx = sourcesToQuery[ax];
       if (sfx && sfx.name) anchorByName[sfx.name] = sfx;
     }
-    var anchorNames = ['fetchWikimedia', 'fetchMet', 'fetchDPLA'];
+    // Flickr + Europeana often return quickly; Wikimedia/Met/DPLA stay as proven anchors.
+    var anchorNames = ['fetchWikimedia', 'fetchFlickrCommons', 'fetchEuropeana', 'fetchMet', 'fetchDPLA'];
     for (var al = 0; al < anchorNames.length; al++) {
       var aFn = anchorByName[anchorNames[al]];
       if (!aFn) continue;
@@ -103,8 +104,8 @@ async function runBulkMandatoryBootstrapPass(ctx) {
   }
   if (!bootTasks.length) return false;
   var wideBoot = (bulkRecallMode || sectionQuick || fewMultiWide) && !singleArchive;
-  var bConc = wideBoot ? Math.min(36, CONCURRENCY) : Math.min(14, Math.max(10, CONCURRENCY));
-  var bChunk = wideBoot ? 64 : 40;
+  var bConc = wideBoot ? Math.min(52, Math.max(CONCURRENCY, 40)) : Math.min(14, Math.max(10, CONCURRENCY));
+  var bChunk = wideBoot ? 80 : 40;
   console.log('[doSearch] mandatoryBootstrap tasks='+bootTasks.length+' themes='+N+' archives='+maxLenB);
   if (bootTasks.length > bChunk) {
     if (await runTasksChunked(bootTasks, bConc, bChunk)) return true;
