@@ -851,12 +851,8 @@ select:hover,select:focus{border-color:var(--gold2)}
   <div id="logLine" class="search-log" aria-live="polite"></div>
 </div>
 
-<div class="search-debug-row">
-  <label class="search-debug-toggle"><input type="checkbox" id="searchDebugToggle" onchange="onSearchDebugToggle()"> Search debug</label>
-</div>
-<details class="search-debug-details" id="searchDebugDetails">
-  <summary>Search diagnostics</summary>
-  <div id="searchDebugSummary" class="search-debug-summary"></div>
+<div id="searchDebugSummary" style="display:none"></div>
+<details id="searchDebugDetails" style="display:none">
   <div class="search-debug-actions">
     <button type="button" class="search-debug-btn" onclick="copySearchDebugJson()">Copy JSON</button>
     <button type="button" class="search-debug-btn" onclick="downloadSearchDebugJson()">Download JSON</button>
@@ -1330,7 +1326,7 @@ function runDiscoverStream(isLoadMore){
   discoverSearchSeq++;
   var url='/api/search/stream?themes='+encodeURIComponent(keys.join(','))+'&count='+count+'&source='+encodeURIComponent(source)+'&seq='+discoverSearchSeq;
   url+=buildExcludeQuerySegment();
-  if(isSearchDebugOn()) url+='&trace=1';
+  if(false) url+='&trace=1';
   var logParts={};var searchFeedLines=[];var FEED_MAX=48;var finished=false;
   var debugFeedLines=[];
   var streamPreList=isLoadMore?currentResults.slice():[];
@@ -1374,7 +1370,7 @@ function runDiscoverStream(isLoadMore){
     updateSearchMeta();
   }
   function pushDebugFeed(line){
-    if(!isSearchDebugOn())return;
+    if(!false)return;
     debugFeedLines.push(line);
     if(debugFeedLines.length>80)debugFeedLines=debugFeedLines.slice(-80);
     var el=document.getElementById('searchDebugLive');
@@ -1511,7 +1507,7 @@ function runDiscoverStream(isLoadMore){
           Object.keys(discoverAggSources).forEach(function(k){
             logParts[k]=discoverAggSources[k];
           });
-          if(isSearchDebugOn()) clearDebugFeed();
+          if(false) clearDebugFeed();
         }
         var st=document.getElementById('searchTermTicker');
         if(st){ st.textContent=d.message||''; st.title=d.message||''; }
@@ -1522,7 +1518,7 @@ function runDiscoverStream(isLoadMore){
       if(d.phase==='query'&&d.stage==='start'){
         streamPhase='live';
         pushTermTickerLine(d);
-        if(isSearchDebugOn()){
+        if(false){
           pushDebugFeed('start '+[d.source,(d.theme&&String(d.theme))||(d.themeKey&&String(d.themeKey))||'',truncateTermProgress(d.term||'',72)].filter(Boolean).join(' · '));
         }
         updateSearchMeta();
@@ -1531,7 +1527,7 @@ function runDiscoverStream(isLoadMore){
       if(d.phase==='query'&&d.stage==='done'){
         streamPhase='live';
         poolMax=Math.max(poolMax,d.total||0);
-        if(isSearchDebugOn()&&d.source){
+        if(false&&d.source){
           pushDebugFeed('done '+d.source+' added='+(d.added||0)+' total='+(d.total||0));
         }
         if((d.total||0)>0) ensureDiscoverGridShell();

@@ -729,6 +729,87 @@ function calimaNoiseReject(calimaTxt) {
 }
 
 /**
+ * Jewish & Hebrew Manuscripts: bare "jewish" / "hebrew" search terms pull in ethnographic
+ * portraits, porcelain figurines, advertising posters, synagogue architecture photos,
+ * and wedding ceremony photographs that have no manuscript or document content.
+ * @returns {boolean} true → drop row
+ */
+function jewishManuscriptsNoiseReject(text) {
+  var t = (text || '').toLowerCase();
+
+  // Strong on-theme signals — always keep
+  if (/(manuscript|illuminated|torah\b|haggadah|ketubah|parchment|vellum|hebrew\s+(text|script|calligraphy|inscription|lettering|writing)|prayer\s+book|shiviti|mizrah|amulet|mezuzah|talmud|kabbalistic|folio\b|codex\b|sofer\b|sefer\b|siddur|machzor|megillah|midrash|genizah|hebrew\s+manuscript|jewish\s+manuscript|illuminated.{0,20}hebrew|synagogue\s+(art|interior\s+decoration|ark|bimah|ornament)|scroll.{0,30}(torah|hebrew|jewish)|ketubah|esther\s+scroll|purim|jewish\s+art\s+object|jewish\s+religious\s+object|ritual\s+object\s*(judaism|jewish)|judaica\b|esnoga|jewish\s+(ceremony|ritual).{0,40}(object|artefact|artifact|illustration))/i.test(t)) return false;
+
+  // Porcelain / ceramic figurines of "Jewish pedlar"
+  if (/\bjewish\s+ped(?:lar|dler|ler)\b/i.test(t)) return true;
+
+  // Ethnographic portraits: "Jewish [person type]" + visual medium without manuscript signal
+  if (/\bjewish\b/i.test(t) && /\b(girl|woman|man|nurse|boy|family|bride|peasant|costume|people)\b/i.test(t) &&
+      /\b(photograph|watercolour|watercolor|porcelain|figure\b|figurine|painting|poster)\b/i.test(t)) return true;
+
+  // Advertising / commercial print (Levy's bread campaign, etc.)
+  if (/you\s+don.{0,5}t\s+have\s+to\s+be\s+jewish/i.test(t)) return true;
+  if (/levy.{0,10}(bread|rye\s+bread)/i.test(t)) return true;
+
+  // Wedding ceremony photographs / ethnographic albums without document signal
+  if (/\bjewish\s+wedding\b/i.test(t) && /\b(photograph|photo|ceremony|album|ritual\s+photograph)\b/i.test(t)) return true;
+  if (/\bwedding\s+rituals?\b/i.test(t) && /\b(photograph|album|turkestan)\b/i.test(t)) return true;
+  if (/\bturkestan\s+album\b/i.test(t)) return true;
+
+  // Synagogue exterior / interior architecture photographs without art/object signal
+  if (/\b(voorgevel|synagoge\s+voorgevel|facade\s+synagogue|exterior.*synagogue|synagogue.*exterior)\b/i.test(t)) return true;
+  if (/\bsynagoge?\b/i.test(t) && /\b(interieur|interior)\b/i.test(t) && !/\b(ark|bimah|menorah|scroll|torah|ornament|decoration|art|painting|illumination)\b/i.test(t)) return true;
+
+  // Jewish Restaurant / commercial genre scene
+  if (/\bjewish\s+restaurant\b/i.test(t)) return true;
+
+  // Pure geographic panoramas of the Holy Land without manuscript signal
+  if (/\b(panorama\s+des\s+heiligen\s+landes|geographisch.?topographische\s+darstellung\s+pal[aä]stinas)\b/i.test(t)) return true;
+
+  return false;
+}
+
+/**
+ * Western Medieval & Gothic: Renaissance sculptors (Giambologna, Tacca) and modern academic
+ * publications get matched on broad terms like "medieval", "gothic", "Samson".
+ * @returns {boolean} true → drop row
+ */
+function medievalGothicNoiseReject(text) {
+  var t = (text || '').toLowerCase();
+
+  // Mannerist / Renaissance bronze sculptors — not medieval or gothic art
+  if (/\b(giambologna|giovanni\s+(di\s+)?bologna|jean\s+de\s+boulogne|giovanni\s+da\s+bologna)\b/i.test(t)) return true;
+  if (/\bpietro\s+tacca\b/i.test(t)) return true;
+
+  // 20th-century academic / cartographic publications about medieval history (not medieval artifacts)
+  if (/\b(19[3-9]\d|20[0-2]\d)\b/.test(t) &&
+      /\b(atlas|map\s+of|survey|historical\s+introduction|gazetteer|publication|encyclopedia|encyclopaedia|crusades\s+map|map\s+.*crusades)\b/i.test(t) &&
+      !/\b(manuscript|illuminated|folio|parchment|vellum|codex|medieval\s+art|medieval\s+painting|altarpiece|reliquary|icon\b|ivory\b|embroidery|tapestry)\b/i.test(t)) return true;
+
+  return false;
+}
+
+/**
+ * Byzantine & Orthodox Sacred: Mughal/Indian manuscript illustrations surface on broad terms
+ * like "gospel", "sacred", "tempera on paper". Reject clearly non-Byzantine content.
+ * @returns {boolean} true → drop row
+ */
+function byzantineOrthodoxNoiseReject(text) {
+  var t = (text || '').toLowerCase();
+
+  // Strong Byzantine/Orthodox signals — always keep
+  if (/(byzantine|orthodox|coptic|icon\b|iconograph|hagiograph|theotokos|pantocrator|deesis|mandylion|gospel\s+book|psalter\b|liturgical\b|egg\s+tempera\b|gold\s+ground\b|tempera\s+on\s+wood\b|diptych\b|triptych\b|holy\s+image|eastern\s+church|greek\s+orthodox|ethiopian\s+(christian|church|gospel|manuscript|prayer)|illuminated\s+(gospel|psalter|lectionary)|gilded\s+manuscript|slavonic\s+manuscript|byzantine\s+art|byzantine\s+manuscript)/i.test(t)) return false;
+
+  // Mughal / North Indian illustrated manuscripts — clearly not Byzantine
+  if (/\b(razm.?nama|mahabharata\b|mughal\b|bilal\s+habshi|naqib\s+khan|mir\s+ghiyath|akbar|jahangir|humayun|shah\s+jahan|babur\b|razm.nama|book\s+of\s+wars.*persian|persian.*book\s+of\s+wars|adi.parva|razmnama)\b/i.test(t)) return true;
+
+  // Hindu ritual/sacrificial scenes without any Byzantine signal
+  if (/\b(brahmin|adi.parva|sacrifice\s+for\s+the\s+emergence|dhrishtadyumna|upayaja|yaja\s+and\s+upayaja)\b/i.test(t)) return true;
+
+  return false;
+}
+
+/**
  * Noise guard for Master Prints & Engravings (theme: engraving).
  * Rejects Flickr photographs that are clearly aviation/military archive shots
  * or other photographic records with no printmaking content.
@@ -764,4 +845,7 @@ module.exports = {
   faerieArtNoiseReject,
   calimaNoiseReject,
   engravingNoiseReject,
+  jewishManuscriptsNoiseReject,
+  medievalGothicNoiseReject,
+  byzantineOrthodoxNoiseReject,
 };

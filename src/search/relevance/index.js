@@ -22,6 +22,9 @@ const {
   faerieArtNoiseReject,
   calimaNoiseReject,
   engravingNoiseReject,
+  jewishManuscriptsNoiseReject,
+  medievalGothicNoiseReject,
+  byzantineOrthodoxNoiseReject,
 } = require('./noise-guards');
 const noiseGuardStats = require('./noise-guard-stats');
 
@@ -214,6 +217,9 @@ function isRelevant(w, themeKey) {
     if ((themeKey === 'norse_mythology' || themeKey === 'norse') && invokeNoiseGuard('norseMythologyNoiseReject', norseMythologyNoiseReject, text)) return false;
     if (themeKey === 'faerie_art' && invokeNoiseGuard('faerieArtNoiseReject', faerieArtNoiseReject, text)) return false;
     if (themeKey === 'engraving' && invokeNoiseGuard('engravingNoiseReject', engravingNoiseReject, text)) return false;
+    if ((themeKey === 'jewish' || themeKey === 'hebrew_manuscripts') && invokeNoiseGuard('jewishManuscriptsNoiseReject', jewishManuscriptsNoiseReject, text)) return false;
+    if (themeKey === 'medieval' && invokeNoiseGuard('medievalGothicNoiseReject', medievalGothicNoiseReject, text)) return false;
+    if (themeKey === 'byzantine' && invokeNoiseGuard('byzantineOrthodoxNoiseReject', byzantineOrthodoxNoiseReject, text)) return false;
     if (occultClusterNoiseDrop(text)) return false;
     return true;
   }
@@ -267,6 +273,9 @@ function isRelevant(w, themeKey) {
         if ((themeKey === 'norse_mythology' || themeKey === 'norse') && invokeNoiseGuard('norseMythologyNoiseReject', norseMythologyNoiseReject, text)) return false;
         if (themeKey === 'faerie_art' && invokeNoiseGuard('faerieArtNoiseReject', faerieArtNoiseReject, text)) return false;
         if (themeKey === 'engraving' && invokeNoiseGuard('engravingNoiseReject', engravingNoiseReject, text)) return false;
+        if ((themeKey === 'jewish' || themeKey === 'hebrew_manuscripts') && invokeNoiseGuard('jewishManuscriptsNoiseReject', jewishManuscriptsNoiseReject, text)) return false;
+        if (themeKey === 'medieval' && invokeNoiseGuard('medievalGothicNoiseReject', medievalGothicNoiseReject, text)) return false;
+        if (themeKey === 'byzantine' && invokeNoiseGuard('byzantineOrthodoxNoiseReject', byzantineOrthodoxNoiseReject, text)) return false;
         if (occultClusterNoiseDrop(text)) return false;
         // Pacific/Oceanic noise guard: reject rows whose term-word hit is an ambiguous
         // geographic token that also refers to unrelated industrial or colonial contexts.
@@ -299,6 +308,9 @@ function isRelevant(w, themeKey) {
     if ((themeKey === 'norse_mythology' || themeKey === 'norse') && invokeNoiseGuard('norseMythologyNoiseReject', norseMythologyNoiseReject, text)) return false;
     if (themeKey === 'faerie_art' && invokeNoiseGuard('faerieArtNoiseReject', faerieArtNoiseReject, text)) return false;
     if (themeKey === 'engraving' && invokeNoiseGuard('engravingNoiseReject', engravingNoiseReject, text)) return false;
+    if ((themeKey === 'jewish' || themeKey === 'hebrew_manuscripts') && invokeNoiseGuard('jewishManuscriptsNoiseReject', jewishManuscriptsNoiseReject, text)) return false;
+    if (themeKey === 'medieval' && invokeNoiseGuard('medievalGothicNoiseReject', medievalGothicNoiseReject, text)) return false;
+    if (themeKey === 'byzantine' && invokeNoiseGuard('byzantineOrthodoxNoiseReject', byzantineOrthodoxNoiseReject, text)) return false;
     if (occultClusterNoiseDrop(text)) return false;
     return true;
   }
