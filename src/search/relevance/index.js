@@ -12,6 +12,7 @@ const {
   alchemyNoiseReject,
   ancientEgyptNoiseReject,
   ancientGreekNoiseReject,
+  ancientRomanNoiseReject,
   gnosticMysteryNoiseReject,
   persianZoroastrianNoiseReject,
   slavicPreChristianNoiseReject,
@@ -20,6 +21,7 @@ const {
   occultRevivalClusterNoiseReject,
   faerieArtNoiseReject,
   calimaNoiseReject,
+  engravingNoiseReject,
 } = require('./noise-guards');
 const noiseGuardStats = require('./noise-guard-stats');
 
@@ -205,11 +207,13 @@ function isRelevant(w, themeKey) {
     if (themeKey === 'alchemy' && invokeNoiseGuard('alchemyNoiseReject', alchemyNoiseReject, text)) return false;
     if (themeKey === 'ancient_egypt' && invokeNoiseGuard('ancientEgyptNoiseReject', ancientEgyptNoiseReject, text)) return false;
     if (themeKey === 'ancient_greek' && invokeNoiseGuard('ancientGreekNoiseReject', ancientGreekNoiseReject, text)) return false;
+    if (themeKey === 'ancient_roman' && invokeNoiseGuard('ancientRomanNoiseReject', ancientRomanNoiseReject, text)) return false;
     if (themeKey === 'gnostic' && invokeNoiseGuard('gnosticMysteryNoiseReject', gnosticMysteryNoiseReject, text)) return false;
     if (themeKey === 'persian' && invokeNoiseGuard('persianZoroastrianNoiseReject', persianZoroastrianNoiseReject, text)) return false;
     if ((themeKey === 'slavic' || themeKey === 'slavic_mythology') && invokeNoiseGuard('slavicPreChristianNoiseReject', slavicPreChristianNoiseReject, text)) return false;
     if ((themeKey === 'norse_mythology' || themeKey === 'norse') && invokeNoiseGuard('norseMythologyNoiseReject', norseMythologyNoiseReject, text)) return false;
     if (themeKey === 'faerie_art' && invokeNoiseGuard('faerieArtNoiseReject', faerieArtNoiseReject, text)) return false;
+    if (themeKey === 'engraving' && invokeNoiseGuard('engravingNoiseReject', engravingNoiseReject, text)) return false;
     if (occultClusterNoiseDrop(text)) return false;
     return true;
   }
@@ -256,11 +260,13 @@ function isRelevant(w, themeKey) {
         if (themeKey === 'alchemy' && invokeNoiseGuard('alchemyNoiseReject', alchemyNoiseReject, text)) return false;
         if (themeKey === 'ancient_egypt' && invokeNoiseGuard('ancientEgyptNoiseReject', ancientEgyptNoiseReject, text)) return false;
         if (themeKey === 'ancient_greek' && invokeNoiseGuard('ancientGreekNoiseReject', ancientGreekNoiseReject, text)) return false;
+        if (themeKey === 'ancient_roman' && invokeNoiseGuard('ancientRomanNoiseReject', ancientRomanNoiseReject, text)) return false;
         if (themeKey === 'gnostic' && invokeNoiseGuard('gnosticMysteryNoiseReject', gnosticMysteryNoiseReject, text)) return false;
         if (themeKey === 'persian' && invokeNoiseGuard('persianZoroastrianNoiseReject', persianZoroastrianNoiseReject, text)) return false;
         if ((themeKey === 'slavic' || themeKey === 'slavic_mythology') && invokeNoiseGuard('slavicPreChristianNoiseReject', slavicPreChristianNoiseReject, text)) return false;
         if ((themeKey === 'norse_mythology' || themeKey === 'norse') && invokeNoiseGuard('norseMythologyNoiseReject', norseMythologyNoiseReject, text)) return false;
         if (themeKey === 'faerie_art' && invokeNoiseGuard('faerieArtNoiseReject', faerieArtNoiseReject, text)) return false;
+        if (themeKey === 'engraving' && invokeNoiseGuard('engravingNoiseReject', engravingNoiseReject, text)) return false;
         if (occultClusterNoiseDrop(text)) return false;
         // Pacific/Oceanic noise guard: reject rows whose term-word hit is an ambiguous
         // geographic token that also refers to unrelated industrial or colonial contexts.
@@ -286,11 +292,13 @@ function isRelevant(w, themeKey) {
     if (themeKey === 'alchemy' && invokeNoiseGuard('alchemyNoiseReject', alchemyNoiseReject, text)) return false;
     if (themeKey === 'ancient_egypt' && invokeNoiseGuard('ancientEgyptNoiseReject', ancientEgyptNoiseReject, text)) return false;
     if (themeKey === 'ancient_greek' && invokeNoiseGuard('ancientGreekNoiseReject', ancientGreekNoiseReject, text)) return false;
+    if (themeKey === 'ancient_roman' && invokeNoiseGuard('ancientRomanNoiseReject', ancientRomanNoiseReject, text)) return false;
     if (themeKey === 'gnostic' && invokeNoiseGuard('gnosticMysteryNoiseReject', gnosticMysteryNoiseReject, text)) return false;
     if (themeKey === 'persian' && invokeNoiseGuard('persianZoroastrianNoiseReject', persianZoroastrianNoiseReject, text)) return false;
     if ((themeKey === 'slavic' || themeKey === 'slavic_mythology') && invokeNoiseGuard('slavicPreChristianNoiseReject', slavicPreChristianNoiseReject, text)) return false;
     if ((themeKey === 'norse_mythology' || themeKey === 'norse') && invokeNoiseGuard('norseMythologyNoiseReject', norseMythologyNoiseReject, text)) return false;
     if (themeKey === 'faerie_art' && invokeNoiseGuard('faerieArtNoiseReject', faerieArtNoiseReject, text)) return false;
+    if (themeKey === 'engraving' && invokeNoiseGuard('engravingNoiseReject', engravingNoiseReject, text)) return false;
     if (occultClusterNoiseDrop(text)) return false;
     return true;
   }
@@ -349,6 +357,7 @@ module.exports = {
   hermeticNoiseReject,
   ancientEgyptNoiseReject,
   ancientGreekNoiseReject,
+  ancientRomanNoiseReject,
   gnosticMysteryNoiseReject,
   persianZoroastrianNoiseReject,
   slavicPreChristianNoiseReject,
@@ -357,4 +366,5 @@ module.exports = {
   occultRevivalClusterNoiseReject,
   faerieArtNoiseReject,
   calimaNoiseReject,
+  engravingNoiseReject,
 };

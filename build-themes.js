@@ -241,10 +241,7 @@ fs.writeFileSync(existingPath, out, 'utf8');
 console.log(`✓ Wrote ${existingPath} (${rows.length} themes)`);
 
 // ── Generate themes-snippet.html ──────────────────────────────────────────────
-const DEFAULT_CHECKED = new Set([
-  'alchemy','astrology','hermetic','manuscripts',
-  'symbolism','romantic','visionary','engraving',
-]);
+const DEFAULT_CHECKED = new Set([]);
 
 let uiOut = '';
 for (const [section, themeList] of Object.entries(SECTIONS_UI)) {
@@ -501,14 +498,7 @@ select:hover,select:focus{border-color:var(--gold2)}
 /* curated mood bundles */
 .discover-mood{margin-top:4px;padding-top:14px;border-top:1px solid var(--goldrule)}
 .discover-mood-hint{font-family:'Cormorant Garamond',serif;font-size:11px;color:var(--parch3);line-height:1.45;margin:0 0 12px;letter-spacing:.02em}
-.bundles-wrap{display:flex;flex-direction:column;gap:14px;margin-bottom:12px}
-.bundle-group{display:flex;flex-direction:column;gap:8px}
-.bundle-group-title{font-family:'Cormorant SC',serif;font-size:8px;letter-spacing:.22em;text-transform:uppercase;color:var(--gold);opacity:0.92;padding-bottom:2px;border-bottom:1px solid rgba(184,150,46,0.2)}
-.bundles-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px}
-@media(max-width:520px){.bundles-grid{grid-template-columns:1fr}}
-.bundle-btn{font-family:'Cormorant Garamond',serif;font-size:11px;letter-spacing:.04em;line-height:1.25;padding:8px 10px;background:var(--black3);border:1px solid var(--goldrule);color:var(--parch2);cursor:pointer;transition:all .15s;text-align:left;border-radius:1px}
-.bundle-btn:hover{border-color:var(--gold2);color:var(--parch);background:var(--goldfaint)}
-.bundle-btn:focus-visible{outline:1px solid var(--gold2);outline-offset:2px}
+#bundlesRow{width:100%;margin-bottom:8px;background:var(--black3);border:1px solid var(--goldrule);color:var(--parch2);font-family:'Cormorant Garamond',serif;font-size:13px;padding:7px 10px;cursor:pointer;border-radius:1px}
 .daily-discovery-btn{width:100%;padding:10px 14px;margin-top:2px;background:transparent;border:1px solid var(--goldrule);color:var(--parch3);font-family:'Cormorant SC',serif;font-size:9px;letter-spacing:.2em;cursor:pointer;transition:all .15s;border-radius:1px}
 .daily-discovery-btn:hover{border-color:var(--gold2);color:var(--parch);background:var(--goldfaint)}
 /* toolbar */
@@ -718,7 +708,9 @@ ${themesHtml}
     <div class="discover-mood" aria-labelledby="discoverMoodLabel">
       <span class="control-label" id="discoverMoodLabel" style="margin-top:0">Curated moods</span>
       <p class="discover-mood-hint">Preset theme mixes—clears your selection and applies one bundle.</p>
-      <div class="bundles-wrap" id="bundlesRow"></div>
+      <select id="bundlesRow" aria-label="Curated mood" onchange="onBundleSelect(this)">
+        <option value="">— select a mood —</option>
+      </select>
       <button type="button" class="daily-discovery-btn" onclick="doDiscover()">&#10022; Daily discovery</button>
     </div>
     <button type="button" class="invoke" id="searchBtn" onclick="doSearch()">Search the Archive</button>
@@ -1620,9 +1612,7 @@ function runDiscoverStream(isLoadMore){
       if(!parts.length)return;
       var json=parts.join(nl);
       try{ handleSseObj(normalizeSsePayload(JSON.parse(json))); }catch(e){
-        if(typeof console!=='undefined'&&console.error) console.error('SSE JSON',e,json);
-        var mx=document.getElementById('searchMeta');if(mx) mx.textContent='Parse error \\u2014 see console';
-        pushSearchFeed('Bad server chunk');
+        if(typeof console!=='undefined'&&console.error) console.error('SSE JSON parse error',e,json);
       }
     }
     function pump(){
@@ -2354,49 +2344,43 @@ var BUNDLES=[
   {group:'Shadow & end',name:'Sin & judgment',themes:['mythology','vanitas','grimoires','funerary','monsters']},
 ];
 function initBundles(){
-  var wrap=document.getElementById('bundlesRow');
-  if(!wrap)return;
+  var sel=document.getElementById('bundlesRow');
+  if(!sel||sel.tagName!=='SELECT')return;
   var byGroup={};
-  BUNDLES.forEach(function(b){
+  BUNDLES.forEach(function(b,i){
     var g=b.group||'Curated';
     if(!byGroup[g])byGroup[g]=[];
-    byGroup[g].push(b);
+    byGroup[g].push({b:b,i:i});
   });
   function addGroup(gn){
     var list=byGroup[gn];
     if(!list||!list.length)return;
-    var section=document.createElement('div');
-    section.className='bundle-group';
-    section.setAttribute('role','group');
-    section.setAttribute('aria-label',gn);
-    var h=document.createElement('div');
-    h.className='bundle-group-title';
-    h.textContent=gn;
-    section.appendChild(h);
-    var grid=document.createElement('div');
-    grid.className='bundles-grid';
-    list.forEach(function(b){
-      var btn=document.createElement('button');
-      btn.type='button';
-      btn.className='bundle-btn';
-      btn.textContent=b.name;
-      btn.onclick=function(){
-        document.querySelectorAll('.themes-panel input[type=checkbox]').forEach(function(cb){cb.checked=false;});
-        b.themes.forEach(function(t){
-          var el=document.querySelector('.themes-panel input[value="'+t+'"]');
-          if(el)el.checked=true;
-        });
-        updatePreview();
-      };
-      grid.appendChild(btn);
+    var grp=document.createElement('optgroup');
+    grp.label=gn;
+    list.forEach(function(item){
+      var opt=document.createElement('option');
+      opt.value=item.i;
+      opt.textContent=item.b.name;
+      grp.appendChild(opt);
     });
-    section.appendChild(grid);
-    wrap.appendChild(section);
+    sel.appendChild(grp);
   }
   BUNDLE_GROUP_ORDER.forEach(addGroup);
   Object.keys(byGroup).forEach(function(gn){
     if(BUNDLE_GROUP_ORDER.indexOf(gn)<0)addGroup(gn);
   });
+}
+function onBundleSelect(sel){
+  var idx=parseInt(sel.value,10);
+  if(isNaN(idx))return;
+  var b=BUNDLES[idx];
+  if(!b)return;
+  document.querySelectorAll('.themes-panel input[type=checkbox]').forEach(function(cb){cb.checked=false;});
+  b.themes.forEach(function(t){
+    var el=document.querySelector('.themes-panel input[value="'+t+'"]');
+    if(el)el.checked=true;
+  });
+  updatePreview();
 }
 function doDiscover(){
   var b=BUNDLES[Math.floor(Math.random()*BUNDLES.length)];

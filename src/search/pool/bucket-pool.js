@@ -27,6 +27,7 @@ const {
   persianZoroastrianNoiseReject,
   slavicPreChristianNoiseReject,
   norseMythologyNoiseReject,
+  engravingNoiseReject,
 } = require('../relevance');
 
 /**
@@ -190,6 +191,12 @@ function passesMultiArchiveRelevance(w, themeKey, term, skipRelevance, bulkRecal
         if (!_pacRe.test(_pacTxt)) return false;
       }
     }
+    // Even during cold-start bypass, run noise guards for themes where Flickr
+    // returns high volumes of clearly-unrelated archive photographs.
+    if (themeKey === 'engraving') {
+      var _engTxt = rowCombinedText(w);
+      if (engravingNoiseReject(_engTxt)) return false;
+    }
     return true;
   }
 
@@ -219,6 +226,7 @@ function passesMultiArchiveRelevance(w, themeKey, term, skipRelevance, bulkRecal
         // Grimoires is especially vulnerable to broad occult token matches during skipRelevance.
         // Defer to stricter bridge/isRelevant checks instead of accepting on a plain token hit.
         if (themeKey === 'grimoires') break;
+        if (themeKey === 'engraving' && engravingNoiseReject(combPlain)) break;
         return true;
       }
     }

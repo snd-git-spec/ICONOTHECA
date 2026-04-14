@@ -204,5 +204,183 @@ module.exports = [
   "scroll painting monsters",
   "monsters album leaf",
   "album leaf monsters",
-  "monsters collector print"
+  "monsters collector print",
+
+  // === MESOPOTAMIAN MONSTERS ===
+  "Tiamat dragon Enuma Elish relief",
+  "Mušḫuššu dragon Ishtar Gate Babylon",
+  "Pazuzu demon bronze sculpture Assyrian",
+  "Lamashtu demon plaque Mesopotamia",
+  "Anzû lion-headed bird cylinder seal",
+  "Humbaba monster Gilgamesh relief",
+  "Girtablilu scorpion-man Babylonian seal",
+  "Ugallu lion-headed demon Assyrian relief",
+  "Kusarikku bull-man Mesopotamian",
+  "Mushmahhu seven-headed serpent",
+  "Lahmu hairy primordial monster",
+  "Alû demon evil spirit Assyrian",
+
+  // === GREEK & ROMAN MONSTERS (specific) ===
+  "Typhon monster Greek vase painting",
+  "Echidna half-woman serpent Greek vase",
+  "Cerberus three-headed dog Heracles vase",
+  "Orthrus two-headed dog Geryon",
+  "Lamia child-eating demon Greek vase",
+  "Empusa shape-shifting demon Greek red figure",
+  "Siren bird-woman Greek vase",
+  "Harpy Greek vase painting",
+  "Sphinx Greek vase Oedipus",
+  "Ladon dragon Hesperides Greek vase",
+  "Python serpent Apollo Greek vase",
+  "Cyclops Polyphemus Greek vase",
+  "Ichthyocentaur sea centaur Greek mosaic",
+  "Hippocampus sea horse Greek mosaic",
+  "Erymanthian boar Heracles vase",
+
+  // === NORSE MONSTERS ===
+  "Níðhöggr dragon Yggdrasil Norse manuscript",
+  "Draugr undead Norse illustration",
+  "Hafgufa sea monster medieval Norse map",
+  "Hrimthurs frost giant Norse carving",
+  "Marmennill merman Norse mythology",
+
+  // === CELTIC & BRITISH MONSTERS ===
+  "Cath Palug giant cat Welsh manuscript",
+  "Barghest black dog Yorkshire engraving",
+  "Nuckelavee skinless demon Orkney illustration",
+  "Dullahan headless horseman Irish painting",
+  "Púca shape-shifting goblin Irish illustration",
+  "Cailleach giant goddess Scottish art",
+  "Spriggan grotesque fairy Cornish",
+
+  // === SLAVIC MONSTERS ===
+  "Zmey Gorynych three-headed dragon lubok",
+  "Koschei Deathless illustration Russian",
+  "Vodyanoy water demon lubok",
+  "Leshy forest demon Russian art",
+  "Rusalka water spirit painting Slavic",
+  "Baba Yaga hut chicken legs illustration",
+  "Kikimora nightmare spirit Russian",
+  "Vukodlak werewolf Slavic art",
+
+  // === HINDU & INDIAN MONSTERS ===
+  "Vritra serpent Indra battle painting",
+  "Kaliya multi-headed serpent Krishna dance",
+  "Pishacha flesh-eating demon temple sculpture",
+  "Yali lion-elephant pillar carving South India",
+  "Rakshasa demon Hindu painting",
+  "Asura demon Hindu temple relief",
+  "Taraka demon Hindu painting",
+  "Mahisha buffalo demon Durga painting",
+  "Andhaka blind demon Shiva art",
+  "Gajasimha lion-elephant hybrid Indian sculpture",
+  "Vyala composite beast Indian temple carving",
+  "Kirtimukha face of glory monster",
+  "Sharabbha eight-legged lion monster",
+  "Gandaberunda two-headed bird monster",
+  "Narasimha lion-man avatar",
+
+  // === CHINESE MONSTERS ===
+  "Taotie mask bronze ritual vessel Shang",
+  "Qilin chimera Chinese painting",
+  "Jiangshi hopping vampire Chinese print",
+  "Huli jing nine-tailed fox Chinese print",
+  "Nian beast Chinese New Year painting",
+  "Qiongqi tiger-winged monster",
+  "Bai Ze beast Chinese illustration",
+
+  // === JAPANESE YOKAI ===
+  "Nue chimera bird-monkey-snake ukiyo-e",
+  "Rokurokubi neck-stretching woman woodblock",
+  "Yuki onna snow woman ghost print",
+  "Jorōgumo spider woman yokai art",
+  "Gashadokuro giant skeleton yokai",
+  "Nekomata two-tailed cat yokai",
+  "Tsuchigumo giant spider yokai",
+  "Ōmukade giant centipede yokai",
+  "Amabie mermaid prophecy yokai",
+
+  // === PRE-COLUMBIAN MONSTERS ===
+  "Tzitzimitl star demon Aztec codex",
+  "Ahuizotl water monster Aztec art",
+  "Camazotz bat deity Maya vase",
+  "Cipactli earth monster Aztec stone",
+  "Itzpapalotl obsidian butterfly Aztec",
+  "Tlaltecuhtli earth monster Aztec",
+  "Xiuhcoatl fire serpent Aztec",
+  "Mixcoatl cloud serpent Aztec",
+
+  // === PERSIAN & ISLAMIC MONSTERS ===
+  "Simurgh mythical bird Persian miniature",
+  "Div demon Persian miniature",
+  "Manticore Persian miniature",
+  "Ghoul grave-robbing demon Persian",
+  "Ifrit fire demon Persian painting",
+  "Bahamut giant fish cosmic monster",
+  "Zaratan giant turtle sea monster",
+
+  // === TIBETAN & HIMALAYAN ===
+  "Yamantaka buffalo-headed monster",
+  "Rahula nine-headed demon Tibetan",
+  "Makara sea monster Tibetan",
+
+  // === AFRICAN ===
+  "Grootslang elephant-snake hybrid South Africa",
+  "Impundulu lightning bird",
+
+  // === OCEANIC & AUSTRALIAN ===
+  "Bunyip swamp monster Australian painting",
+  "Taniwha sea monster Maori carving",
+  "Pouakai giant eagle Maori",
+
+  // === RENAISSANCE & BAROQUE ARTISTS (additions) ===
+  "Dürer monster pig 1496 engraving",
+  "Bosch temptations Anthony monster",
+  "Stefano della Bella grotesque print",
+  "Blake Behemoth and Leviathan",
+  "Odilon Redon monster lithograph",
+  "Redon smiling spider monster",
+  "Redon cyclops monster painting",
+  "Böcklin centaur monster",
+  "Stuck sin monster painting",
+  "James Ensor skeletons monster painting",
+  "Alfred Kubin monster drawing",
+  "Max Klinger monster etching",
+  "Klinger glove monster series",
+
+  // === FOLKLORE MONSTERS ===
+  "Troll Norwegian fairy tale illustration",
+  "Kobold mine spirit German",
+  "Nixie water spirit German",
+  "Erlkönig goblin king illustration",
+  "Lindworm dragon illustration",
+  "Knucker water dragon English",
+  "Questing beast Arthurian monster",
+  "Tarasca dragon French",
+  "Gargouille river dragon French",
+  "Peluda hairy dragon French",
+  "Cuelebre dragon Spanish",
+
+  // === OCCULT & ALCHEMICAL MONSTERS ===
+  "Homunculus alchemical illustration",
+  "Golem Jewish legend illustration",
+  "Green lion alchemical monster",
+  "Ouroboros alchemical dragon",
+  "Phoenix alchemical rebirth monster",
+
+  // === ARCHITECTURAL GROTESQUES ===
+  "Chimera of Notre Dame",
+  "Grotesque capital medieval carving",
+  "Misericord monster carving",
+  "Boss grotesque medieval sculpture",
+  "Green Man foliate head",
+  "Sheela na gig grotesque figure",
+
+  // === LITERARY MONSTERS (pre-1925) ===
+  "Frankenstein monster illustration 1831",
+  "Dracula vampire art 19th century",
+  "Jabberwocky illustration Tenniel",
+  "Bandersnatch monster Tenniel",
+  "Grendel monster Beowulf manuscript",
+  "Martian tripod War of Worlds illustration"
 ];

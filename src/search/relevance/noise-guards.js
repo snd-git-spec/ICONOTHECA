@@ -64,6 +64,10 @@ function hasPersianCultureSignal(s) {
   return /(parsi|parsee|zoroastrian|avesta|faravahar|achaemenid|achaemenian|sassanid|sasanian|persepolis|shahnameh|ferdowsi|ferdosi|qajar|safavid|timurid|isfahan|esfahan|tehran|yazd|fire temple|tower of silence|dakhma|ahura mazda|anahita|mithra|magian|media persia|\biran\b|\bpersia\b|\bpersians?\b|persian miniature|persian art|elamite|parthian|ourmiah|urmiah|tabriz|shiraz|meshhed|mashhad|bisotun|behistun|khusrow|khosrow|rustam|sohrab|cyrus the great|darius i\b|xerxes|\bmirza\b|parsees|zoroast)/i.test(s);
 }
 
+function hasRomanCultureSignal(s) {
+  return /(roman\s+(fresco|mosaic|sarcophagus|relief|coin|amphora|bronze|marble|portrait|bust|sculpture|villa|legion|army|soldier|emperor|republic|gladiator|forum|temple|bath|amphitheatre|votive|lamp|pottery|frieze|column|arch|aqueduct|funerary|tombstone|epitaph|intaglio|cameo|glass|sigillata|provincial|military)|pompeii|herculaneum|ostia\s+antica|leptis\s+magna|palmyra|trajan|hadrian|augustus\b|julius\s+caesar|cicero\b|nero\b|caracalla|antonine|julio.?claudian|flavian|severan|tetrarch|late\s+antique|ancient\s+rome|fayum|ara\s+pacis|pantheon\b|colosseum|coliseum|capitoline|arch\s+of|column\s+of)/i.test(s);
+}
+
 function hasSlavicMythFolkSignal(s) {
   return /(baba yaga|kosche|koshche|firebird|zhar ptitsa|\bleshy\b|\blesnik\b|rusalka|domovoi|perun|veles|mokosh|mokosz|bylina|bogatyr|ilya murom|alyosha popovich|morana|marzanna|kupala|kupała|dziady|slavic myth|slavic folklore|russian folklore|lubok|bilibin|vasnetsov.*(koshche|ivan|bogatyr|knight|firebird|alyosha|volga|three)|mikulas ales|mikol[aá][sš] ale[šs]|ale[šs].*zalov|zalov.*morana|je[cz] sl|legend.*slav|chernobog|rodnovery|volkhv)/i.test(s);
 }
@@ -533,6 +537,10 @@ function persianZoroastrianNoiseReject(text) {
   if (/\bbain news service\b/i.test(t) && !hasPersianCultureSignal(t)) return true;
   if (/\bnew-york tribune\b.*\billustrated supplement\b/i.test(t) && !hasPersianCultureSignal(t)) return true;
 
+  // Buddhist / East Asian content without Persian culture signal
+  if (/\b(bodhisattva|buddh(?:ist|ism)|jiz[oō]|monju|mañjuśrī|manjushri|mañjuśrī|kṣitigarbha|ksitigarbha|amitabha|amida\b|shakyamuni|avalokitesvara|kannon|guanyin|jataka|prajna|sutra|mantra)\b/i.test(t) && !hasPersianCultureSignal(t)) return true;
+  if (/\b(japanese|japan)\b.{0,60}\b(manuscript|scroll|folio|sutra|buddhist|woodblock|nishiki|rinpa|yamato)\b/i.test(t) && !hasPersianCultureSignal(t)) return true;
+
   return false;
 }
 
@@ -556,6 +564,11 @@ function slavicPreChristianNoiseReject(text) {
   if (/\bvladimir cathedral\b.*\bkiev|\bkiev.*\bvladimir cathedral\b/i.test(t) && !hasSlavicMythFolkSignal(t)) return true;
   if (/\barchangel church\b|\bst\. michael the archangel church\b/i.test(t) && !hasSlavicMythFolkSignal(t)) return true;
 
+  // California / North American nature content — not Slavic
+  if (/\b(sequoia|big\s+tree|calaveras\s+(grove|mammoth)|mariposa\s+grove|redwood\s+grove|mammoth\s+tree|yosemite|california\s+(forest|tree|grove|sequoia))\b/i.test(t) && !hasSlavicMythFolkSignal(t)) return true;
+  // Vischer / California botanical / survey publications
+  if (/\bvischer\b/i.test(t) && /\b(california|sequoia|mammoth|big\s+tree|forest)\b/i.test(t)) return true;
+
   return false;
 }
 
@@ -570,6 +583,16 @@ function norseMythologyNoiseReject(text) {
   // MUST_MATCH uses substring "thor" — matches almost every "author" / "authors" in museum metadata (not Norse Thor).
   var tNoAuthor = t.replace(/\b(co[-– ]?)?authors?\b/gi, ' ');
   if (/thor/i.test(t) && !/thor/i.test(tNoAuthor) && !hasNorseMythContext(t)) return true;
+
+  // Further Thor disambiguation: named vessels, missiles, species, places, cosplay
+  if (/\bthor\b/i.test(t) && !hasNorseMythContext(t)) {
+    if (/\b(uss|hms|arc[-\s]4|cable\s+(repair\s+)?ship|repair\s+ship|san\s+francisco\s+naval)\b/i.test(t)) return true;
+    if (/\b(missile|rocket|irbm|icbm|launch\s+vehicle|jupiter\s+titan)\b/i.test(t)) return true;
+    if (/\bthor\s+amboinensis\b/i.test(t)) return true;
+    if (/\ble\s+thor\b/i.test(t)) return true;
+    if (/\bcosplay\b/i.test(t)) return true;
+    if (/\btafeldruiven\b/i.test(t)) return true;
+  }
 
   // Substring MUST_MATCH hits: odin in Odilon, thor in Thorburn, tyr in martyr
   if (/\bodilon\b/i.test(t) && !hasNorseMythContext(t)) return true;
@@ -590,6 +613,9 @@ function norseMythologyNoiseReject(text) {
   // Europeana biology / taxonomy noise (weak "ragnar"/plant matches)
   if (/\b(aristolochia|dicliptera|eugenia)\s+[a-z][a-z-]+\b/i.test(t) && /\b(merxm|aubl\.|kunth)/i.test(t)) return true;
 
+  // "Kensington Valhalla" — V&A gallery name applied to portraits of Renaissance masters
+  if (/\bkensington\s+valhalla\b/i.test(t)) return true;
+
   // "Valhalla" as street, hotel, theatre, photo inventory — not the mythic hall
   if (/\bvalhall/i.test(t)) {
     if (hasNorseMythContext(t)) return false;
@@ -598,6 +624,26 @@ function norseMythologyNoiseReject(text) {
 
   // Europeana near-empty records that only hit "valhalla" geographically
   if (/\bvalhall/i.test(t) && t.length < 220 && /\b(okänd|okand|unknown)\b/i.test(t) && /(fotografi|photograph|påsiktsbild|pasiktsbild|bilder|affisch|\bcd\b)/i.test(t) && !hasNorseMythContext(t)) return true;
+
+  return false;
+}
+
+/**
+ * Roman Classical: bare "roman" matches "Roman Catholic", "Roman nose", etc.; "household" from
+ * lares/lar search terms surfaces modern household-goods photos.
+ * @returns {boolean} true → drop row
+ */
+function ancientRomanNoiseReject(text) {
+  var t = (text || '').toLowerCase();
+
+  // "Roman Catholic" / ecclesiastical contexts — not ancient Rome
+  if (/\broman\s+catholic\b|\broman\s+church\b|\bcatholic\s+church\b.*\broman\b/i.test(t) && !hasRomanCultureSignal(t)) return true;
+
+  // "Household" from lares/lar search terms matching modern products, gas conservation, latrines, etc.
+  if (/\bhousehold\b/i.test(t) && !hasRomanCultureSignal(t)) return true;
+
+  // Modern sub-Saharan / South/East Asian geography with no Roman archaeology signal
+  if (/\b(mombasa|nairobi|kampala|lagos|accra|dar\s+es\s+salaam|kigali|kinshasa)\b/i.test(t) && !hasRomanCultureSignal(t)) return true;
 
   return false;
 }
@@ -682,6 +728,22 @@ function calimaNoiseReject(calimaTxt) {
   return false;
 }
 
+/**
+ * Noise guard for Master Prints & Engravings (theme: engraving).
+ * Rejects Flickr photographs that are clearly aviation/military archive shots
+ * or other photographic records with no printmaking content.
+ */
+function engravingNoiseReject(text) {
+  var t = (text || '').toLowerCase();
+  // Aviation / military photography: WWI aircraft albums, serial numbers on tail fins, etc.
+  if (/\baircraft\b/.test(t) && /\b(fuselage|tail\s*fin|hangar|roundel|aeroplane|biplane|triplane)\b/.test(t)) return true;
+  // Archive catalog style: "digital copies of photographs in an album" with no printmaking signals
+  if (/digital\s+copies?\s+of\s+photographs/.test(t) && !/\b(engrav|etch|woodcut|lithograph|intaglio|mezzotint|aquatint|burin|copperplate)\b/.test(t)) return true;
+  // Photographs of aircraft crashes, hangars, ground crew — no print art relevance
+  if (/\bground\s+crew\b/.test(t) && /\b(aircraft|airplane|aeroplane|flying corps|royal flying)\b/.test(t)) return true;
+  return false;
+}
+
 module.exports = {
   astrologyNoiseReject,
   churchOfSatanNoiseReject,
@@ -692,6 +754,7 @@ module.exports = {
   alchemyNoiseReject,
   ancientEgyptNoiseReject,
   ancientGreekNoiseReject,
+  ancientRomanNoiseReject,
   gnosticMysteryNoiseReject,
   persianZoroastrianNoiseReject,
   slavicPreChristianNoiseReject,
@@ -700,4 +763,5 @@ module.exports = {
   occultRevivalClusterNoiseReject,
   faerieArtNoiseReject,
   calimaNoiseReject,
+  engravingNoiseReject,
 };

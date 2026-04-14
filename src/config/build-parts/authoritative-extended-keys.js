@@ -9,6 +9,11 @@
 const AUTHORITATIVE_EXTENDED_KEYS = new Set([
   'alchemy',
   'alchemy_world',
+  // Divination & Astrology — hand-curated per-theme files replace stale AI-generated blobs
+  'divination',
+  'astrology',
+  // Sacred geometry — hand-curated JSON entries file is authoritative
+  'sacred_geometry',
   // Pacific themes — per-theme/*.js fully replaces stale themes.js terms
   'polynesian',
   'melanesian',

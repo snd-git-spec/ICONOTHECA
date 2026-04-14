@@ -1,7 +1,7 @@
 'use strict';
 /**
  * Search terms — theme key: ceremonial
- * Label: Ceremonial Magic & Grimoires
+ * Label: Ceremonial Magic & Ritual
  * Edit this file, then: node build-themes.js
  */
 module.exports = [
@@ -306,5 +306,28 @@ module.exports = [
   "occult ritual circle",
   "pentacle ritual art",
   "goetia ritual",
-  "magic manuscript art"
+  "magic manuscript art",
+
+  // === Additions ===
+  // Key figures missing from original list
+  "edward kelley alchemist scryer",
+  "eliphas levi transcendental magic",
+  "eliphas levi baphomet drawing",
+  "francis barrett the magus",
+  "a e waite golden dawn",
+  "aleister crowley thelema",
+  // Enochian texts
+  "liber loagaeth dee",
+  "sigillum dei aemeth",
+  // Thelemic texts
+  "liber al vel legis",
+  "book of the law crowley",
+  // Tarot as ceremonial system (Golden Dawn/Thelema context)
+  "thoth tarot aleister crowley",
+  "tarot ritual magic",
+  "tarot ceremonial magic",
+  // Angels
+  "book of watchers enoch",
+  // Enochian / Dee
+  "divine name tetragrammaton"
 ];

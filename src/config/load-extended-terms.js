@@ -42,7 +42,13 @@ function loadExtendedTerms(repoRoot, opts) {
     }
   }
 
-  const raw = require(termsPath).EXTENDED_TERMS || {};
+  let raw = {};
+  try {
+    raw = require(termsPath).EXTENDED_TERMS || {};
+  } catch (e) {
+    if (e.code !== 'MODULE_NOT_FOUND') warnings.push('terms-extended.js: ' + e.message);
+    // Otherwise terms-extended.js simply doesn't exist — that's fine, per-theme files are the source
+  }
   const EXTENDED_TERMS = {};
   for (const k of Object.keys(raw)) {
     const arr = raw[k];
