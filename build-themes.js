@@ -1243,9 +1243,7 @@ function runDiscoverStream(isLoadMore){
     for(ii=0;ii<fresh.length;ii++) streamPartialAccum.push(fresh[ii]);
     if(!isLoadMore) currentResults=streamPartialAccum.slice();
     else currentResults=streamPreList.concat(streamPartialAccum);
-    var tot=totalSoFarOpt!=null&&!isNaN(totalSoFarOpt)?Number(totalSoFarOpt):streamPartialDomCount;
-    var rc=typeof lastSearchRequestedCount==='number'?lastSearchRequestedCount:96;
-    setStatus(tot+' of '+rc+' images\\u2026',true);
+    setStatus(searchLoadingStatus(),true);
     pushResultsToRecentFingerprints(fresh);
     ensureDiscoverScrollObserver();
     updateDiscoverFooter();

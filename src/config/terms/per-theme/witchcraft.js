@@ -347,5 +347,110 @@ module.exports = [
   "hex curse",
   "folk magic",
   "conjuring spirits",
-  "necromancy"
+  "necromancy",
+
+  // === ANCIENT & CLASSICAL MAGIC ===
+  "greek curse tablet defixio lead",
+  "roman binding spell figurine",
+  "egyptian magic spell papyrus",
+  "egyptian heka magic wax figure",
+  "mesopotamian sorcery relief",
+  "assyrian demon pazuzu bronze",
+  "babylonian exorcism tablet cuneiform",
+  "etruscan magic mirror engraving",
+  "greek magical gem intaglio",
+  "roman love charm figurine",
+  "classical necromancy vase painting",
+
+  // === MEDIEVAL ISLAMIC MAGIC ===
+  "islamic talismanic shirt calligraphy",
+  "solomonic seal ring brass",
+  "jinn summoning drawing persian",
+  "magic square arabic manuscript",
+  "astrological talisman islamic brass",
+  "quranic magic bowl kufic",
+  "sihr magic bowl incantation",
+
+  // === EAST ASIAN TRADITIONS ===
+  "chinese fox spirit painting",
+  "chinese wu shaman exorcism painting",
+  "japanese fox witch kitsune netsuke",
+  "japanese onmyodo talisman",
+  "korean mudang spirit painting",
+  "tibetan sorcerer thangka",
+  "japanese yokai exorcism woodblock",
+  "korean dokkaebi goblin print",
+
+  // === SOUTH & SOUTHEAST ASIAN ===
+  "balinese rangda witch mask wood",
+  "balinese leyak mask",
+  "indian yantra diagram brass",
+  "sri lankan devil mask yakun natum",
+
+  // === PRE-COLUMBIAN SORCERY ===
+  "aztec nahual sorcerer codex",
+  "aztec black magic clay figurine",
+  "maya wayob spirit companion vessel",
+  "olmec were-jaguar sorcerer sculpture",
+  "muisca tunjo magic figurine gold",
+  "inca hechicero ritual carving",
+  "andean shaman kero cup ritual",
+
+  // === EUROPEAN PRINTS (expanded) ===
+  "ulrich molitor de lamiis woodcut",
+  "lucas cranach witch woodcut",
+  "david teniers witches sabbath painting",
+  "witch feeding imp familiar",
+  "transvection witch flying woodcut",
+  "remigius demonolatry engraving",
+  "devil initiating witch engraving",
+
+  // === RENAISSANCE/BAROQUE ARTISTS (net-new) ===
+  "salvator rosa witches incantation painting",
+  "rembrandt witch of endor etching",
+  "jan van kessel witch scene painting",
+  "mikhail vrubel demoness painting",
+  "carlos schwabe witch drawing",
+  "odilon redon sorceress lithograph",
+  "felicien rops witch etching",
+
+  // === GRIMOIRES & MAGICAL TEXTS ===
+  "key of solomon magic circle illustration",
+  "picatrix astrological magic diagram",
+  "ars notoria figure engraving",
+  "grand grimoire devil illustration",
+  "black pullet grimoire illustration",
+  "heptameron magic circle diagram",
+
+  // === BOTANICAL & HERBAL MAGIC ===
+  "mandrake root woodcut herbal",
+  "fly agaric mushroom magic illustration",
+  "aconite poison plant print",
+
+  // === DIVINATION ===
+  "palmistry chart 17th century woodcut",
+  "geomancy diagram print",
+  "scapulimancy bone divination engraving",
+  "cartomancy witch painting",
+  "mirror scrying illustration",
+  "crystal ball scrying engraving",
+
+  // === DECORATIVE ARTS OBJECTS ===
+  "witch pottery jug 17th century",
+  "anti-witch stoneware bottle",
+  "witch tile delftware",
+  "witch figure church misericord",
+  "witch carving bench end",
+  "witch corbel stone carving",
+
+  // === NON-EUROPEAN FOLK MAGIC ===
+  "vodun houngan ritual engraving",
+  "obeah charm figure carving",
+  "hoodoo mojo bag drawing",
+  "conjure hand charm illustration",
+
+  // === FAIRY TALE WITCH ILLUSTRATION ===
+  "hansel and gretel witch illustration",
+  "baba yaga russian witch engraving",
+  "witch fairy tale print pre-1925"
 ];

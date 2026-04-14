@@ -204,5 +204,84 @@ module.exports = [
   "buddhist woodcut illustration",
   "woodcut illustration buddhist",
   "buddhist engraved plate",
-  "engraved plate buddhist"
+  "engraved plate buddhist",
+
+  // === THANGKA & PAINTING MATERIALS ===
+  "thangka cotton ground",
+  "thangka mineral pigment",
+  "tibetan devotional painting",
+  "mandala silk painting",
+  "buddhist silk embroidery",
+  "buddhist mural fragment",
+  "buddhist painted banner",
+  "vajrayana thangka",
+
+  // === BUDDHA GESTURES (MUDRAS) ===
+  "buddha earth touching mudra",
+  "buddha dharma wheel mudra",
+  "buddha abhaya mudra",
+
+  // === REGIONAL & PERIOD STYLES ===
+  "gandhara schist buddha",
+  "mathura buddha red sandstone",
+  "pala period buddhist art",
+  "pala period manuscript",
+  "khmer buddha sandstone",
+  "sukhothai buddha walking",
+  "ayutthaya buddha bronze",
+  "mandalay buddha lacquer",
+  "japanese buddhist painting kamakura",
+  "dvaravati buddhist sculpture",
+  "amaravati stupa railing",
+
+  // === CAVE TEMPLES ===
+  "yungang grotto buddha",
+  "longmen grotto buddha",
+  "buddhist cave temple sculpture",
+  "bamiyan buddha niche",
+
+  // === RITUAL OBJECTS ===
+  "dorje ritual object",
+  "prayer wheel tibetan",
+  "buddhist ritual object brass",
+  "buddhist ritual bell",
+  "vajra scepter",
+  "offering bowl buddhist",
+  "buddhist rosary mala",
+
+  // === MANUSCRIPTS & PRINTS ===
+  "buddhist block print",
+  "tibetan pecha manuscript",
+  "golden buddhist manuscript",
+
+  // === JATAKA NARRATIVE ===
+  "jataka relief stupa",
+  "jataka painting ajanta",
+
+  // === PHOTOGRAPHY & DOCUMENTATION ===
+  "gelatin silver print buddhist",
+  "vintage photograph buddhist monastery",
+
+  // === MEDIA & MATERIALS ===
+  "buddha gilt bronze",
+  "buddhist stone stele",
+  "buddhist clay votive tablet",
+  "meditation buddha bronze",
+
+  // === PURE LAND ===
+  "western paradise buddhist",
+  "pure land mandala",
+
+  // === SACRED SITES (specific) ===
+  "sanchi stupa relief",
+  "bharhut stupa railing",
+  "sarnath dhamek stupa",
+  "borobudur relief buddha",
+  "polonnaruwa buddha statue",
+  "sigiriya fresco sri lanka",
+  "nalanda monastery buddhist",
+
+  // === JAPANESE MASTERS ===
+  "sesshu toyo ink painting",
+  "unkei kamakura buddhist sculpture"
 ];

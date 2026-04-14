@@ -250,5 +250,168 @@ module.exports = [
   "ife art",
   "dogon art",
   "kuba kingdom",
-  "west african"
+  "west african",
+
+  // === YORUBA NAMED CARVERS & SPECIFIC OBJECTS ===
+  "yoruba olowe of ise sculpture",
+  "yoruba areogun carving",
+  "yoruba veranda post carved",
+  "yoruba door carving palace",
+  "yoruba bowl bearer figure",
+  "yoruba crown beaded ade",
+  "yoruba edan ogboni pair",
+  "yoruba dance wand osun",
+  "yoruba horseman figure",
+  "yoruba mother and child carving",
+  "yoruba divination tapper ifa",
+  "yoruba shrine figure wood",
+
+  // === BENIN OBJECT TYPES ===
+  "benin ivory mask pendant",
+  "benin brass hip mask queen mother",
+  "benin rooster bronze",
+  "benin bell bronze",
+  "benin coral bead necklace",
+  "benin tusk carved ivory",
+  "benin altar table brass",
+  "benin staff of office",
+  "benin box brass",
+  "benin armlet ivory",
+  "benin hip ornament brass",
+  "benin mudfish figure",
+
+  // === ASANTE / AKAN SPECIFICS ===
+  "asante sword of state",
+  "asante linguist staff gold leaf",
+  "asante drum fontomfrom",
+  "asante fertility doll akua ba",
+  "asante umbrella finial",
+  "asante palace door",
+  "asante trophy head",
+  "akan comb wood",
+  "akan female figure",
+  "akan drum with figure",
+
+  // === DOGON SPECIFICS ===
+  "dogon granary door carved",
+  "dogon ladder carved",
+  "dogon couple sculpture",
+  "dogon equestrian figure",
+  "dogon mask satimbe",
+  "dogon tellem figure",
+  "dogon lock carved",
+
+  // === BAMANA SPECIFICS ===
+  "bamana n'tomo mask",
+  "bamana komo mask",
+  "bamana marionette puppet",
+  "bamana door carved",
+  "bamana equestrian figure",
+  "bamana mudcloth bogolan",
+
+  // === SENUFO SPECIFICS ===
+  "senufo kpelie mask",
+  "senufo deble mask",
+  "senufo fire spitter mask",
+  "senufo rhythm pounder sculpture",
+  "senufo hornbill figure",
+  "senufo door lock",
+
+  // === BAULE SPECIFICS ===
+  "baule mask kple kple",
+  "baule fly whisk handle",
+  "baule weaving pulley",
+  "baule monkey figure",
+  "baule ram figure",
+
+  // === DAN SPECIFICS ===
+  "dan mask spoon",
+  "dan rice spoon carved",
+  "dan dance paddle",
+
+  // === MENDE SPECIFICS ===
+  "mende mask bundu sande",
+  "mende wooden spoon",
+
+  // === FANG SPECIFICS ===
+  "fang reliquary figure byeri",
+  "fang head box",
+  "fang male figure wood",
+  "fang female figure wood",
+
+  // === KONGO ===
+  "kongo power figure nkisi",
+  "kongo nail figure nkisi",
+  "kongo mirror figure",
+  "kongo divination instrument",
+  "kongo whistle ivory",
+  "kongo scepter wood",
+
+  // === LUBA ===
+  "luba female figure caryatid",
+  "luba bowstand",
+  "luba memory board lukasa",
+  "luba kneeling figure",
+  "luba royal stool",
+  "luba staff of office",
+
+  // === MINOR CULTURES ===
+  "guro mask zamble",
+  "guro female figure",
+  "yaure mask",
+  "yaure figure",
+  "kissi figure nomoli",
+  "kissi pomdo soapstone",
+  "bobo mask",
+  "bobo figure",
+  "lobi figure thil",
+  "fulani calabash",
+
+  // === TERRACOTTA TRADITIONS ===
+  "djenné terracotta figure",
+  "bankoni terracotta",
+  "bura terracotta",
+  "sao terracotta",
+  "sokoto terracotta",
+
+  // === MATERIAL CULTURE & INSTRUMENTS ===
+  "west african djembe drum",
+  "west african talking drum",
+  "west african slit drum",
+  "west african balafon",
+  "west african iron staff",
+  "west african brass manilla",
+  "west african bogolan mudcloth",
+  "west african indigo textile",
+  "west african calabash pyrography",
+  "west african leather amulet",
+  "west african ivory bracelet",
+  "west african arm ring",
+  "west african hairpin",
+  "west african snuff container",
+  "west african horse trappings",
+
+  // === HISTORICAL ILLUSTRATORS & EXPLORERS ===
+  "olfert dapper guinea engraving",
+  "mungo park niger engraving",
+  "rené caillié timbuktu illustration",
+  "heinrich barth sudan drawing",
+  "engraving benin expedition 1897",
+  "illustrated travel west africa",
+
+  // === EARLY PHOTOGRAPHY ===
+  "vintage photograph yoruba shrine",
+  "albumen print asante king",
+  "gelatin silver print dahomey palace",
+  "glass negative dogon cliff",
+  "lantern slide gold coast",
+  "platinum print nigerian chief",
+  "vintage postcard senegalese village",
+
+  // === SPECIFIC MUSEUM COLLECTIONS ===
+  "benin bronze ethnographic museum berlin",
+  "yoruba art musée du quai branly",
+  "asante goldweights rijksmuseum",
+  "dogon mask metmuseum",
+  "west african textile pitt rivers museum"
 ];

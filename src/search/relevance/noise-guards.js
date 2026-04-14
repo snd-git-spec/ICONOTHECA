@@ -290,10 +290,25 @@ function freemasonryNoiseReject(text) {
  */
 function witchcraftNoiseReject(text) {
   var t = (text || '').toLowerCase();
+
+  // --- "Sabbath" false positives: intercept before main keep-check ---
+  // The bare word "sabbath" fires on: Jewish/Christian religious sabbath, military chapel
+  // services, El Al aircraft resting on Saturday, and "Black Sabbath" the metal band.
+  if (/\bsabbath\b/i.test(t)) {
+    if (/\b(jewish sabbath|shabbat|remember the sabbath|seventh.?day|day of rest|chaplain|army rabbi|rabbi.*camp|welcome.*sabbath|celebrate.*sabbath|el al|boeing.*sabbath|sabbath.*boeing|aircraft resting|resting.*saturday|exodus.*20)\b/i.test(t)) return true;
+    if (/\b(black sabbath|heavy metal|metal band|judas priest|led zeppelin|home of metal|birmingham.*metal|metal.*birmingham)\b/i.test(t)) return true;
+  }
+
+  // --- Photography of geographic feature "Witch Seat" (Vale of Neath) ---
+  if (/\bwitch seat\b/i.test(t) && /\b(vale|neath|frith|photograph|landscape)\b/i.test(t)) return true;
+
+  // --- Children's marionette toy ---
+  if (/\bpelham puppets?\b/i.test(t)) return true;
+
   // Continental metadata + trial imagery often lack English "witch" (Europeana/BSB).
   if (/\b(witch\s*trial|hexe|hexen|hexenverfolg|hexenprozess|brujer[ií]a|stregheri|inquisition\b.*\b(witch|hex)|malefic|ducking stool|witch\s*finder|pendle|salem)\b/i.test(t))
     return false;
-  if (/(witch|witchcraft|witches\b|sabbath|black mass|hex\b|curses?\b|grimoire|warlock|cauldron|broomstick|necromanc|sorcery|sorceress|sorcerer|maleficium|aquelarre|malleus maleficarum|folk magic|magic spell|devil compact|hans baldung.*witch|francisco goya.*sabat|goya.*aquelarre)/i.test(t))
+  if (/(witch|witchcraft|witches\b|witches'|sabbath|black mass|hex\b|curses?\b|grimoire|warlock|cauldron|broomstick|necromanc|sorcery|sorceress|sorcerer|maleficium|aquelarre|malleus maleficarum|folk magic|magic spell|devil compact|hans baldung.*witch|francisco goya.*sabat|goya.*aquelarre)/i.test(t))
     return false;
   if (/\bconjur/i.test(t) && /(devil|demon|spirit|spell)/i.test(t)) return false;
 
@@ -512,6 +527,42 @@ function gnosticMysteryNoiseReject(text) {
     var mithraicCtx = /mithra|mithraeum|tauroctony/i.test(t);
     if (/\bpair\b/i.test(t) && mithraicCtx) return false;
     if (/\b(zoo|circus|steiff|felis|aquamanile|nemean|hercules|constellation|cub|mating|pair|hunt|laneon|attacking a horse)\b/i.test(t)) return true;
+  }
+
+  // --- MONAD: biology / geography / mathematics false positives ---
+  // "monad" as a 19th-c biology term (microorganism) and as a geographic name collide with
+  // the Gnostic/Neoplatonic "divine monad". Reject non-philosophical contexts.
+  if (/\bmonad/i.test(t) && !/(gnostic|neoplatonic|leibniz|pythagor|pleroma|hermetic|emanat|divine monad)/i.test(t)) {
+    if (/\b(flagell|volvox|artemia|bacteria|torula|protamoeba|gonium|blainville|zoophytolog|protozoolog|bacteriolog|infusion of|rapid multiplication|pair of flagella|dead monad|life history.*monad|monad.*life history)\b/i.test(t)) return true;
+    if (/\bmonadnock\b|\bmont.*monad\b|\bmt\.?\s*monad/i.test(t)) return true;
+    if (/\b(dudeney|amusements in mathematics|henry ernest dudeney|recreational math)\b/i.test(t)) return true;
+  }
+
+  // --- "THOMAS" as creator first name flooding V&A Science ---
+  // Search terms for Gospel/Acts/Book of Thomas cause V&A to return every work whose
+  // creator happens to be named Thomas (Rowlandson, Bewick, Chippendale, Sheraton, Hope…).
+  if (/\bthomas\b/i.test(t) && !_gnosticPositiveRe.test(t)) {
+    if (/\bdr\.?\s*syntax\b|\bsearch.*picturesque\b|\browlandson\b/i.test(t)) return true;
+    if (/\bbewick\b/i.test(t) && /\b(quadrupeds?|british birds?|eagle owl|la bagatelle|natural history|history of birds)\b/i.test(t)) return true;
+    if (/\bchippendale\b/i.test(t) && /\b(director|cabinet.maker|candle stand|torchère|torchere|woodwork|gentleman.*cabinet)\b/i.test(t)) return true;
+    if (/\bsheraton\b/i.test(t) && /\b(cabinet|upholster|drawing.book)\b/i.test(t)) return true;
+    if (/\bhope\b/i.test(t) && /\b(pier table|console table)\b/i.test(t)) return true;
+    if (/\b(thomas stothard|thomas uwins|thomas allom|thomas watson.*gentleman|thomas dekker|thomas kyd|thomas murner|thomas hodson)\b/i.test(t)) return true;
+    if (/\bstevengraph\b/i.test(t)) return true;
+  }
+
+  // --- WW1 / Prisoners of War false positives ---
+  // "cosmic prison", "world prison", "divine spark prison" match POW medals and Old Prison
+  // building watercolours which have no Gnostic content.
+  if (/\b(world war|ww\s*i\b)\b/i.test(t) && /\bmedal\b/i.test(t) && !_gnosticPositiveRe.test(t)) return true;
+  if (/\b(enthoven|prisoners of war fund|british prisoners of war)\b/i.test(t)) return true;
+  if (/\bbossanyi\b/i.test(t) && /\bprisoner\b/i.test(t)) return true;
+  if (/\bold prison\b/i.test(t) && /\b(york|northleach|watercolour|building)\b/i.test(t)) return true;
+
+  // --- Generic garment / fashion false positives ---
+  // Manichaean "robe of light" / "electi garment" terms collide with V&A textile records.
+  if (/\bgarment\b/i.test(t) && !/(manichaean|electi|robe of light|light.*robe|sophia|eleusin|gnostic)/i.test(t)) {
+    if (/\b(woven cotton|wrapped garment|garment part|fashion plate)\b|\buttaradhyayan/i.test(t)) return true;
   }
 
   return false;

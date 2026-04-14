@@ -373,5 +373,31 @@ module.exports = [
   "satan",
   "succubus incubus",
   "hell torment",
-  "demonology"
+  "demonology",
+
+  // === MEDIA-SPECIFIC TYPES ===
+  "hell mouth ivory carving",
+  "devil book of hours illumination",
+  "hellmouth psalter initial",
+  "last judgment tympanum sculpture",
+  "devil stained glass window",
+  "demon manuscript marginalia",
+  "angels demons medieval tapestry",
+
+  // === REGIONAL VARIANTS ===
+  "coptic demon apocrypha",
+  "ethiopian devil manuscript",
+  "armenian hell miniature",
+  "russian orthodox demon icon",
+
+  // === ARTIST-SPECIFIC (precision additions) ===
+  "hans baldung grien witch sabbat",
+  "john martin pandemonium paradise lost",
+  "gustave dore inferno print",
+  "eugene delacroix mephistopheles lithograph",
+
+  // === HAGIOGRAPHIC ===
+  "saint benedict devil temptation",
+  "saint francis exorcism painting",
+  "witchcraft sabbat woodcut"
 ];

@@ -204,5 +204,107 @@ module.exports = [
   "cubism decorative initial",
   "decorative initial cubism",
   "cubism border decoration",
-  "border decoration cubism"
+  "border decoration cubism",
+
+  // === ARTISTS (net-new) ===
+  "Jacques Villon cubism",
+  "Louis Marcoussis cubism",
+  "André Lhote cubism",
+  "Auguste Herbin cubism",
+  "Gino Severini cubism",
+  "Marie Laurencin cubism",
+  "Wladyslaw Strzeminski",
+  "Katarzyna Kobro",
+  "František Kupka orphism",
+  "Emil Filla cubism",
+  "Bohumil Kubišta cubism",
+  "Josef Čapek cubism",
+  "Diego Rivera cubist period",
+  "María Blanchard cubism",
+  "Georges Valmier cubism",
+  "Amédée Ozenfant purism",
+  "Le Corbusier purism painting",
+  "Henri Laurens cubist sculpture",
+
+  // === SPECIFIC WORKS ===
+  "Nudes in the Forest Léger",
+  "Simultaneous Windows Delaunay",
+  "Portrait of Pablo Picasso Gris",
+
+  // === MOVEMENT & STYLE TERMS ===
+  "cubo-futurism",
+  "orphism",
+  "section d or cubism",
+  "salon cubism",
+  "hermetic cubism",
+  "crystal cubism",
+  "tubism",
+  "simultanism",
+  "purism painting",
+
+  // === TECHNIQUES & MEDIA ===
+  "papier collé",
+  "cubist gouache",
+  "cubist pastel",
+  "cubist charcoal",
+  "cubist lithograph",
+  "cubist drypoint",
+  "cubist aquatint",
+  "cubist woodcut",
+  "cubist bronze",
+  "cubist plaster",
+  "cubist relief",
+  "cubist assemblage",
+
+  // === SUBJECTS & MOTIFS ===
+  "cubist harlequin",
+  "cubist pierrot",
+  "cubist mandolin",
+  "cubist bottle",
+  "cubist glass",
+  "cubist newspaper",
+  "cubist pipe",
+  "cubist café",
+
+  // === RUSSIAN CUBO-FUTURISM ===
+  "cubo-futurism painting",
+  "Alexandra Exter cubism",
+  "Olga Rozanova cubism",
+  "Nadezhda Udaltsova cubism",
+  "Alexander Vesnin cubism",
+
+  // === CZECH CUBISM ===
+  "czech cubism",
+  "czech cubist architecture",
+  "cubist furniture",
+  "cubist ceramics",
+  "Pavel Janák cubist",
+  "Josef Gočár cubist",
+
+  // === APPLIED ARTS & DESIGN ===
+  "sonia delaunay textile",
+  "sonia delaunay costume design",
+  "sonia delaunay book binding",
+  "cubist stage design",
+  "cubist ballet design",
+  "cubist costume design",
+
+  // === EXHIBITIONS & CONTEXT ===
+  "kahnweiler gallery cubism",
+  "salon des indépendants cubism",
+  "section d or 1912",
+  "armory show cubism",
+  "apollinaire cubism",
+
+  // === PHOTOGRAPHY ===
+  "vintage photograph picasso studio",
+  "vintage photograph braque studio",
+  "gelatin silver print cubism",
+
+  // === PRINTS ===
+  "picasso cubist print",
+  "braque cubist etching",
+  "gris cubist lithograph",
+  "marcoussis cubist print",
+  "la fresnaye cubist print"
 ];
