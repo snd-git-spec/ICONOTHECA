@@ -501,7 +501,13 @@ async function handleSearchStream(req, res) {
   }
 
   let closed = false;
-  req.on('close', () => { closed = true; });
+  // Per-request AbortController so doSearch can immediately kill in-flight API fetches
+  // when the client disconnects (SSE close) or clicks the Stop button.
+  const reqAbort = new AbortController();
+  req.on('close', () => {
+    closed = true;
+    try { reqAbort.abort(); } catch (e) {}
+  });
 
   // Keep connection alive
   const heartbeat = setInterval(() => { if (!closed) res.write(':ping\n\n'); }, 4000);
@@ -671,6 +677,7 @@ async function handleSearchStream(req, res) {
       traceApi,
       recentUrlKeys,
       searchSeq: qs.seq,
+      signal: reqAbort.signal,
     });
     clearInterval(heartbeat);
     clearInterval(tickIv);

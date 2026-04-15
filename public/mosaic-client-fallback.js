@@ -143,7 +143,7 @@
   /** Aligns with sources.js europeanaThumb — stable image bytes for <img>. */
   function europeanaThumbByUrl(uri) {
     if (!uri || !/^https?:\/\//i.test(uri)) return '';
-    return 'https://api.europeana.eu/api/v2/thumbnail-by-url.json?uri=' + encodeURIComponent(uri) + '&type=IMAGE';
+    return 'https://api.europeana.eu/thumbnail/v2/url.json?uri=' + encodeURIComponent(uri) + '&type=IMAGE&size=w400';
   }
 
   function mosaicClientEuropeana(term) {

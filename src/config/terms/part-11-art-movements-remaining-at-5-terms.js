@@ -38,19 +38,6 @@ installation_art: [
   'Bill Viola video water installation','Gary Hill video text installation',
 ],
 
-video_art: [
-  'Nam June Paik television Buddha','Paik video sculpture television',
-  'Paik Global Groove video art','Bill Viola Nantes Triptych',
-  'Viola Crossing video fire water','Bruce Nauman video text neon',
-  'Gary Hill Tall Ships installation','Pipilotti Rist Ever is Over All',
-  'Dara Birnbaum Technology Transformation','Wonder Woman TV appropriation',
-  'Martha Rosler Semiotics Kitchen video','Rosler Bringing the War Home',
-  'Joan Jonas Mirror Pieces video','Peter Campus video closed circuit',
-  'Vito Acconci Theme Song video','Chris Burden Through Night Softly',
-  'Hannah Wilke video body performance','Ana Mendieta video earth body',
-  'Matthew Barney Cremaster cycle film','Barney Drawing Restraint series',
-  'Tacita Dean found film video','Doug Aitken video installation nature',
-],
 
 digital_art: [
   'Vera Molnár computer generated art','Harold Cohen AARON computer art',

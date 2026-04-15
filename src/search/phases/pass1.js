@@ -3,6 +3,26 @@
 const { withConcurrency } = require('../orchestration/concurrency');
 
 /**
+ * Lower = faster / lower latency. Used to float quick-responding sources to the front of the
+ * p1tasks array so the concurrency pool picks them up first and the user sees initial results
+ * sooner. Slow sources still run — they just don't occupy the earliest concurrency slots.
+ */
+var _P1_SOURCE_SPEED = {
+  fetchEuropeana: 1, fetchRijks: 1, fetchDPLA: 1, fetchWellcome: 1,
+  fetchChicago: 1, fetchCleveland: 1, fetchNGA: 1, fetchMIA: 1,
+  fetchWalters: 1, fetchSMK: 1, fetchRISD: 1, fetchBrooklyn: 1,
+  fetchHarvard: 1, fetchPrinceton: 1, fetchNypl: 1, fetchDigitalNZ: 1,
+  fetchFinna: 1, fetchOpenverse: 1, fetchInternetArchive: 1,
+  fetchWikimedia: 2, fetchWikimediaCategory: 2, fetchFlickrCommons: 2,
+  fetchBodleian: 2, fetchNationalGalleryUk: 2, fetchTate: 2,
+  fetchYale: 2, fetchGetty: 2, fetchBritishMuseumGetty: 2, fetchHeidelberg: 2,
+  fetchVatican: 2, fetchHistorypin: 2, fetchScienceHistory: 2, fetchMfa: 2,
+  fetchBHL: 2, fetchMDS: 2,
+  fetchPolona: 3, fetchBSB: 3, fetchMet: 3,
+  fetchSmithsonian: 4,
+};
+
+/**
  * P1_ROUNDS × per-theme source rotation.
  * @returns {Promise<boolean>} true → caller should `return doneResult()`
  */
@@ -62,7 +82,11 @@ async function runPass1Rounds(ctx) {
         for (var si = 0; si < maxLen; si++) {
           keysP1Order.forEach(function(k) {
             var fn = byKey[k][si];
-            if (fn) p1tasks.push(makeTask(fn, k, termByKey[k], P1_PASS_CAP, p1SkipRel, fetchN_P1));
+            if (fn) {
+              var t = makeTask(fn, k, termByKey[k], P1_PASS_CAP, p1SkipRel, fetchN_P1);
+              t._src = fn.name;
+              p1tasks.push(t);
+            }
           });
         }
       }
@@ -73,12 +97,23 @@ async function runPass1Rounds(ctx) {
         for (var tpr2 = 0; tpr2 < P1_TERMS_PER_ROUND; tpr2++) {
           var term = sampler.bulkTermPick(k, p1, tpr2);
           sourcesForTheme(k).forEach(function(fn) {
-            p1tasks.push(makeTask(fn, k, term, P1_PASS_CAP, p1SkipRel, fetchN_P1));
+            var t = makeTask(fn, k, term, P1_PASS_CAP, p1SkipRel, fetchN_P1);
+            t._src = fn.name;
+            p1tasks.push(t);
           });
         }
       });
     }
     if (!singleArchive && !(bulkRecallMode && N > 1) && (ultraFocus || !(fewThemes || sectionQuick) || (fewThemes && N > 1))) shuffle(p1tasks);
+    // After any shuffle, float fast-responding sources to the front so early concurrency slots go to
+    // sources that return results quickly. Slow sources (Smithsonian, Met, BSB) still run — they
+    // just don't block initial result streaming. Stable sort preserves the shuffle-diversity within
+    // each speed tier.
+    if (!singleArchive && p1tasks.length > 1) {
+      p1tasks.sort(function(a, b) {
+        return (_P1_SOURCE_SPEED[a._src] || 2) - (_P1_SOURCE_SPEED[b._src] || 2);
+      });
+    }
     var chunkSz = chunkSzMicroMulti
       || ((!singleArchive && ultraFocus) ? 36
       : (microFocus || (fewThemes && N <= 4)) ? 10

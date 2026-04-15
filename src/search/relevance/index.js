@@ -25,6 +25,21 @@ const {
   jewishManuscriptsNoiseReject,
   medievalGothicNoiseReject,
   byzantineOrthodoxNoiseReject,
+  impressionismNoiseReject,
+  spanishGoldenAgeNoiseReject,
+  antiqueMapsNoiseReject,
+  northAmericanIndigenousNoiseReject,
+  waterMaritimeNoiseReject,
+  loveCourtshipNoiseReject,
+  gamesSportsNoiseReject,
+  musicalInstrumentsNoiseReject,
+  animalsInArtNoiseReject,
+  bauhausNoiseReject,
+  koreanArtNoiseReject,
+  mughalArtNoiseReject,
+  centralAsianNoiseReject,
+  japaneseArtNoiseReject,
+  shintoNoiseReject,
 } = require('./noise-guards');
 const noiseGuardStats = require('./noise-guard-stats');
 
@@ -134,6 +149,15 @@ var ANCHOR_GENERIC = new Set([
   // 'hungarian' → any Hungarian item matched Hungarian Folk Magic
   // 'saint-martin' → Paris street address "rue Saint-Martin" matched Martinism search terms
   'circle','cross','inner','diagram','hungarian','saint-martin',
+  // 'deity' → "Winged deity" (Mesopotamian bronze) matched Shinto via 'japanese deity' anchor word
+  // 'goddess' → "The Goddess Diana" (Jonghelinck, European) matched Shinto via 'amaterasu sun goddess'
+  'deity','deities','goddess',
+  // Common first names that leak from compound anchor phrases (e.g. "walter gropius design" → "walter"
+  // matched "Walter Dowson" at Wellcome; "oskar schlemmer stage" → "oskar" matches any person named Oskar)
+  'walter','oskar','lothar','kaspar',
+  // Generic institutional/workshop terms that appear in all art traditions
+  // ("workshop of taddeo gaddi", "school of rembrandt", etc.) — should never be sole anchor match
+  'school','workshop',
   // 'field' → military "field mounting, gun position" matched Color Field Art
   // 'land' → Dutch "op het land" (countryside) + Danish landscapes matched Land Art
   // 'movement' → "Movement" by Marsden Hartley matched Mexican Muralism via 'muralist movement'
@@ -220,6 +244,21 @@ function isRelevant(w, themeKey) {
     if ((themeKey === 'jewish' || themeKey === 'hebrew_manuscripts') && invokeNoiseGuard('jewishManuscriptsNoiseReject', jewishManuscriptsNoiseReject, text)) return false;
     if (themeKey === 'medieval' && invokeNoiseGuard('medievalGothicNoiseReject', medievalGothicNoiseReject, text)) return false;
     if (themeKey === 'byzantine' && invokeNoiseGuard('byzantineOrthodoxNoiseReject', byzantineOrthodoxNoiseReject, text)) return false;
+    if (themeKey === 'impressionism' && invokeNoiseGuard('impressionismNoiseReject', impressionismNoiseReject, text)) return false;
+    if (themeKey === 'spanish_golden_age' && invokeNoiseGuard('spanishGoldenAgeNoiseReject', spanishGoldenAgeNoiseReject, text)) return false;
+    if (themeKey === 'maps' && invokeNoiseGuard('antiqueMapsNoiseReject', antiqueMapsNoiseReject, text)) return false;
+    if (themeKey === 'north_american' && invokeNoiseGuard('northAmericanIndigenousNoiseReject', northAmericanIndigenousNoiseReject, text)) return false;
+    if (themeKey === 'musical_instruments' && invokeNoiseGuard('musicalInstrumentsNoiseReject', musicalInstrumentsNoiseReject, text)) return false;
+    if (themeKey === 'water_maritime' && invokeNoiseGuard('waterMaritimeNoiseReject', waterMaritimeNoiseReject, text)) return false;
+    if (themeKey === 'love_courtship' && invokeNoiseGuard('loveCourtshipNoiseReject', loveCourtshipNoiseReject, text)) return false;
+    if (themeKey === 'games_sports' && invokeNoiseGuard('gamesSportsNoiseReject', gamesSportsNoiseReject, text)) return false;
+    if (themeKey === 'animals_in_art' && invokeNoiseGuard('animalsInArtNoiseReject', animalsInArtNoiseReject, text)) return false;
+    if (themeKey === 'bauhaus' && invokeNoiseGuard('bauhausNoiseReject', bauhausNoiseReject, text)) return false;
+    if (themeKey === 'korean' && invokeNoiseGuard('koreanArtNoiseReject', koreanArtNoiseReject, text)) return false;
+    if (themeKey === 'mughal' && invokeNoiseGuard('mughalArtNoiseReject', mughalArtNoiseReject, text)) return false;
+    if (themeKey === 'central_asian' && invokeNoiseGuard('centralAsianNoiseReject', centralAsianNoiseReject, text)) return false;
+    if (themeKey === 'japanese' && invokeNoiseGuard('japaneseArtNoiseReject', japaneseArtNoiseReject, text)) return false;
+    if (themeKey === 'shinto' && invokeNoiseGuard('shintoNoiseReject', shintoNoiseReject, text)) return false;
     if (occultClusterNoiseDrop(text)) return false;
     return true;
   }
@@ -236,9 +275,115 @@ function isRelevant(w, themeKey) {
         if (themeKey === 'astrology' && (t === 'sirius' || t === 'natal')) return false;
         if (themeKey === 'gnostic' && (t === 'lion' || t === 'leo')) return false;
         if (themeKey === 'church_of_satan' && (t === 'satan' || t === 'devil' || t === 'demons')) return false;
+        // "boat"/"boating" from "Renoir luncheon boating party"; "dance" from "Renoir dance city"
+        if (themeKey === 'impressionism' && (t === 'boat' || t === 'boating' || t === 'dance')) return false;
+        // "holy" from "Murillo Holy Family"; "spanish" alone is too generic
+        if (themeKey === 'spanish_golden_age' && (t === 'holy' || t === 'spanish' || t === 'trinity')) return false;
+        // Generic geographic/travel words extracted from map-term phrases that match
+        // unrelated content (war photos, travel engravings, ancient art, etc.)
+        if (themeKey === 'maps' && (
+          t === 'cotton'    || t === 'thomas'    ||  // existing
+          t === 'voyage'    ||  // "dampier voyage" → V&A "Voyage Pittoresque" x8
+          t === 'ottoman'   ||  // "Ottoman cartography" → NYPL mosque
+          t === 'ancient'   ||  // "ecumene ancient" → Princeton Egyptian bronzes
+          t === 'survey'    ||  // "ordnance survey" → V&A Science random objects
+          t === 'america'   ||  // "lewis clark route map" → Wellcome South America
+          t === 'africa'    ||  // "africa map historical" → Wellcome Ethiopia
+          t === 'london'    ||  // "rocque london" → Wellcome London street scenes
+          t === 'england'   ||  // "saxton england wales" → Wellcome balloon England
+          t === 'japan'     ||  // "japanese woodblock map" → Wellcome Russo-Japanese War
+          t === 'arctic'    ||  // "arctic exploration" → polar expedition photos
+          t === 'western'   ||  // "fremont western exploration" → too generic
+          t === 'pilot'     ||  // "pilot book" → aviation pilot photos
+          t === 'passage'   ||  // "northwest passage" → building passages
+          t === 'section'   ||  // "geological map section" → cross-sections broadly
+          t === 'britannia' ||  // "ogilby britannia" → MFA ships named Britannia
+          t === 'prospect'  ||  // "prospect town" → photography prospects
+          t === 'discovery' ||  // "america discovery map" → V&A board games
+          t === 'route'     ||  // "lewis clark route map" → route diaries, etc.
+          t === 'china'     ||  // "selden map china" → Chinese art broadly
+          t === 'korea'     ||  // "kangnido map korea" → Korean art broadly
+          t === 'india'     ||  // "india map historical" → Indian art broadly
+          t === 'panorama'  ||  // "panorama city" → Flickr photographic panoramas
+          t === 'smith'     ||  // "william smith strata" → pilot boat paintings, sewage specs
+          // People names that appear in maps terms but match unrelated people broadly
+          t === 'bowen'     ||  // "Emanuel Bowen atlas" → I.T. Bowen Lithographic portraits (Yale x12)
+          t === 'kitchin'   ||  // "thomas kitchin atlas" → military records, civil war, congress (Wikimedia)
+          t === 'pierre'    ||  // "Pierre Desceliers/Mortier" → Pierre Joseph Redouté botanicals (Met)
+          t === 'louis'     ||  // "Louis Renard atlas" → Jacques Louis David Lavoisier portrait (Met)
+          t === 'james'     ||  // "James Cook" → "Jameson, James S." expedition books
+          t === 'george'    ||  // "George Vancouver" → various "George" contexts
+          t === 'william'   ||  // "William Roy/Smith" → any "William" broadly
+          t === 'franklin'  ||  // "Franklin expedition Arctic" → Benjamin/John Franklin broadly
+          // Generic descriptive words from map-production terms
+          t === 'engraved'  ||  // "city view engraved" → any engraved decorative object (V&A x20+)
+          t === 'coloured'  ||  // "hand coloured antique map" → any coloured artwork (V&A)
+          t === 'printed'   ||  // "woodblock printed map" → any printed item
+          t === 'copper'    ||  // "copper plate engraved" → copper objects (V&A)
+          t === 'vellum'    ||  // "portolan vellum map" → vellum manuscripts broadly
+          t === 'plate'     ||  // "copper plate engraved" → botanical print plates (Met x4)
+          // Generic geographic adjectives / directions
+          t === 'north'     ||  // "north" from various → "North Carolina", congressional portraits
+          t === 'south'     ||  // "south" from various → "South America" broadly
+          t === 'northern'  ||  // "northern paradise" → too generic
+          t === 'southern'  ||  // "great southern continent" → "southern Pacific Ocean"
+          t === 'scotland'  ||  // "william roy great map scotland" → Turner Blair Athol etchings
+          t === 'wales'     ||  // "saxton england wales" → "New South Wales" chemistry paper
+          t === 'guiana'    ||  // "el dorado lake parime guiana" → Surinam expedition book
+          // Other generic words
+          t === 'mundi'     ||  // "mappa mundi" → Dürer's Salvator Mundi painting (Met)
+          t === 'roque'     ||  // "john rocque" → "St. Roque's Chapel" (V&A Science)
+          t === 'american'  ||  // US map terms → "Modern American library economy" (Open Library)
+          t === 'polar'     ||  // "Franklin Arctic polar" → polar sea expedition narratives
+          t === 'pacific'   ||  // "cook pacific chart" → "missionary voyage to Pacific"
+          t === 'expedition'||  // "Arctic exploration" → Open Library expedition books broadly
+          t === 'military'  ||  // "military fortification map" → military records broadly
+          t === 'vignette'  ||  // "decorated map vignette" → "West Africa Vignettes" (NYPL)
+          t === 'historical'   // "historical map" → "Historical and local Bath guide" (Wellcome)
+        )) return false;
         if (themeKey === 'grimoires' && (t === 'demon' || t === 'demons' || t === 'devil' || t === 'satan' || t === 'lucifer' || t === 'fallen' || t === 'angels')) return false;
         // "magic" matches magical/magic realism in generic museum copy; these themes need compound MUST_MATCH hits.
         if ((themeKey === 'european_folk_magic' || themeKey === 'north_american_folk_magic' || themeKey === 'latin_american_folk_magic') && t === 'magic') return false;
+        // Generic geographic / demographic words extracted from north_american search terms that
+        // match unrelated European, Asian, or medical content (Wellcome anatomy, V&A Asian sculpture, etc.)
+        if (themeKey === 'north_american' && (
+          t === 'north'       ||  // "north american" → Wellcome N. American medical works
+          t === 'american'    ||  // same as above
+          t === 'native'      ||  // "native" alone → Wellcome "native plants of Britain"
+          t === 'indigenous'  ||  // too broad on its own
+          t === 'arctic'      ||  // "arctic art" → polar expedition photos
+          t === 'plains'      ||  // "plains" alone → European landscape paintings
+          t === 'eastern'     ||  // "eastern woodland" → anything tagged Eastern art
+          t === 'western'     ||  // "western" alone → western genre broadly
+          t === 'california'  ||  // "california basket" → Muybridge / general CA photos
+          t === 'pueblo'      ||  // "pueblo" alone matches Spanish colonial "pueblo"
+          t === 'woodland'    ||  // "woodland beadwork" → general woodland/forest paintings
+          t === 'coast'       ||  // "northwest coast" → coastal paintings broadly
+          t === 'pacific'     ||  // "pacific northwest" → Pacific Ocean/travel broadly
+          t === 'culture'     ||  // "plains culture" → generic museum usage
+          t === 'great'       ||  // "great plains" → "Great Wall", "Great Britain" broadly
+          t === 'hunting'     ||  // "hunting" alone → European hunting scenes
+          t === 'ceremony'    ||  // "ceremony" → generic ceremony/ritual broadly
+          t === 'dance'       ||  // "dance" → European genre painting, Degas, etc.
+          t === 'basket'      ||  // "basket" alone → European still life
+          t === 'mask'        ||  // "mask" alone → theatrical/venetian/African masks
+          t === 'bear'        ||  // "bear clan crest" → European heraldic bears
+          t === 'raven'       ||  // "raven totem" → Poe, heraldry, gothic art
+          t === 'eagle'       ||  // "eagle crest" → heraldic eagle broadly
+          t === 'horse'       ||  // "horse stealing ledger" → European equestrian art
+          t === 'crow'        ||  // "crow beadwork" → bird paintings
+          t === 'mound'       ||  // "mound builder" → agricultural mounds broadly
+          t === 'stone'       ||  // "medicine wheel stone" → any stone sculpture
+          t === 'carved'      ||  // "carved box" → any carved object
+          t === 'painted'     ||  // "painted buffalo hide" → any painted work
+          t === 'pipe'        ||  // "catlinite pipe" → any pipe-related art
+          t === 'drum'        ||  // "inuit drum" → any drum/music broadly
+          t === 'vision'      ||  // "vision quest" → general visionary art
+          t === 'medicine'    ||  // "medicine bundle" → European medical history
+          t === 'ghost'       ||  // "ghost dance" → any ghost/apparition art
+          t === 'totem'       ||  // "totem" alone matches anthropology broadly
+          t === 'art'           // too generic for this theme
+        )) return false;
         // "kimberley" for aboriginal/pacific themes: the word is shared with the South African diamond-mine
         // region; allow only if the result text also contains an Oceanic/Aboriginal context word.
         // (Handled below in the post-match noise guard rather than at the filter stage.)
@@ -276,6 +421,21 @@ function isRelevant(w, themeKey) {
         if ((themeKey === 'jewish' || themeKey === 'hebrew_manuscripts') && invokeNoiseGuard('jewishManuscriptsNoiseReject', jewishManuscriptsNoiseReject, text)) return false;
         if (themeKey === 'medieval' && invokeNoiseGuard('medievalGothicNoiseReject', medievalGothicNoiseReject, text)) return false;
         if (themeKey === 'byzantine' && invokeNoiseGuard('byzantineOrthodoxNoiseReject', byzantineOrthodoxNoiseReject, text)) return false;
+        if (themeKey === 'impressionism' && invokeNoiseGuard('impressionismNoiseReject', impressionismNoiseReject, text)) return false;
+        if (themeKey === 'spanish_golden_age' && invokeNoiseGuard('spanishGoldenAgeNoiseReject', spanishGoldenAgeNoiseReject, text)) return false;
+    if (themeKey === 'maps' && invokeNoiseGuard('antiqueMapsNoiseReject', antiqueMapsNoiseReject, text)) return false;
+        if (themeKey === 'north_american' && invokeNoiseGuard('northAmericanIndigenousNoiseReject', northAmericanIndigenousNoiseReject, text)) return false;
+        if (themeKey === 'musical_instruments' && invokeNoiseGuard('musicalInstrumentsNoiseReject', musicalInstrumentsNoiseReject, text)) return false;
+    if (themeKey === 'water_maritime' && invokeNoiseGuard('waterMaritimeNoiseReject', waterMaritimeNoiseReject, text)) return false;
+    if (themeKey === 'love_courtship' && invokeNoiseGuard('loveCourtshipNoiseReject', loveCourtshipNoiseReject, text)) return false;
+    if (themeKey === 'games_sports' && invokeNoiseGuard('gamesSportsNoiseReject', gamesSportsNoiseReject, text)) return false;
+    if (themeKey === 'animals_in_art' && invokeNoiseGuard('animalsInArtNoiseReject', animalsInArtNoiseReject, text)) return false;
+        if (themeKey === 'bauhaus' && invokeNoiseGuard('bauhausNoiseReject', bauhausNoiseReject, text)) return false;
+        if (themeKey === 'korean' && invokeNoiseGuard('koreanArtNoiseReject', koreanArtNoiseReject, text)) return false;
+        if (themeKey === 'mughal' && invokeNoiseGuard('mughalArtNoiseReject', mughalArtNoiseReject, text)) return false;
+        if (themeKey === 'central_asian' && invokeNoiseGuard('centralAsianNoiseReject', centralAsianNoiseReject, text)) return false;
+        if (themeKey === 'japanese' && invokeNoiseGuard('japaneseArtNoiseReject', japaneseArtNoiseReject, text)) return false;
+        if (themeKey === 'shinto' && invokeNoiseGuard('shintoNoiseReject', shintoNoiseReject, text)) return false;
         if (occultClusterNoiseDrop(text)) return false;
         // Pacific/Oceanic noise guard: reject rows whose term-word hit is an ambiguous
         // geographic token that also refers to unrelated industrial or colonial contexts.
@@ -311,6 +471,21 @@ function isRelevant(w, themeKey) {
     if ((themeKey === 'jewish' || themeKey === 'hebrew_manuscripts') && invokeNoiseGuard('jewishManuscriptsNoiseReject', jewishManuscriptsNoiseReject, text)) return false;
     if (themeKey === 'medieval' && invokeNoiseGuard('medievalGothicNoiseReject', medievalGothicNoiseReject, text)) return false;
     if (themeKey === 'byzantine' && invokeNoiseGuard('byzantineOrthodoxNoiseReject', byzantineOrthodoxNoiseReject, text)) return false;
+    if (themeKey === 'impressionism' && invokeNoiseGuard('impressionismNoiseReject', impressionismNoiseReject, text)) return false;
+    if (themeKey === 'spanish_golden_age' && invokeNoiseGuard('spanishGoldenAgeNoiseReject', spanishGoldenAgeNoiseReject, text)) return false;
+    if (themeKey === 'maps' && invokeNoiseGuard('antiqueMapsNoiseReject', antiqueMapsNoiseReject, text)) return false;
+    if (themeKey === 'north_american' && invokeNoiseGuard('northAmericanIndigenousNoiseReject', northAmericanIndigenousNoiseReject, text)) return false;
+    if (themeKey === 'musical_instruments' && invokeNoiseGuard('musicalInstrumentsNoiseReject', musicalInstrumentsNoiseReject, text)) return false;
+    if (themeKey === 'water_maritime' && invokeNoiseGuard('waterMaritimeNoiseReject', waterMaritimeNoiseReject, text)) return false;
+    if (themeKey === 'love_courtship' && invokeNoiseGuard('loveCourtshipNoiseReject', loveCourtshipNoiseReject, text)) return false;
+    if (themeKey === 'games_sports' && invokeNoiseGuard('gamesSportsNoiseReject', gamesSportsNoiseReject, text)) return false;
+    if (themeKey === 'animals_in_art' && invokeNoiseGuard('animalsInArtNoiseReject', animalsInArtNoiseReject, text)) return false;
+    if (themeKey === 'bauhaus' && invokeNoiseGuard('bauhausNoiseReject', bauhausNoiseReject, text)) return false;
+    if (themeKey === 'korean' && invokeNoiseGuard('koreanArtNoiseReject', koreanArtNoiseReject, text)) return false;
+    if (themeKey === 'mughal' && invokeNoiseGuard('mughalArtNoiseReject', mughalArtNoiseReject, text)) return false;
+    if (themeKey === 'central_asian' && invokeNoiseGuard('centralAsianNoiseReject', centralAsianNoiseReject, text)) return false;
+    if (themeKey === 'japanese' && invokeNoiseGuard('japaneseArtNoiseReject', japaneseArtNoiseReject, text)) return false;
+    if (themeKey === 'shinto' && invokeNoiseGuard('shintoNoiseReject', shintoNoiseReject, text)) return false;
     if (occultClusterNoiseDrop(text)) return false;
     return true;
   }
@@ -378,5 +553,12 @@ module.exports = {
   occultRevivalClusterNoiseReject,
   faerieArtNoiseReject,
   calimaNoiseReject,
+  alchemyNoiseReject,
   engravingNoiseReject,
+  northAmericanIndigenousNoiseReject,
+  koreanArtNoiseReject,
+  mughalArtNoiseReject,
+  centralAsianNoiseReject,
+  japaneseArtNoiseReject,
+  shintoNoiseReject,
 };

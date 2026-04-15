@@ -47,7 +47,7 @@ function timedQuery(fn, args, capMs) {
 }
 
 // ── doSearch ──────────────────────────────────────────────────────────────────
-async function doSearch({ themes: keys, count, source: src, onProgress, onPartial, onGridReady, traceApi: traceApiOpt, recentUrlKeys: recentUrlKeysOpt, searchSeq: searchSeqOpt }) {
+async function doSearch({ themes: keys, count, source: src, onProgress, onPartial, onGridReady, traceApi: traceApiOpt, recentUrlKeys: recentUrlKeysOpt, searchSeq: searchSeqOpt, signal: externalSignal }) {
   var sampler = new TermSampler({ shuffle: shuffle, keys: keys });
   sampler.reset();
   count = Math.max(1, Math.min(888, parseInt(count, 10) || 24));
@@ -419,6 +419,17 @@ async function doSearch({ themes: keys, count, source: src, onProgress, onPartia
       try { _runAbort.abort(); } catch (e) {}
     }, msLeft);
   })();
+  // Wire an optional external signal (e.g. from the SSE request close event) so that a client
+  // disconnect or UI "Stop" click immediately aborts all in-flight API fetches.
+  if (externalSignal && typeof externalSignal.addEventListener === 'function') {
+    if (externalSignal.aborted) {
+      try { _runAbort.abort(); } catch (e) {}
+    } else {
+      externalSignal.addEventListener('abort', function() {
+        try { _runAbort.abort(); } catch (e) {}
+      }, { once: true });
+    }
+  }
   setSearchAbortSignal(_runAbort.signal);
 
   var _softUntil = wallBudget.softUntil;
@@ -831,6 +842,7 @@ async function doSearch({ themes: keys, count, source: src, onProgress, onPartia
       // Section-wide: skipRelevance P1 still ends in isRelevant() when token/glossary bridges miss — museum
       // metadata often lacks niche query phrases → tens of seconds with pool 0. Accept ranked API rows once
       // common filters passed; tighten again after the pool has enough rows to diversify.
+      // (Do not extend to single-theme / few-themes — that bypasses isRelevant and floods unrelated hits.)
       var zeroPoolRelevanceBypass =
         sectionQuick &&
         !singleArchive &&

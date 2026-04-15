@@ -55,8 +55,22 @@ function _wikiPump() {
 var _siQueue = [];
 var _siActive = 0;
 var SI_MAX_PARALLEL = 1;
-/** Space out queued SI requests — was 1.8s; DEMO_KEY still tripped 429 under multi-theme fan-out. */
-var SI_STAGGER_MS = 2600;
+/**
+ * Adaptive stagger for the SI serial queue. Starts at 800ms; bleeds down toward 800ms on consecutive
+ * successes, ratchets up on 429 (capped at 4000ms). This replaces the fixed 2600ms stagger and
+ * reduces wall time in the no-rate-limit case by ~65%.
+ */
+var _siStaggerMs = 800;
+var SI_STAGGER_MIN = 800;
+var SI_STAGGER_MAX = 4000;
+function _siOnSuccess() {
+  // Bleed 10% toward the minimum per successful call
+  _siStaggerMs = Math.max(SI_STAGGER_MIN, Math.round(_siStaggerMs * 0.9));
+}
+function _siOn429() {
+  // Double stagger on 429, cap at max
+  _siStaggerMs = Math.min(SI_STAGGER_MAX, _siStaggerMs * 2);
+}
 /** After sustained 429, pause the whole SI queue so concurrent search tasks do not hammer the API. */
 var _siCooldownUntil = 0;
 function siCooldownWait() {
@@ -74,9 +88,12 @@ function _siPump() {
   while (_siActive < SI_MAX_PARALLEL && _siQueue.length) {
     _siActive++;
     var job = _siQueue.shift();
-    job.fn().then(job.resolve, job.reject).finally(function() {
+    job.fn().then(
+      function(v) { _siOnSuccess(); job.resolve(v); },
+      function(e) { job.reject(e); }
+    ).finally(function() {
       _siActive--;
-      setTimeout(_siPump, SI_STAGGER_MS);
+      setTimeout(_siPump, _siStaggerMs);
     });
   }
 }
@@ -347,10 +364,11 @@ function nationalGalleryLondonImageUrl(url) {
   return url;
 }
 
-// Europeana thumbnail CDN (fallback when Search API does not supply edmPreview).
+// Europeana Thumbnail API v2 — max width is w400 (w200 default if omitted). Legacy api/v2/thumbnail-by-url
+// omitted size and served ~200px previews; BSB/German Collections looked tiny in the grid.
 function europeanaThumb(url) {
   if (!url) return '';
-  return 'https://api.europeana.eu/api/v2/thumbnail-by-url.json?uri=' + encodeURIComponent(url) + '&type=IMAGE';
+  return 'https://api.europeana.eu/thumbnail/v2/url.json?uri=' + encodeURIComponent(url) + '&type=IMAGE&size=w400';
 }
 
 /**
@@ -399,15 +417,20 @@ function europeanaRowThumb(item) {
 
 /**
  * Lightbox / “full” display URL — must load in <img> in the browser.
- * Raw edmIsShownBy often 403s with Referer (hotlink); grid cards may still work via edmPreview thumbnailUrl.
- * Always prefer Europeana’s thumbnail-by-url service + /proxy (same as server-side resolution in handleProxy).
+ * When edmIsShownBy is already a direct JPEG/IIIF or German host URL, use that (via europeanaDisplayThumb +
+ * /proxy) so the lightbox is not capped at 400px Europeana thumbs. Otherwise fall back to w400 thumb API.
  */
 function europeanaRowDownloadUrl(item) {
   if (!item || !item.edmIsShownBy || !item.edmIsShownBy[0]) return europeanaRowThumb(item);
   var raw = item.edmIsShownBy[0];
-  var viaApi = europeanaSameOriginThumb(europeanaThumb(raw));
-  if (viaApi) return viaApi;
-  return europeanaDisplayThumb(raw);
+  var disp = europeanaDisplayThumb(raw);
+  if (disp) {
+    var low = disp.toLowerCase();
+    if (low.indexOf('thumbnail/v2/url.json') === -1 && low.indexOf('thumbnail-by-url.json') === -1 && low.indexOf('/thumbnail/v') === -1) {
+      return disp;
+    }
+  }
+  return europeanaSameOriginThumb(europeanaThumb(raw)) || europeanaRowThumb(item);
 }
 
 // Some Europeana edmIsShownBy URLs are non-image download endpoints that require
@@ -494,7 +517,9 @@ async function fetchMet(term, n) {
     // Was hard-capped at 14 object fetches — with large `n` from bulk search that meant thousands of
     // distinct queries still only ever *materialised* ~14 Met images each, then global per-search URL
     // dedup collapsed the pool. Scale up with requested row cap (bounded for latency).
-    var maxFetch = Math.min(Math.max(16, Math.min(n * 2, 56)), allIds.length);
+    // Upper bound was 56; 28 halves Met HTTP load while still giving enough objects for large n.
+    // History: was hard-capped at 14 which caused zero-results for common terms — don't go below 16.
+    var maxFetch = Math.min(Math.max(16, Math.min(n * 2, 28)), allIds.length);
     var idStart = Math.floor(Math.random() * Math.max(1, allIds.length - maxFetch + 1));
     var ids = allIds.slice(idStart, idStart + maxFetch);
     var promises=ids.map(function(id){
@@ -917,7 +942,11 @@ async function fetchWikimedia(term, n, opts) {
       var fname_enc = encodeURIComponent(fname_raw);
       var fallbackThumb = 'https://commons.wikimedia.org/wiki/Special:FilePath/'+fname_enc+'?width=800';
       var thumbUrl = (rawThumb && !isThumbSameAsFull) ? rawThumb : fallbackThumb;
-      var dlUrl = (isTiff && rawThumb && !isThumbSameAsFull) ? rawThumb : ii.url;
+      // For TIFFs we can't link to the original (browser can't render TIFF), but Wikimedia generates
+      // JPEG thumbnails at any width — bump the download URL to 2400px for a high-res lightbox image.
+      var dlUrl = (isTiff && rawThumb && !isThumbSameAsFull)
+        ? rawThumb.replace(/\/(\d+)px-/, '/2400px-')
+        : ii.url;
 
       return {
         title: (page.title||'').replace('File:','').replace(/\.\w+$/,'').replace(/_/g,' '),
@@ -1418,6 +1447,7 @@ async function fetchSmithsonian(term, n) {
         return fetchWithTimeout(siUrl(start), HTTP_MS, JSON_ACCEPT);
       });
       while (r && r.status === 429 && attempt < delays.length) {
+        _siOn429();
         _siCooldownUntil = Math.max(_siCooldownUntil, Date.now() + 38000 + attempt * 9000);
         await new Promise(function(res) { setTimeout(res, delays[attempt]); });
         attempt++;
@@ -1427,6 +1457,7 @@ async function fetchSmithsonian(term, n) {
         });
       }
       if (r && r.status === 429) {
+        _siOn429();
         _siCooldownUntil = Math.max(_siCooldownUntil, Date.now() + 65000);
         return null;
       }
@@ -2671,6 +2702,10 @@ function gettyIiifThumb(fullJpegUrl) {
   if (!fullJpegUrl || typeof fullJpegUrl !== 'string') return '';
   return fullJpegUrl.replace(/\/full\/[^/]+\/[^/]+\/default\.jpe?g$/i, '/full/!600,/0/default.jpg');
 }
+function gettyIiifMax(fullJpegUrl) {
+  if (!fullJpegUrl || typeof fullJpegUrl !== 'string') return fullJpegUrl;
+  return fullJpegUrl.replace(/\/full\/[^/]+\/[^/]+\/default\.jpe?g$/i, '/full/max/0/default.jpg');
+}
 
 function gettyExtractArtist(j) {
   var pb = j.produced_by;
@@ -2811,7 +2846,7 @@ async function fetchGetty(term, n) {
         description: (Array.isArray(j.classified_as) && j.classified_as[1] && j.classified_as[1]._label)
           ? String(j.classified_as[1]._label)
           : '',
-        downloadUrl: img,
+        downloadUrl: gettyIiifMax(img) || img,
         thumbnailUrl: gettyIiifThumb(img) || img,
         sourceUrl: uuid ? (GETTY_OBJECT_PAGE + uuid) : (j.id || objUrl),
       });
@@ -2870,7 +2905,7 @@ async function fetchBritishMuseumGetty(term, n) {
         description: (Array.isArray(j.classified_as) && j.classified_as[1] && j.classified_as[1]._label)
           ? String(j.classified_as[1]._label)
           : '',
-        downloadUrl: img,
+        downloadUrl: gettyIiifMax(img) || img,
         thumbnailUrl: gettyIiifThumb(img) || img,
         sourceUrl: uuid ? (GETTY_OBJECT_PAGE + uuid) : (j.id || objUrl),
       });
@@ -2901,7 +2936,7 @@ async function fetchBodleian(term, n) {
         date: norm.date,
         source: 'Digital Bodleian',
         description: norm.description,
-        downloadUrl: norm.thumbnailUrl,
+        downloadUrl: norm.thumbnailUrl.replace(/\/full\/[^/]+\//, '/full/max/') || norm.thumbnailUrl,
         thumbnailUrl: norm.thumbnailUrl,
         sourceUrl: norm.htmlUrl,
       });
@@ -3156,8 +3191,9 @@ async function fetchNationalGalleryUk(term, n) {
     for (var ri = 0; ri < resolved.length; ri++) {
       var row = resolved[ri];
       if (!row || !row.serviceBase) continue;
-      var img = iiifImage2FullDefaultJpeg(row.serviceBase, '512,');
-      if (!img) continue;
+      var imgThumb = iiifImage2FullDefaultJpeg(row.serviceBase, '800,');
+      var imgFull  = iiifImage2FullDefaultJpeg(row.serviceBase, 'full');
+      if (!imgThumb) continue;
       var src = row.src;
       acc.push({
         title: ngExtractTitle(src),
@@ -3165,8 +3201,8 @@ async function fetchNationalGalleryUk(term, n) {
         date: ngExtractDate(src),
         source: 'National Gallery, London',
         description: ngExtractDescription(src),
-        downloadUrl: nationalGalleryLondonImageUrl(img),
-        thumbnailUrl: nationalGalleryLondonImageUrl(img),
+        downloadUrl: nationalGalleryLondonImageUrl(imgFull),
+        thumbnailUrl: nationalGalleryLondonImageUrl(imgThumb),
         sourceUrl: ngObjectPageUrl(src),
       });
     }
@@ -3311,7 +3347,7 @@ async function fetchTate(term, n) {
         date: row.date,
         source: 'Tate collection (open data)',
         description: row.medium,
-        downloadUrl: tateImageTierUrl(row.thumb, 10),
+        downloadUrl: tateImageTierUrl(row.thumb, 12),
         thumbnailUrl: tateImageTierUrl(row.thumb, 9),
         sourceUrl: row.page || 'https://www.tate.org.uk/',
       });
@@ -3433,8 +3469,8 @@ function _heidelbergImgFromCanvas(canvas) {
   }
   if (!svcId) return null;
   return {
-    downloadUrl: svcId.replace(/\/$/, '') + '/full/!1200,1200/0/default.jpg',
-    thumbnailUrl: svcId.replace(/\/$/, '') + '/full/!400,400/0/default.jpg',
+    downloadUrl: svcId.replace(/\/$/, '') + '/full/max/0/default.jpg',
+    thumbnailUrl: svcId.replace(/\/$/, '') + '/full/!500,500/0/default.jpg',
     pageLabel: (canvas.label || '').trim(),
   };
 }

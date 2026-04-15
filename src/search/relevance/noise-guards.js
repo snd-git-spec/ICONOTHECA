@@ -408,6 +408,24 @@ function alchemyNoiseReject(text) {
   if (/\bthe blessed mother\b/i.test(t) && !/(alchem|chym|hermet|emblem|lapis|athanor|laboratory)/i.test(t)) return true;
   // Numismatics / medals mis-tagged
   if (/\bmarca:\s*sigla monet|reversul:|aversul:|legenda aversului\b/i.test(t)) return true;
+
+  // V&A "Barr, Flight & Barr" / "Flight & Barr" — Worcester porcelain manufacturer whose name
+  // "Flight" matches alchemical bird-flight / eagle-ascending search terms.
+  if (/\b(?:barr\s*[,&]\s*flight|flight\s*(?:&|and|\+)\s*barr|flight\s*,\s*barr)\b/i.test(t)) return true;
+
+  // V&A Victorian photographic archive — not alchemical regardless of photographer surname.
+  if (/national\s+photographic\s+record\s+and\s+survey/i.test(t)) return true;
+
+  // "stone" noise: V&A returns many items where "stone" matches only an artist surname
+  // (Stone, Benjamin Sir; Stone, H.M.; Alix Stone; Stone and Kemp; Stone, Nicholas the Elder)
+  // or a physical/geological context (stone bridge, stone curlew, stepping stones, stone font).
+  // Allow only when a genuine alchemical "stone" compound or broader alchemical vocabulary
+  // accompanies it — e.g. "philosopher's stone", "lapis philosophorum", "athanor", "alembic".
+  if (/\bstone\b/i.test(t)) {
+    var alchVocab = /alchemi|ouroboros|athanor|alembic|retort\b|rebis|nigredo|rubedo|albedo|splendor\s+solis|rosarium|atalanta\s+fugiens|\bmaier\b|khunrath|\bfludd\b|\bripley\b|paracelsus|spagyri|chymic|hermeti|transmut|philosopher.{0,4}stone|stone.{0,4}philosopher|lapis\s+philosophorum|prima\s+materia|viridarium|lambspring|aurora\s+consurgens/i;
+    if (!alchVocab.test(t)) return true;
+  }
+
   return false;
 }
 
@@ -876,6 +894,591 @@ function engravingNoiseReject(text) {
   return false;
 }
 
+// ── Antique Maps positive-signal regex ───────────────────────────────────────
+var _mapsPositiveRe = /\b(map|atlas|cartograph|portolan|mappa\s*mundi|planisphere|mercator|ortelius|blaeu|ptolem|saxton|gastaldi|coronelli|arrowsmith|senex|rocque|morden|hondius|jansson|ogilby|braun\s+hogenberg|civitates|de\s+wit|topograph|cadastr|tithe\s+map|enclosure\s+map|sea\s+chart|portolan|compass\s+rose|wind\s+rose|cartouche|terra\s+incognita|terra\s+australis|waldse[eu]m[üu]ller|waldseemul|fra\s+mauro|behaim|cantino|caverio|piri\s+reis|idrisi|cresques|catalan\s*atlas|mappa\s*mund|mappaemundi|navigation\s+chart|sea\s+atlas|globe\s+gore|planisph|nautical\s+chart|rhumb\s+line|john\s+rocque|speed\s+theatre|john\s+speed|william\s+roy|ordnance\s+survey)\b/i;
+
+// Lenient positive set for maps — broader than _mapsPositiveRe, used in the strict
+// positive requirement so legitimate but less-tagged results still pass.
+var _mapsLenientPositiveRe = new RegExp(
+  '\\b(' + [
+    // Core cartographic nouns
+    'maps?','atlas','charts?','cartograph','portolan','mappa','planisphere',
+    'planisph','mappemonde','topograph','cadastr','veduta',
+    // Named cartographers / publishers (all high-signal, rarely appear in non-map contexts)
+    'ortelius','blaeu','mercator','ptolem','saxton','ogilby','hondius',
+    'jansson','coronelli','gastaldi','arrowsmith','senex','rocque','morden',
+    'waldse','cantino','caverio','cresques','idrisi','piranesi','schedel',
+    'hogenberg','merian','braun','geographicus','bellin','ribeiro','ribero',
+    'delisle','sanson','bowen','jaillot','mortier','coronell','coronelli',
+    'tallis','kitchin','thornton','dampier','flinders',
+    // Specific cartographic phrases / features
+    'rhumb','cartouche','compass\\s+rose','wind\\s+rose',
+    'terra\\s+incognita','terra\\s+australis','sea\\s+chart','pilot\\s+book',
+    'rhumb\\s+line','nautical\\s+chart','sea\\s+atlas','ordnance\\s+survey',
+    'mappa\\s+mundi','tabula\\b','orbis\\s+terrarum',
+    // French/German/Italian map-title signals
+    // bare "carte" covers Carte D'Europe, Carte de l'Asie, Carte statistique, etc.
+    'carte\\b',
+    'plan\\s+(?:de|du|des)',
+    // English "plan of [place]" — town plans, city plans, port plans etc.
+    'plan\\s+of\\s+(?:town|city|port|harbour|harbor|parish|the\\s+(?:city|town|port|harbour|harbor))',
+    'karte\\b',
+    // Nuremberg Chronicle city views
+    'liber\\s+cronic','nuremberg\\s+chronicle',
+  ].join('|') + ')',
+  'i'
+);
+
+/**
+ * Noise guard for Antique Maps & Cartography (theme: maps).
+ *
+ * Primary defence: STRICT POSITIVE REQUIREMENT.
+ * Maps terms contain hundreds of common English words (engraved, coloured,
+ * printed, plate, chart, etc.) that match museum metadata broadly. Rather than
+ * trying to block every false-positive pattern, we require at least one clear
+ * cartographic signal in the result text. Anything without such a signal is
+ * rejected immediately, before the specific rules below are even consulted.
+ */
+function antiqueMapsNoiseReject(text) {
+  var t = (text || '').toLowerCase();
+
+  // ── STRICT POSITIVE REQUIREMENT ──────────────────────────────────────────
+  // If no cartographic signal appears in the result metadata at all, reject.
+  if (!_mapsPositiveRe.test(t) && !_mapsLenientPositiveRe.test(t)) return true;
+  // ─────────────────────────────────────────────────────────────────────────
+
+  // Photographic "carte de visite" portrait format — matched via bare "carte" in lenient positive
+  if (/\bcarte\s+de\s+visite\b/i.test(t)) return true;
+
+  // Cotton mill / textile factory photos (Lewis Hine archive etc.)
+  if (/\bcotton\s+(mill|factory|spinner|doffer|weaving|manufactur)/i.test(t) && !_mapsPositiveRe.test(t)) return true;
+  if (/\b(doffer|spinning\s+frame|mule\s+room|warping\s+machine|warp\s+beam)\b/i.test(t) && !_mapsPositiveRe.test(t)) return true;
+
+  // Modern literary / portrait photography matched on "thomas"
+  if (/\b(dylan\s+thomas|thomas\s+hardy|bill\s+brandt|egdon\s+heath)\b/i.test(t) && !_mapsPositiveRe.test(t)) return true;
+
+  // Modern town planning / ward maps (municipal lot plans, zoning)
+  if (/\bplanning\s+map\b/i.test(t) && /\b(ward|zoning|municipal|by-?law|lots?\s+are\s+outlined|streets\s+and\s+lots)\b/i.test(t)) return true;
+
+  // Acupuncture / moxa charts (Wellcome) — "chart" in title but medical, not cartographic
+  if (/\b(acu.?mox|acupuncture\s+chart|moxa\s+chart|meridian\s+channel|shaoyin|shaoyang|taiyin|taiyang|renmai|jueyin)\b/i.test(t)) return true;
+
+  // V&A Science — Thomas Kitchin as general printmaker, not the cartographer Thomas Kitchin
+  // NB: V&A data has a typo "Book fo Masks" instead of "Book of Masks"
+  if (/\bnew\s+book\b.*\bmasks\b|\bkitchin\s+stuff\b/i.test(t)) return true;
+  if (/\belizabeth\s+rowe\b/i.test(t) && /\bkitchin\b/i.test(t)) return true;
+
+  // Ottoman architecture matched on "ottoman cartography" term
+  if (/\b(mosque|tekiyeh|tekîyeh|sultan\s+selim\s+mosque|süleymaniye)\b/i.test(t) && !_mapsPositiveRe.test(t)) return true;
+
+  // War / military photographs with no cartographic signal
+  if (/\b(russo.japanese\s+war|boer\s+war|wounded\s+soldiers?\s+stretcher|hospital\s+ship.*wound)\b/i.test(t) && !_mapsPositiveRe.test(t)) return true;
+
+  // Balloon / aviation with no map signal
+  if (/\bballoon\b/i.test(t) && /\b(saladin|coxwell|templ[e]?r|meteorolog|seaford|bridport)\b/i.test(t) && !_mapsPositiveRe.test(t)) return true;
+
+  // Pilot boats and aviation training — "pilot book" is a nautical term but pilot boats are vessels
+  if (/\bpilot\s+(boat|cutter|vessel)\b/i.test(t) && !_mapsPositiveRe.test(t)) return true;
+  if (/\b(how\s+to\s+become\s+(a\s+)?.*pilot|trainee\s+pilot.*eye)\b/i.test(t) && !_mapsPositiveRe.test(t)) return true;
+  // RMG pilot vessel entries (e.g. "BOAT, PILOT RMG J7320"; "PILOT 1879 RMG J6730 lower deck plan")
+  if (/\b(boat,\s*pilot|pilot\s+rmg|rmg\s+j\d{4}|pilot\s+\d{4}\s+rmg|lower\s+deck\s+plan)\b/i.test(t) && !_mapsPositiveRe.test(t)) return true;
+
+  // Photographic city panoramas (Flickr/modern sources) — not historical engraved panoramic views
+  if (/\bpanorama\b/i.test(t) && /\b(panel\s*\d|muybridge|california\s+st\.?\s+hill|baalbec|guadalajara|zacatecas|doubles\s+exhibition\s+match|championships.*panorama|panorama.*championship)\b/i.test(t) && !_mapsPositiveRe.test(t)) return true;
+  // Brisbane 1930 photographic city view (matched via "maritime" from "atlas maritimus")
+  if (/\bbrisbane\s+city\s+hall\b/i.test(t) && !_mapsPositiveRe.test(t)) return true;
+
+  // Natural history books / bird illustrations matched via "atlas" or "chart" (Selby, etc.)
+  if (/\b(natural\s+history\s+(of\s+)?parrot|history\s+of\s+british\s+forest|parrots.*selby|selby.*parrot)\b/i.test(t) && !_mapsPositiveRe.test(t)) return true;
+
+  // Egyptian / classical bronze sculptures matched on "ancient" or place terms
+  if (/\b(isis\s+and\s+horus|horus.*bronze|ancient\s+egyptian\s+bronze)\b/i.test(t) && !_mapsPositiveRe.test(t)) return true;
+
+  // Portrait of Deliverance Mapes Waldo (MFA Boston) — "mappa" matched via stemming
+  if (/\b(deliverance\s+mapes|mapes\s+waldo)\b/i.test(t)) return true;
+
+  // Wellcome ethnographic / colonial illustrations with no map signal
+  if (/\b(gran\s+chaco|lengua\s+indians|medicine\s+man.*chaco)\b/i.test(t) && !_mapsPositiveRe.test(t)) return true;
+  if (/\b(carnival\s+at\s+cuzco|cuzco.*clyster|clyster.*cuzco)\b/i.test(t) && !_mapsPositiveRe.test(t)) return true;
+  if (/\bme-na-wa\b.*\bcreek\s+indian\b|\bcreek\s+indian\b.*\blithograph\b/i.test(t) && !_mapsPositiveRe.test(t)) return true;
+  if (/\bfeathered\s+headdress\b.*\brepresenting\s+america\b/i.test(t) && !_mapsPositiveRe.test(t)) return true;
+  if (/\bfive\s+men\s+beating\b|\bbeating\s+.*\bwomen\b.*\bethiopia\b/i.test(t) && !_mapsPositiveRe.test(t)) return true;
+
+  // Wellcome religious engravings with no map signal
+  if (/\b(three\s+kings.*ordered.*dream|saint\s+teresa.*purgatory|holy\s+family.*walk.*egypt|mary.*joseph.*egypt.*infant)\b/i.test(t) && !_mapsPositiveRe.test(t)) return true;
+
+  // Voyage of the Sable Venus (Wellcome) — matched on "voyage" / "africa" tokens
+  if (/\bsable\s+venus\b/i.test(t) && !_mapsPositiveRe.test(t)) return true;
+
+  // Bedlam / asylum illustrations matched on broad terms
+  if (/\b(bethlem|bedlam)\s+(hospital|royal\s+hospital)\b/i.test(t) && !_mapsPositiveRe.test(t)) return true;
+
+  // Engineering / sewage specifications matched on "smith" from "William Smith strata"
+  if (/\b(bazalgette|deodori[sz]ing.*sewage|manufacturing\s+manures\s+from\s+sewage)\b/i.test(t) && !_mapsPositiveRe.test(t)) return true;
+
+  // Historical battle woodcuts matched on "voyage" (e.g. "Voyage of the White King Against the Turks")
+  if (/\bvoyage\s+of\s+the\s+(white\s+king|black\s+king)\b/i.test(t) && !_mapsPositiveRe.test(t)) return true;
+
+  // KKK rally / corn scale photographs
+  if (/\b(kkk\s*rally|burning\s+cross.*rally|scale\s+of\s+tall\s+corn)\b/i.test(t) && !_mapsPositiveRe.test(t)) return true;
+
+  // I.T. Bowen's Lithographic Establishment portraits — Native American lithograph series
+  // matched via "bowen" from "Emanuel Bowen atlas"
+  if (/\bi\.?\s*t\.?\s*bowen\b|\bbowen.*lithographic|\blithographic\s+establishment.*philadelphia/i.test(t) && !_mapsPositiveRe.test(t)) return true;
+
+  // Turner "Liber Studiorum" landscape etchings — matched via "liber" from "Liber Cronicarum"
+  if (/\bliber\s+studiorum\b/i.test(t) && !_mapsPositiveRe.test(t)) return true;
+
+  // Redouté botanical prints — matched via "pierre" from "Pierre Desceliers / Pierre Mortier"
+  if (/\bpierre\s+joseph\s+red|redout[eé]\b|\bliliac[eé]es\b|\bfritillaria\b|\berica\s+fulgida\b|\bgloriosa\s+superba\b/i.test(t) && !_mapsPositiveRe.test(t)) return true;
+
+  // Lavoisier portrait by Jacques Louis David — matched via "louis" from "Louis Renard sea atlas"
+  if (/\blavoisier\b/i.test(t) && !_mapsPositiveRe.test(t)) return true;
+
+  // Military service records / congressional portraits matched on "kitchin" surname
+  if (/\bmilitary\s+service\s+record.*kitchin|kitchin.*infantry|kitchin.*enlistment|kitchin.*\bpvt\b|claude\s+kitchin\b/i.test(t) && !_mapsPositiveRe.test(t)) return true;
+
+  // Wellcome chemical analysis paper: "Terra Australis" (a New South Wales mineral, not a continent)
+  // Unconditional — the phrase "terra australis" appears in _mapsPositiveRe so bypass must be skipped
+  if (/\bearthy\s+substance.*terra\s+australis|\bsydneia\s+or\s+terra\s+australis/i.test(t)) return true;
+
+  // V&A "Untitled" jewelry / accessory / decorative objects with no cartographic signal
+  if (/\b(belt\s+clasp|pair\s+of\s+bracelets?|circus\s+mug|sepulchral\s+monument|thumb\s+ring|snuff[\s-]+bottle|fukusa|amitabha|mahabodhi\s+temple|bodhgaya|baman\s+and\s+bali)\b/i.test(t) && !_mapsPositiveRe.test(t)) return true;
+
+  return false;
+}
+
+// ── Spanish Golden Age positive-signal regex ─────────────────────────────────
+var _spanishGoldenAgePositiveRe = /\b(vel[aá]zquez|velazquez|zurbar[aá]n|zurbaran|murillo|ribera|el\s+greco|grecos?|goya|bod[eé]g[oó]n|siglo\s+de\s+oro|golden\s+age|retablo|escorial|seville|sevilla|valladolid|alcázar|alcazar|habsburg|prado|alonso\s+cano|coello|pacheco|carreño|careno|juanes|ribalta|mor[ae]les|mon[tañ]+[eé]s|gregorio\s+fern[aá]ndez|pedro\s+de\s+mena|theotok[oa]poulos|domenikos|cal[dé]ron|lope\s+de\s+vega|quevedo|cervantes|don\s+quixote|quijote|inquisici[oó]n|auto.da.f[eé]|spanish\s+baroque|spanish\s+painting|spanish\s+golden)\b/i;
+
+/**
+ * Noise guard for Spanish Golden Age (theme: spanish_golden_age).
+ * Rejects modern church photos triggered by "holy" from "Murillo Holy Family",
+ * modern geograph.org.uk photos, theatre photos matched on "spanish", etc.
+ */
+function spanishGoldenAgeNoiseReject(text) {
+  var t = (text || '').toLowerCase();
+
+  // geograph.org.uk modern landscape/architecture photos without artist signal
+  if (/geograph\.org\.uk/i.test(t) && !_spanishGoldenAgePositiveRe.test(t)) return true;
+
+  // Modern church buildings matched on "holy" or "trinity"
+  if (/\b(holy\s+trinity|church\s+of\s+the\s+holy|sacred\s+trinity|trinity\s+church|trinity\s+college|trinity\s+hall)\b/i.test(t) && !_spanishGoldenAgePositiveRe.test(t)) return true;
+
+  // Theatre/ballet/dance performance photos matched on "spanish"
+  if (/\bspanish\s+(guise|dance|dancer|costume|ballet|flamenco\s+show|folk\s+dance)\b/i.test(t) && !_spanishGoldenAgePositiveRe.test(t)) return true;
+  if (/\b(bolm|nijinsky|diaghilev)\b/i.test(t) && !_spanishGoldenAgePositiveRe.test(t)) return true;
+
+  return false;
+}
+
+// ── Impressionist art positive-signal regex ──────────────────────────────────
+var _impressionistPositiveRe = /\b(monet|renoir|degas|pissarro|sisley|manet|morisot|cassatt|caillebotte|bazille|liebermann|lieberman|s[ie]l[ei]vogt|corinth|sorolla|hassam|twachtman|sargent|kroyer|kr[øo]yer|skagen|sickert|steer|bonnard|vuillard|s[eé]rusier|toulouse.lautrec|lautrec|c[eé]zanne|van gogh|gauguin|seurat|signac|pointill|impressi[ov]|plein.air|en plein|post.impressi|nabi|synthetism|cloisonnism|argent[eu]il|giverny|nymph[eé]as)\b/i;
+
+/**
+ * Noise guard for Impressionism (theme: impressionism).
+ * Rejects modern recreational photography that matches on generic words
+ * extracted from multi-word Impressionist terms ("boating" from "Renoir
+ * luncheon boating party", "dance" from "Renoir dance city", etc.).
+ */
+function impressionismNoiseReject(text) {
+  var t = (text || '').toLowerCase();
+
+  // Always reject: modern safety campaigns, geograph geography photos, modern events
+  if (/national safe boating week/i.test(t)) return true;
+  if (/\bgeograph\.org\.uk\b/i.test(t) && !_impressionistPositiveRe.test(t)) return true;
+
+  // Reject modern boating / recreation without any impressionist signal
+  if (/\bboating\b/i.test(t) && !_impressionistPositiveRe.test(t)) {
+    if (/\b(lake|harbour|harbor|center|centre|club|week|safety|lifejacket|boat\s+harbor|model\s+boating|regent|vessel)\b/i.test(t)) return true;
+  }
+
+  // Reject modern dance venues / events without impressionist signal
+  if (/\bdance\b/i.test(t) && !_impressionistPositiveRe.test(t)) {
+    if (/\b(hall|floor|area|street\s+dance|nightclub|taipei|city\s+hall|toledo|white\s+city|postcard)\b/i.test(t)) return true;
+  }
+
+  // Reject modern event / crowd photography without impressionist signal
+  if (/\b(proclamation\s+ceremony|aquatics\s+manager|inflat[ei].*lifejacket|henderson\s+aquatics)\b/i.test(t)) return true;
+
+  return false;
+}
+
+// ── North American Indigenous noise guard ─────────────────────────────────────
+// Strict positive requirement: result must contain at least one genuine
+// Indigenous cultural signal (tribe name, art form, or cultural object).
+// Rejects European medical works, Asian sculpture, Muybridge motion studies,
+// and anything else that matches only on generic "North American" geography.
+var _northAmericanPositiveRe = new RegExp(
+  'navajo|haida|tlingit|lakota|sioux|pueblo|hopi|\\binuit\\b|yupik|tsimshian' +
+  '|kwakwaka|bella.coola|coast.salish|nuu.chah|nez.perce|blackfoot|blackfeet' +
+  '|anishinaabe|ojibwe|cherokee|apache|comanche|cheyenne|iroquois|mohawk|oneida' +
+  '|seneca|seminole|kiowa|pawnee|shoshone|mimbres|zuni|hopi|acoma|taos|san.ildefonso' +
+  '|totem.pole|kachina|beadwork|quillwork|wampum|parfleche|moccasin|chilkat' +
+  '|ledger.art|ledger.drawing|winter.count|sand.painting|dream.catcher' +
+  '|birch.?bark|birchbark|catlinite|pipestone|argillite|porcupine.quill' +
+  '|northwest.coast.formline|northwest.coast.art|plains.indian|great.plains.art' +
+  '|inuit.soapstone|inuit.ivory|inuit.walrus|inuit.print|inuit.amulet' +
+  '|pueblo.kiva|kiva.mural|potlatch|sweat.lodge|sun.dance|ghost.dance|peyote' +
+  '|native.american|american.indian|first.nations|indigenous.north.american' +
+  '|cahokia|hopewell|mound.builder|effigy.mound|serpent.mound|anasazi|chaco' +
+  '|hohokam|mogollon|fremont.rock.art|mesa.verde|canyon.de.chelly|petroglyph' +
+  '|northwest.coast|plains.buffalo|buffalo.robe|horse.stealing|ledger.book' +
+  '|pomo.basket|california.basket|medicine.wheel|vision.quest|thunderbird.totem',
+  'i'
+);
+
+function northAmericanIndigenousNoiseReject(text) {
+  if (!text) return true;
+  var t = text.toLowerCase();
+  // Must contain at least one genuine Indigenous cultural signal
+  if (!_northAmericanPositiveRe.test(t)) return true;
+  // Reject obvious European/Asian/medical false positives even if they pass the positive test
+  // (e.g. "Native American Medical Journal" could have a positive hit but be a book)
+  if (/recueil|anatomie|anatomy|anatomical|muybridge|collotype|etching by.*gamelin|nagaraja|guardstone|sri.lanka|buddhist|hindu.temple|indian.subcontinent|mughal|persian.miniature|chinese.painting|japanese.woodblock|korean.art|african.mask|pacific.island|polynesian|melanesian|aboriginal.australian/i.test(t)) return true;
+  return false;
+}
+
+// ── Animals in Art noise guard ────────────────────────────────────────────────
+// Three tiers:
+//  1. Strong unambiguous signals (bestiary, Audubon, Scythian, Bastet, etc.) → accept
+//  2. Unambiguous animal names not used as surnames (lion, elephant, etc.) → accept
+//  3. Ambiguous names (bear/fox/wolf/crane/bull etc.) → need art-medium co-occurrence
+// Rejects: "Bear Grylls", "Portrait of Lord Crane", "bull market", "Papal Bull", etc.
+
+// Tier 1: high-specificity compound/proper-noun signals
+var _animalStrongRe = /bestiary|Physiologus|Aberdeen\s+Bestiary|Rochester\s+Bestiary|Audubon|George\s+Stubbs|Rosa\s+Bonheur|Paulus\s+Potter|\bGesner\b|\bBuffon\b|\bMuybridge\b|\bMerian\b|\bHaeckel\b|John\s+Gould|Edward\s+Lear|Beatrix\s+Potter|Grandville|Lascaux|Altamira|Chauvet|cave\s+(?:painting|art)|Scythian\s+(?:animal|gold|art|style)|animal[- ]style|zoomorphic|\bfalconry\b|\bkitsune\b|\btanuki\b|\bnetsuke\b|\baquamanile\b|totem\s+(?:animal|pole)|Apis\s+bull|\bBastet\b|\bSobek\b|\bAnubis\b|Horus\s+falcon|Thoth\s+(?:ibis|baboon)|\bscarab\b|tauroctony|Minoan\s+bull|bull\s+leaping|Assyrian\s+lion|hunting\s+carpet|bird\s+of\s+paradise|\bequestrian\b|\bouroboros\b|\bfenghuang\b|\bqilin\b|\bkirin\b|\bshishi\b|\bkomainu\b|Watson\s+and\s+the\s+Shark|Copley\s+shark|Jakuchu|Maruyama\s+Okyo|Hondecoeter|Aelbert\s+Cuyp|Pieter\s+Boel|Jan\s+Fyt|D\xFCrer.{0,80}hare|hare.{0,80}D\xFCrer|D\xFCrer.{0,80}rhinoceros|rhinoceros.{0,80}D\xFCrer/i;
+
+// Tier 2: unambiguous animal names (rarely used as human surnames)
+var _animalClearRe = /\blion\b|\btiger\b|\bleopard\b|\bcheetah\b|\bjaguar\b|\bpuma\b|\bcougar\b|\blynx\b|\belephant\b|\brhinoceros\b|\bhippopotamus\b|\bpeacock\b|\bpeahen\b|\bheron\b|\bstork\b|\bibis\b|\bpelican\b|\btoucan\b|\bmacaw\b|\bparrot\b|\bcockatoo\b|\bowl\b|\bosprey\b|\bkestrel\b|\bserpent\b|\bcobra\b|\bviper\b|\bpython\b|\basp\b|\bcrocodile\b|\balligator\b|\bcaiman\b|\bchameleon\b|\bbutterfly\b|\bdragonfly\b|\bcicada\b|\blocust\b|\bdolphin\b|\bwhale\b|\boctopus\b|\bcuttlefish\b|\bwalrus\b|\bbison\b|\baurochs\b|\bmammoth\b|\bmastodon\b|\bzebra\b|\bgiraffe\b|\bgorilla\b|\bchimpanzee\b|\bdodo\b|\bnarwhal\b|\bthylacine\b|\bkangaroo\b|\bwallaby\b|\bplatypus\b|\bkoala\b|\bcamel\b|\bllama\b|\balpaca\b|\bcondor\b|\bjellyfish\b|\bscorpion\b|\bscarab\b/i;
+
+// Tier 3: ambiguous names — also used as surnames or in non-animal idioms
+var _animalAmbigRe = /\b(?:bear|wolf|fox|crane|hare|raven|crow|hawk|bull|deer|stag|cat|dog|horse|eagle|swan|dove|duck|seal)\b/i;
+
+// Art-medium terms that disambiguate ambiguous animal names
+var _artMediumForAnimalRe = /\b(?:painting|drawing|engraving|etching|print|woodcut|lithograph|watercolour|watercolor|illustration|mosaic|fresco|relief|miniature|manuscript|vase|ceramic|bronze|ivory|tapestry|embroidery|natural\s+history|album|plate|sculpture)\b/i;
+
+// Portrait/title context where ambiguous animal name is likely a surname
+var _titleContextRe = /\b(?:portrait|biography|autobiography|Lord|Lady|Sir|Mrs|Mr|Earl|Duke|Duchess|Baron|Governor|Colonel|Admiral|General|Captain|Princess?|Emperor)\b/i;
+
+function animalsInArtNoiseReject(text) {
+  if (!text) return true;
+  // Tier 1: strong signal — accept immediately
+  if (_animalStrongRe.test(text)) return false;
+  // Tier 2: unambiguous animal name present
+  if (_animalClearRe.test(text)) return false;
+  // Tier 3: ambiguous animal name — require art medium, reject title/name context
+  if (_animalAmbigRe.test(text)) {
+    if (_titleContextRe.test(text)) return true;
+    if (_artMediumForAnimalRe.test(text)) return false;
+    return true;
+  }
+  return true;
+}
+
+
+// ── Water & Maritime noise guard ─────────────────────────────────────────────
+// Risk: "water", "wave", "current", "pool", "spring" in non-maritime contexts.
+// Require at least one genuine maritime/water-art signal.
+var _waterMaritimeStrongRe = /\bseascape\b|\bmarine\s+paint|\bmaritime\b|\bnautical\b|\bharbour\b|\bharbor\b|\bnaval\b|\bshipwreck\b|\bgalleon\b|\bfrigate\b|\btrireme\b|\bgalley\b|\bdhow\b|\bgondola\b|\bNeptune\b|\bPoseidon\b|\bTriton\b|\bNereid\b|\bAmphitrite\b|\bwhaling\b|\bregatta\b|\bvan\s+de\s+Velde\b|\bAivazovsky\b|\bWinslow\s+Homer\b|\bship\s+(?:of\s+the\s+line|portrait|painting|under\s+sail)\b|\bman-of-war\b|\bsea\s+battle\b|\bnaval\s+battle\b|\bsea\s+storm\b|\bstorm\s+at\s+sea\b|\bfishing\s+(?:boat|scene|smack)\b|\bfisherman\b|\bfishermen\b|\bcoastal\s+(?:scene|landscape)\b|\bport\s+(?:scene|view)\b|\bdock\s+scene\b|\bquayside\b|\bcanal\s+(?:scene|painting|barge)\b|\bwaterfall\b|\bwaterfalls\b|\bwatermill\b|\bice\s+skaters\b|\bfrozen\s+canal\b|\bNiagara\b|\bIguazu\b|\bVictoria\s+Falls\b|\bArctic\s+(?:expedition|ice|sea)\b|\bCaptain\s+Cook\b|\bColumbus\s+(?:voyage|fleet)\b|\bAkrotiri\s+fresco\b|\bMinoan\s+ship\b|\bPhoenician\s+(?:galley|warship)\b|\bgeobukseon\b|\bMaori\s+waka\b|\bHaida\s+(?:canoe|war)\b|\bInuit\s+kayak\b|\bumiak\b|\bscrimshaw\b|\bVaruna\b|\bGanga\s+goddess\b|\bYamuna\s+goddess\b|\bSuijin\b|\bLongwang\b|\bAegir\b|\bVodyanoy\b|\bSulis\b|\bCoventina\b|\bBattle\s+of\s+Actium\b|\bBattle\s+of\s+Salamis\b|\bBattle\s+of\s+Trafalgar\b|\bBattle\s+of\s+Lepanto\b|\bSpanish\s+Armada\b|\bpearl\s+diver\b|\bpearl\s+diving\b|\bdragon\s+boat\b|\blascar\s+sailor\b/i;
+
+function waterMaritimeNoiseReject(text) {
+  if (!text) return true;
+  if (_waterMaritimeStrongRe.test(text)) return false;
+  // Accept "river scene", "lake painting" type phrases
+  if (/\b(?:river|lake|sea|ocean|coast|shore|beach|bay|harbour|harbor|port|canal|stream|brook|torrent|cascade|flood|deluge)\b/i.test(text)) {
+    if (/\b(?:painting|scene|view|landscape|engraving|print|drawing|etching|watercolour|watercolor|illustration|mosaic|fresco)\b/i.test(text)) return false;
+  }
+  return true;
+}
+
+// ── Love & Courtship noise guard ──────────────────────────────────────────────
+// Risk: "love" in book titles, metaphors, names; "heart" as anatomy; "kiss" in
+// non-romantic contexts; "beauty" in decorative arts. Require specific iconographic
+// or thematic signal.
+var _loveStrongRe = /\bVenus\b|\bCupid\b|\bEros\b|\bPsyche\b|\bAphrodite\b|\bAmor\b|\bcourtship\b|\bcourtly\s+love\b|\btroubadour\b|\bminnesinger\b|\bfêtes?\s+galantes\b|\bfetes\s+galantes\b|\bWatteau\b|\bFragonard\b|\bBoucher\b|\bArnolfini\b|\bBotticelli\s+Venus\b|\bLayla\s+Majnun\b|\bRadha\s+Krishna\b|\bTristan\s+(?:Isolde|Isolt)\b|\bLancelot\s+Guinevere\b|\bPetrarch\s+Laura\b|\bRoman\s+de\s+la\s+Rose\b|\bEndymion\b|\bSelene\b|\bHero\s+Leander\b|\bPyramus\s+Thisbe\b|\bDido\s+Aeneas\b|\bParis\s+Helen\b|\bNarcissus\s+pool\b|\bEcho\s+Narcissus\b|\bamor\s+vincit\b|\bbetrothal\b|\bbetroth\b|\bbetrothed\b|\bbridal\b|\bwedding\s+(?:feast|portrait|procession|scene)\b|\blove\s+letter\s+painting\b|\bcouple\s+(?:portrait|painting|garden|scene)\b|\blovers\s+(?:painting|embrace|scene)\b|\bcourtship\s+scene\b|\bketubah\b|\bhieros\s+gamos\b|\bIshtar\b|\bInanna\b|\bHathor\s+(?:love|goddess)\b|\bGita\s+Govinda\b|\bNayika\b|\bShakuntala\b|\bKhusraw\s+Shirin\b|\bYusuf\s+Zulaikha\b|\bHafiz\s+(?:poetry|lovers|wine)\b|\bNizami\s+love\b|\bCowherd\s+Weaving\s+Girl\b|\bNiulang\s+Zhin[uü]\b|\bTanabata\s+(?:star|lovers)\b|\bTale\s+of\s+Genji\b|\bXi\s+Xiang\s+Ji\b|\bDream\s+of\s+the\s+Red\s+Chamber\b|\bRomeo\s+(?:Juliet|and)\b|\bMidsummer\s+Night.*Dream\b|\bHayez\b|\bRodin.*Kiss\b|\bKlimt.*Kiss\b|\bFreyja\b|\bFreyr\s+Gerd\b|\bSigurd\s+Brynhild\b|\bDeirdre\s+Naoise\b|\bXochiquetzal\b|\bOsun\s+(?:Yoruba|love|goddess)\b|\bSong\s+of\s+(?:Solomon|Songs)\b|\bSponsus\s+Sponsa\b|\bRuth\s+Boaz\b|\bPygmalion\s+Galatea\b|\bserenade\b.*\b(?:window|painting|print)\b|\b(?:window|painting|print)\b.*\bserenade\b/i;
+
+function loveCourtshipNoiseReject(text) {
+  if (!text) return true;
+  if (_loveStrongRe.test(text)) return false;
+  return true;
+}
+
+// ── Games & Sports noise guard ────────────────────────────────────────────────
+// Risk: "game" as game animals or hunt quarry (overlaps Animals); "tournament"
+// as a flower show or competition; "match" as a fire-lighting tool or game;
+// "race" as a human ethnicity category. Require specific sport/contest signal.
+var _sportStrongRe = /\bjousting\b|\btournament\s+(?:scene|combat|medieval|illuminat|manuscript|armor|crowd|jousting)\b|\bjousting\s+tournament\b|\bgladi[ao]t(?:or|orial)\b|\bchariot\s+race\b|\bcircus\s+maximus\b|\bOlympic\s+games\b|\bGreek\s+(?:athlete|wrestling|runner|gymnasium)\b|\bDiscobolu[sz]\b|\bdiscus\s+thrower\b|\bpalaestra\b|\bwrestling\s+(?:ancient|Greek|vase|Egyptian|scene|match|tomb)\b|\bBeni\s+Hasan\b|\bSenet\b|\bsumo\b|\bkushti\b|\bpehlwani\b|\bMongolian\s+wrestling\b|\bnaadam\b|\bpolo\s+(?:Persian|Mughal|Tang|Chinese|painting|miniature|scene)\b|\bTang\s+dynasty\s+polo\b|\bjeu\s+de\s+paume\b|\breal\s+tennis\b|\bcricket\s+match\b|\bbattledore\b|\bshuttlecock\b|\bhorse\s+rac(?:e|ing)\b|\bEpsom\s+Derby\b|\bNewmarket\s+race\b|\bcockfight(?:ing)?\b|\bHogarth\s+cockpit\b|\bbull-baiting\b|\bbear-baiting\b|\bice\s+skat(?:e|ing|ers)\b|\bcurling\s+game\b|\barchery\s+contest\b|\byabusame\b|\bBruegel\s+(?:children|games)\b|\bchildren\s+(?:games|playing)\s+(?:painting|Bruegel)\b|\bcard\s+players\s+Caravaggio\b|\bcard\s+sharper\b|\bcheating\s+cards\b|\bGeorges\s+de\s+la\s+Tour\s+cards\b|\bgambling\s+(?:den|scene|table)\b|\bchess\s+(?:game|player|scene|medieval|painting)\b|\bShatranj\b|\bpachisi\b|\bgo\s+game\b|\bacrobat\s+(?:performer|tumbler)\b|\btightrope\s+walker\b|\bsaltimbanque\b|\bfox\s+hunt(?:ing)?\b|\bboar\s+hunt\b|\bstag\s+hunt\b|\bball\s+game\s+(?:ancient|Mesoamerican|Aztec|Maya)\b|\btlachtli\b|\bcuju\b|\bkemari\b|\blacrosse\b|\bcalcio\s+Fiorentino\b|\bHighland\s+Games\b|\bcaber\s+toss(?:ing)?\b|\bfechtbuch\b|\bregatta\b|\bprize\s+fight\b|\bbare\s+knuckle\b|\bdragon\s+boat\b|\bPunch\s+(?:and\s+)?Judy\b|\bHenry\s+Alken\b|\bJames\s+Pollard\b|\bG[eé]ricault\s+horse\b|\bRowlandson\s+(?:boxing|sport)\b|\bWest\s+African\s+wrestling\b/i;
+
+function gamesSportsNoiseReject(text) {
+  if (!text) return true;
+  if (_sportStrongRe.test(text)) return false;
+  // Accept "sporting scene", "sport painting", "athletic" with art context
+  if (/\b(?:sport|athletic|contest|competition|game\s+(?:scene|painting)|gaming\s+table|pastime)\b/i.test(text)) {
+    if (/\b(?:painting|scene|print|engraving|drawing|mosaic|fresco|vase|manuscript|miniature|illustration)\b/i.test(text)) return false;
+  }
+  return true;
+}
+
+// ── Musical Instruments noise guard ──────────────────────────────────────────
+// Ensures results genuinely depict or relate to musical instruments rather than
+// incidental word matches (e.g. "organ" as body organ, "drum" as architectural
+// column drum, "bell" as a person's surname or church bell tower).
+var _musicalInstrumentPositiveRe = new RegExp(
+  '\\bmusical\\s+instrument' +
+  '|\\blute\\b|\\blutenist\\b|\\barchlute\\b|\\btheorbo\\b|\\bchitarrone\\b' +
+  '|\\boud\\b|\\bal-oud\\b|\\bbarbat\\b' +
+  '|\\bkoto\\b|\\bbiwa\\b|\\bguqin\\b|\\bgayageum\\b|\\bkomungo\\b|\\bpipa\\b' +
+  '|\\bsitar\\b|\\bsarod\\b|\\bveena\\b|\\bvina\\b|\\btanpura\\b|\\bsarangi\\b' +
+  '|\\brebab\\b|\\brabab\\b|\\brebec\\b|\\berhu\\b|\\bmorin\\s+khuur\\b' +
+  '|\\bhurdy.gurdy\\b|\\borganistrum\\b|\\bvielle\\s+.\\s+roue\\b' +
+  '|\\bkithara\\b|\\bchelys\\b|\\bbarbiton\\b|\\bpsaltery\\b' +
+  '|\\bgayageum\\b|\\bdantranh\\b|\\bqanun\\b|\\bkanun\\b' +
+  '|\\bsaz\\b|\\bbaglama\\b|\\bbalalaika\\b|\\bdomra\\b' +
+  '|\\bvihuela\\b|\\bcittern\\b|\\borpharion\\b|\\bbandora\\b' +
+  '|\\bkora\\b|\\bngoni\\b' +
+  '|\\bgamelan\\b|\\bangklung\\b|\\branat\\b' +
+  '|\\btabla\\b|\\bmridangam\\b|\\bpakhawaj\\b|\\bdhol\\b' +
+  '|\\bdjembe\\b|\\batumpan\\b|\\bdundun\\b|\\bbat[aá]\\s+drum\\b|\\btalking\\s+drum\\b' +
+  '|\\bsistrum\\b|\\bmbira\\b|\\bkalimba\\b|\\bbalafon\\b' +
+  '|\\bshakuhachi\\b|\\bnoh\\s+flute\\b|\\bdizi\\b|\\bbansuri\\b' +
+  '|\\bshehnai\\b|\\bduduk\\b|\\bzurna\\b|\\blaune\\b|\\blauneddas\\b' +
+  '|\\bshawm\\b|\\bcrumhorn\\b|\\bchalumeau\\b|\\bbaggpipe\\b|\\bbagpipe\\b' +
+  '|\\bcornetto\\b|\\bcornett\\b|\\bsackbut\\b|\\bserpent\\s+instrument\\b' +
+  '|\\bophicleide\\b|\\bcarnyx\\b|\\blituus\\b|\\boliphant\\b|\\bshofar\\b' +
+  '|\\baulos\\b|\\btibia\\s+(?:roman|flute|instrument)\\b' +
+  '|\\bportative\\s+organ\\b|\\bpipe\\s+organ\\b|\\bpositive\\s+organ\\b' +
+  '|\\bharpsichord\\b|\\bvirginals\\b|\\bspinet\\b|\\bclavichord\\b|\\bfortepiano\\b' +
+  '|\\bviola\\s+da\\s+gamba\\b|\\bviol\\s+(?:player|consort|instrument)\\b' +
+  '|\\blira\\s+da\\s+braccio\\b|\\bkamancheh\\b|\\bkemanche\\b' +
+  '|\\bur\\s+lyre\\b|\\bbull.headed\\s+lyre\\b' +
+  '|\\bmusician\\s+playing\\b|\\blute\\s+player\\b|\\bharp\\s+player\\b' +
+  '|\\blyre\\s+player\\b|\\bkithara\\s+player\\b|\\boud\\s+player\\b' +
+  '|\\btabla\\s+player\\b|\\bkoto\\s+player\\b|\\bgamelan\\s+player\\b' +
+  '|\\bOrpheus\\s+(?:lyre|charming|playing)\\b' +
+  '|\\bApollo\\s+(?:kithara|lyre|music)\\b' +
+  '|\\bKing\\s+David\\s+harp\\b|\\bDavid\\s+playing\\s+harp\\b' +
+  '|\\bSaint\\s+Cecilia\\s+(?:playing|organ|music)\\b' +
+  '|\\bSaraswati\\s+veena\\b|\\bKrishna\\s+flute\\b' +
+  '|\\bguitarist\\b|\\bguitar\\s+player\\b|\\bguitar\\s+(?:painting|still\\s+life|engraving|print|instrument)\\b' +
+  '|\\bfifer\\b|\\bmusette\\b|\\btroubadour\\b|\\bminstrel\\b|\\bcourt\\s+musician\\b' +
+  '|\\bchitarra\\b|\\bchitarrone\\b|\\bguitarra\\b' +
+  '|\\bshamisen\\b|\\bshamishen\\b' +
+  '|\\bney\\b|\\bdarbuka\\b|\\bdaf\\s+drum\\b|\\briq\\s+(?:player|tambourine)\\b' +
+  '|\\baccordion\\b|\\bconcertina\\b|\\bmelodeon\\b' +
+  '|\\bbarrel\\s+organ\\b|\\borgan\\s+grinder\\b|\\bstreet\\s+organ\\b' +
+  '|\\bmusic\\s+box\\b|\\borchestri?on\\b|\\bplayer\\s+piano\\b' +
+  '|\\bnyckelharpa\\b|\\bdidgeridoo\\b|\\bcharango\\b' +
+  '|\\bharmonium\\b|\\bdholak\\b|\\bkanjira\\b' +
+  '|\\byangqin\\b|\\bsheng\\b|\\bhichiriki\\b|\\bdaegeum\\b' +
+  '|\\bsaung\\s+gauk\\b|\\badungu\\b|\\bshekere\\b|\\budu\\s+drum\\b' +
+  '|\\bpututu\\b|\\bzampogna\\b|\\bbiniou\\b' +
+  '|\\bbanjo\\s+(?:player|minstrel|painting|illustration)\\b' +
+  '|\\bluthier\\b|\\bviolin\\s+maker\\b|\\bharpsichord\\s+workshop\\b' +
+  '|\\ballegory\\s+of\\s+(?:hearing|music)\\b|\\bEuterpe\\b|\\bTerpsichore\\b' +
+  '|\\bDavid\\s+(?:Saul|playing|harp)\\b|\\bSaul\\s+harp\\b' +
+  '|\\bmusic\\s+lesson\\s+painting\\b|\\bmusic\\s+notation\\s+manuscript\\b' +
+  '|\\bByzantine\\s+neumes\\b|\\bplainchant\\s+notation\\b',
+  'i'
+);
+
+function musicalInstrumentsNoiseReject(text) {
+  if (!text) return true;
+  // Must have a genuine musical instrument signal
+  if (!_musicalInstrumentPositiveRe.test(text)) {
+    // Generous second check: harp, lyre, trumpet, flute as standalone terms
+    // are almost always instrument-related in museum catalogues
+    if (!/\b(harp|lyre|trumpet|flute|drum|organ)\b/i.test(text)) return true;
+    // Reject botanical "trumpet vine / trumpet creeper / trumpet flower"
+    if (/\b(trumpet|horn)\b/i.test(text) && !/\b(harp|lyre|flute|drum|organ|trumpet\s+player|playing\s+trumpet|fanfare|bugle|brass)\b/i.test(text)) {
+      if (/\b(vine|creeper|plant|botanical|flower|blossom|flora|genus|species|shrub|tree)\b/i.test(text)) return true;
+    }
+    // But if only "organ" matched, check it's not anatomical
+    if (/\b(organ)\b/i.test(text) && !/\b(lyre|harp|trumpet|flute|drum)\b/i.test(text)) {
+      if (/\b(anatomic|anatomy|body|viscera|surgical|dissect|patholog|gastric|hepatic|cardiac|renal|pulmonar|intestin)\b/i.test(text)) return true;
+    }
+    // "drum" in architectural context (drum of a column/dome)
+    if (/\b(drum)\b/i.test(text) && !/\b(lyre|harp|trumpet|flute|organ|tabla|djembe|taiko|gamelan)\b/i.test(text)) {
+      if (/\b(column|capital|dome|architrave|entablature|rotunda|corinthian|ionic|doric)\b/i.test(text)) return true;
+    }
+  }
+  return false;
+}
+
+// ── Bauhaus noise guard ───────────────────────────────────────────────────────
+// Rejects false positives caused by:
+//  - "walter" from "walter gropius design" matching "Walter Dowson" (Wellcome)
+//  - Cold-start bypass accepting unrelated V&A items (Infant Christ, Byzantine fragment, etc.)
+//  - V&A Science trade catalogs that mention modernist context loosely
+var _bauhausPositiveRe = new RegExp(
+  // "bauhaus" as prefix match catches compounds like "Bauhauswerkstätten", "Bauhausbücher"
+  '\\bbauhaus' +
+  '|\\bgropius\\b' +
+  '|\\bmoholy(?:-|\\s)nagy\\b|\\bmoholy\\b' +
+  // Schlemmer — last name unique enough
+  '|\\bschlemmer\\b' +
+  // Bayer — match in either "Herbert Bayer" or "Bayer, Herbert" order
+  '|\\bherbert\\s+bayer\\b|\\bbayer[,\\s]+herbert\\b' +
+  '|\\bgunta\\s+st[öo][lt]zl\\b|\\bst[öo][lt]zl\\b' +
+  '|\\bjoost\\s+schmidt\\b' +
+  '|\\blyonel\\s+feininger\\b|\\bfeininger\\b' +
+  '|\\bjohannes\\s+itten\\b|\\bitten\\b' +
+  '|\\bmarcel\\s+breuer\\b|\\bbreuer[,\\s]+marcel\\b' +
+  // Albers — match in either "Josef Albers" or "Albers, Josef" / "Albers Josef" order
+  '|\\bjose[f]?\\s+albers\\b|\\banni\\s+albers\\b' +
+  '|\\balbers[,\\s]+(?:josef|anni)\\b' +
+  '|\\bwassily\\s+(?:chair|tuoli|sessel)\\b' +
+  '|\\bkandinsky\\b' +
+  '|\\bwalter\\s+gropius\\b' +
+  '|\\bmies\\s+van\\s+der\\s+rohe\\b' +
+  '|\\bnew\\s+bauhaus\\b' +
+  '|\\bvkhutemas\\b' +
+  '|\\bdessau\\b' +
+  '|\\bweimar\\s+(?:school|republic|period|bauhaus)\\b' +
+  // De Stijl figures closely associated with Bauhaus
+  '|\\bmondrian\\b|\\btheo\\s+van\\s+doesburg\\b|\\bdoesburg\\b' +
+  '|\\bmarianne\\s+brandt\\b' +
+  '|\\bwilhelm\\s+wagenfeld\\b' +
+  '|\\bxanti\\s+schawinsky\\b' +
+  '|\\bmax\\s+bill\\b',
+  'i'
+);
+
+function bauhausNoiseReject(text) {
+  if (!text) return true;
+  // Must contain at least one genuine Bauhaus cultural signal
+  if (!_bauhausPositiveRe.test(text)) return true;
+  // Reject obvious non-Bauhaus content even if a Bauhaus name appears incidentally
+  // (e.g. Wellcome labs named after "Walter Dowson" rather than Walter Gropius)
+  if (/\bphysiological\s+research\b|\bwellcome\s+(?:laborator|research)\b/i.test(text)) return true;
+  // Reject pre-20th century paintings/objects with no genuine Bauhaus connection
+  // (Italian Baroque, Byzantine, Dutch Golden Age, etc.)
+  if (/\b(baroque|byzantine|romanesque|gothic|renaissance)\b/i.test(text) &&
+      !_bauhausPositiveRe.test(text)) return true;
+  // Reject purely industrial trade catalogs unrelated to Bauhaus design theory
+  if (/\b(?:copper\s+tubing|gas\s+(?:company|light|coke)|neon\s+sign|hosiery|trade\s+catalogue|trade\s+literature)\b/i.test(text) &&
+      !/\bbauhaus\b/i.test(text)) return true;
+  return false;
+}
+
+// ── Korean Art & Buddhism noise guard ────────────────────────────────────────
+var _koreanPositiveRe = new RegExp(
+  '\\b(korean|goryeo|joseon|silla|baekje|goguryeo|buncheong|celadon.*korea|korean celadon' +
+  '|minhwa|dancheong|haeinsa|tripitaka|bulguksa|moon.jar|white.porcelain.*korea' +
+  '|korean.lacquer|bojagi|pojagi|chaekgeori|kwanhakdo|dansaekhwa|sipjangsaeng' +
+  '|magpie.*tiger|tiger.*korean|pansori|hanji|seokguram|donguibogam' +
+  '|goryeo.*paint|joseon.*paint|korean.*paint|korean.*print|korean.*buddhist' +
+  '|buddhist.*korea|korean.shamani|minjung|kimchi|hanbok|hangeul|hangul' +
+  '|wonhyo|hyewon|danwon|joseon.dynasty|goryeo.dynasty|korea)\\b',
+  'i'
+);
+
+function koreanArtNoiseReject(text) {
+  if (!text) return true;
+  // Enforce strict positive requirement: at least one genuine Korean cultural signal
+  if (!_koreanPositiveRe.test(text)) return true;
+  // Reject obvious non-Korean content even if a Korean term somehow appears
+  if (/\b(european|flemish|italian|french|german|dutch|spanish|british|american)\b/i.test(text) &&
+      !_koreanPositiveRe.test(text)) return true;
+  return false;
+}
+
+// ── Mughal & Indian Miniature noise guard ─────────────────────────────────────
+var _mughalPositiveRe = new RegExp(
+  '\\b(mughal|akbar|jahangir|shah.jahan|aurangzeb|babur|humayun|rajput|deccani|pahari' +
+  '|akbarnama|padshahnama|baburnama|hamzanama|tutinama|ragamala' +
+  '|krishna.*radha|radha.*krishna|gita.govinda|bhagavata.purana' +
+  '|ramayana.*miniature|mahabharata.*miniature|mughal.*court|mughal.*painting' +
+  '|mughal.*manuscript|mughal.*album|rajput.*painting|deccani.*painting' +
+  '|pahari.*painting|kishangarh|basohli|kangra|bundi|mewar|bikaner' +
+  '|jaipur.*miniature|indian.*miniature|persian.*miniature|safavid.*miniature' +
+  '|fatehpur.sikri|taj.mahal|red.fort.*mughal|zenana|india.*manuscript' +
+  '|mughal.*jewel|mughal.*textile|mughal.*carpet|subcontinent.*art' +
+  '|indian.court.paint|miniature.india|miniature.*india|india.*miniature)\\b',
+  'i'
+);
+
+function mughalArtNoiseReject(text) {
+  if (!text) return true;
+  // Enforce strict positive requirement: at least one genuine Mughal/Indian miniature signal
+  if (!_mughalPositiveRe.test(text)) return true;
+  // Reject European decorative drawings, carriages, furniture designs, etc.
+  if (/\b(brewster|giulio.romano|le.barbier|percier|preissler|stanton|forrester|ware)\b/i.test(text)) return true;
+  if (/\b(omnibus|landaulet|landau|clarence|wagonette|carriage.*design|design.*carriage)\b/i.test(text)) return true;
+  if (/\b(alsatian|european|flemish|french.*design|german.*design|italian.*design|british.*design)\b/i.test(text) &&
+      !_mughalPositiveRe.test(text)) return true;
+  return false;
+}
+
+// ── Central Asian & Gandharan noise guard ────────────────────────────────────
+var _centralAsianPositiveRe = new RegExp(
+  '\\b(gandharan|gandhara|sogdian|bactrian|kushan|samarkand|bukhara|timurid' +
+  '|dunhuang|silk.road|kizil|bezeklik|kumtura|penjikent|pendjikent|transoxiana' +
+  '|fergana|khotan|afrasiab|parthian|seleucid|greco.bactrian|kushano.sasanian' +
+  '|mogao|manichaean|uzbekistan|tajikistan|kyrgyzstan|kazakhstan|turkmenistan' +
+  '|khwarezm|afghanistan.*art|central.asian|bactria|oxus.treasure|tillya.tepe' +
+  '|ai.khanoum|merv|chorasmian|surkh.kotal|hadda|kushan.*buddha|gandhara.*buddha' +
+  '|gandhara.*sculpture|indo.greek|greco.roman.*india|silk.road.art' +
+  '|central.asian.bronze|nomadic.central|steppe.central)\\b',
+  'i'
+);
+
+function centralAsianNoiseReject(text) {
+  if (!text) return true;
+  // Enforce strict positive requirement
+  if (!_centralAsianPositiveRe.test(text)) return true;
+  return false;
+}
+
+// ── Japanese Woodblock & Art noise guard ─────────────────────────────────────
+var _japaneseArtPositiveRe = new RegExp(
+  '\\b(ukiyo-e|ukiyo|woodblock|hokusai|hiroshige|kuniyoshi|yoshitoshi|utamaro' +
+  '|surimono|nishiki-e|bijin|shunga|ehon|yokai|kabuki|utagawa|kitagawa' +
+  '|katsushika|rinpa|yamato-e|emaki|genji|murasaki|heian.*japan|kamakura.*japan' +
+  '|muromachi.*japan|edo.*japan|edo.*period|meiji.*japan|meiji.*period' +
+  '|samurai.*paint|ukiyoe|japanese.*woodblock|japanese.*print|japanese.*ink' +
+  '|japanese.*screen|japanese.*lacquer|japanese.*scroll|japanese.*netsuke' +
+  '|japanese.*calligraphy|japan.*museum|japanese.art|kano.school' +
+  '|tosa.school|kano.*paint|rinpa.*paint|yamato.*paint|japan.*paint' +
+  '|japan.*draw|japan.*wood|japan.*cut|japan.*illust)\\b',
+  'i'
+);
+
+function japaneseArtNoiseReject(text) {
+  if (!text) return true;
+  // Enforce strict positive requirement: at least one genuine Japanese art signal
+  if (!_japaneseArtPositiveRe.test(text)) return true;
+  // Reject Pacific Island / Oceanic artefacts that slip in via material words like "wood"
+  if (/\b(maori|polynesian|melanesian|micronesian|oceanic|pacific.island|tahitian|tongan|samoan|fijian|hawaiian.*feather|hawaiian.*cloak|tapa.cloth|barkcloth.*pacific)\b/i.test(text)) return true;
+  // Reject ancient Egyptian / Near Eastern items that match on unrelated signal
+  if (/\b(egyptian|mesopotamian|assyrian|sumerian|akkadian|limestone.*egypt|egypt.*limestone|solar.hymn.*egypt|egypt.*hymn)\b/i.test(text) &&
+      !_japaneseArtPositiveRe.test(text)) return true;
+  return false;
+}
+
+// ── Shinto & Japanese Sacred noise guard ─────────────────────────────────────
+var _shintoPositiveRe = new RegExp(
+  '\\b(shinto|kami|torii|amaterasu|susanoo|izanagi|izanami|kojiki|nihon.shoki' +
+  '|miko|kagura|mikoshi|matsuri.*japan|japanese.*shrine|shrine.*japan' +
+  '|inari.*fox|fox.*inari|tengu.*japan|oni.*japan|japanese.*deity|japanese.*sacred' +
+  '|japan.*sacred|ema.*votive|shimenawa|omamori|ofuda|harae|misogi|norito' +
+  '|honden|haiden|torii.gate|ise.jingu|izumo|fushimi.inari|shinto.*ritual' +
+  '|shinto.*shrine|shinto.*sculpture|shinto.*paint|yamabushi|honji.suijaku' +
+  '|raigo|mandala.*japan|japan.*mandala|japanese.sacred|japan.*sacred' +
+  '|japanese.*festival.*shrine|shrine.*festival.*japan)\\b',
+  'i'
+);
+
+function shintoNoiseReject(text) {
+  if (!text) return true;
+  // Enforce strict positive requirement: at least one genuine Shinto/Japanese sacred signal
+  if (!_shintoPositiveRe.test(text)) return true;
+  // Reject unrelated deities / goddess figures from other traditions
+  if (/\b(diana|minerva|venus|athena|artemis|luna.*roman|roman.*luna|greek.*goddess|roman.*goddess|mesopotamian|assyrian|winged.*deity|deity.*winged)\b/i.test(text) &&
+      !_shintoPositiveRe.test(text)) return true;
+  return false;
+}
+
 module.exports = {
   astrologyNoiseReject,
   churchOfSatanNoiseReject,
@@ -899,4 +1502,19 @@ module.exports = {
   jewishManuscriptsNoiseReject,
   medievalGothicNoiseReject,
   byzantineOrthodoxNoiseReject,
+  impressionismNoiseReject,
+  spanishGoldenAgeNoiseReject,
+  antiqueMapsNoiseReject,
+  northAmericanIndigenousNoiseReject,
+  waterMaritimeNoiseReject,
+  loveCourtshipNoiseReject,
+  gamesSportsNoiseReject,
+  musicalInstrumentsNoiseReject,
+  animalsInArtNoiseReject,
+  bauhausNoiseReject,
+  koreanArtNoiseReject,
+  mughalArtNoiseReject,
+  centralAsianNoiseReject,
+  japaneseArtNoiseReject,
+  shintoNoiseReject,
 };

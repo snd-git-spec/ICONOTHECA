@@ -73,9 +73,6 @@ const MERGE_INTO = {
   melanesian_expanded:     'melanesian',
   polynesian_expanded:     'polynesian',
 
-  // ── Art Historical / Ritual _expanded duplicates ─────────────────────────
-  video_art_expanded:      'video_art',
-
   // ── Regional folk magic → European Folk Magic umbrella ──────────────────
   witchcraft_italian:          'european_folk_magic',
   witchcraft_spanish:          'european_folk_magic',
@@ -291,8 +288,8 @@ const MERGE_INTO = {
   // ── Ritual / media thin themes → adjacent parents ────────────────────────
   sound_art:                   'performance_art',
   surrealist_film:             'surrealism_expanded',
-  experimental_film:           'video_art',
-  animation:                   'video_art',
+  experimental_film:           'performance_art',
+  animation:                   'performance_art',
 
   // ── Islamic regional art → single Islamic Art parent ─────────────────────
   ottoman_art:                 'islamic',

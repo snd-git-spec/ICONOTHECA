@@ -20,6 +20,7 @@ const {
   freemasonryNoiseReject,
   witchcraftNoiseReject,
   hermeticNoiseReject,
+  alchemyNoiseReject,
   calimaNoiseReject,
   ancientEgyptNoiseReject,
   ancientGreekNoiseReject,
@@ -28,6 +29,19 @@ const {
   slavicPreChristianNoiseReject,
   norseMythologyNoiseReject,
   engravingNoiseReject,
+  antiqueMapsNoiseReject,
+  northAmericanIndigenousNoiseReject,
+  waterMaritimeNoiseReject,
+  loveCourtshipNoiseReject,
+  gamesSportsNoiseReject,
+  musicalInstrumentsNoiseReject,
+  animalsInArtNoiseReject,
+  bauhausNoiseReject,
+  koreanArtNoiseReject,
+  mughalArtNoiseReject,
+  centralAsianNoiseReject,
+  japaneseArtNoiseReject,
+  shintoNoiseReject,
 } = require('../relevance');
 
 /**
@@ -42,9 +56,24 @@ var ASTRO_SKIP_REL_QUERY_RE = /\b(astrolog|zodiac|horoscope|planisphere|astrolab
  * bypassing relevance entirely risks admitting unrelated rows (e.g. China missionary
  * records matching a Micronesian Art search during desperate-fill phases).
  */
+// Themes that must always have their MUST_MATCH regex applied, even during the
+// zero-pool cold-start bypass (zeroPoolRelevanceBypass + skipRelevance=true).
+// Without this, an empty pool allows completely unrelated Met results through
+// (e.g. European photogravures accepted for "Korean Art & Buddhism" because the
+// pool was empty and no token match was enforced against MUST_MATCH terms).
 var PACIFIC_MUST_MATCH_THEMES = new Set([
+  // Pacific / Oceanic (original entries)
   'polynesian','melanesian','aboriginal','micronesian',
   'polynesian_pacific','aboriginal_pacific',
+  // Asian cultural themes equally vulnerable to cold-start garbage acceptance
+  'korean','mughal','central_asian','japanese','shinto',
+  'chinese_art','chinese','tibetan','mongolian',
+  // Art movements with very specific vocabulary that should always enforce MUST_MATCH
+  'bauhaus',
+  // Alchemy: V&A tags many unrelated items (Victorian photos, porcelain) with an "Alchemy" subject
+  // category. Without MUST_MATCH enforcement during cold-start bypass, every such item is accepted
+  // because ultraFocus single-theme searches use p1SkipRel=true (relaxed relevance for throughput).
+  'alchemy',
 ]);
 
 /**
@@ -84,6 +113,29 @@ var BYPASS_SKIP_TOKENS = new Set([
   // Ultra-common English function words that slip through the ≥4 char filter
   'that','this','with','from','into','onto','over','back','also','just',
   'have','been','were','they','them','then','than','when','what','which',
+  // ── Art format / museum department words ─────────────────────────────────
+  // These appear in virtually every Met/V&A artwork record (medium field or
+  // department/classification) and must never serve as the sole match token.
+  // "mughal & indian miniature drawing technical rendering" → "drawing" matched
+  //   any Met item whose classification includes "Drawings".
+  // "kizil cave painting" → "painting" matched any item in "Paintings" dept.
+  // "hiroshige print" → "print" matched any item in "Prints" dept.
+  'painting','paintings','drawing','drawings','print','prints',
+  'portrait','portraits','sculpture','sculptures','photograph','photographs',
+  'illustration','illustrations','watercolor','watercolour','watercolors','watercolours',
+  'etching','etchings','engraving','engravings','lithograph','lithographs',
+  'painted','printed','carved','drawn','gilded',
+  // ── Generic spiritual / mythological terms ────────────────────────────────
+  // "japanese deity painting" → "deity" matched "Winged deity" (Mesopotamian bronze).
+  // "amaterasu sun goddess" → "goddess" matched "The Goddess Diana" (Jonghelinck).
+  'deity','deities','goddess','ritual','sacred','divine','spirit','spirits',
+  // ── Museum metadata boilerplate ───────────────────────────────────────────
+  // Already in ANCHOR_GENERIC (isRelevant path) but were missing from skipRelevance
+  // bypass filter, allowing "exhibition"/"permanent"/"collection" tokens from
+  // AI-generated Korean/Mughal terms to match any Met catalog record.
+  'exhibition','permanent','collection','historical','archival','technique',
+  'scholarly','cultural','rendering','analysis','interpretation','attribution',
+  'conservation','restoration','manuscript','document','catalog','record',
 ]);
 var ASTRO_SKIP_REL_BLOB_RE = /\b(astrolog|zodiac|horoscope|planisphere|astrolab|uranomet|genitur|firmament|nakshatr|melothes|chart|diagram|atlas|manuscript|globe|celestial|constellation|calendar|wheel|thangka|folio|plate|engrav|woodcut|stipple|lunar|solar|ephemer|tetrabiblos|almagest)\b/i;
 
@@ -191,11 +243,29 @@ function passesMultiArchiveRelevance(w, themeKey, term, skipRelevance, bulkRecal
         if (!_pacRe.test(_pacTxt)) return false;
       }
     }
-    // Even during cold-start bypass, run noise guards for themes where Flickr
-    // returns high volumes of clearly-unrelated archive photographs.
+    // Even during cold-start bypass, run noise guards for themes where APIs
+    // return high volumes of clearly-unrelated content.
     if (themeKey === 'engraving') {
       var _engTxt = rowCombinedText(w);
       if (engravingNoiseReject(_engTxt)) return false;
+    }
+    // Asian cultural themes: enforce noise guard even during cold-start bypass so that
+    // a MUST_MATCH match on a broad term (e.g. "india", "japan") doesn't flood the pool
+    // with unrelated Met Drawings/Paintings/Prints department results.
+    if (PACIFIC_MUST_MATCH_THEMES.has(themeKey)) {
+      var _asianTxt = rowCombinedText(w);
+      if (themeKey === 'mughal' && mughalArtNoiseReject(_asianTxt)) return false;
+      if (themeKey === 'korean' && koreanArtNoiseReject(_asianTxt)) return false;
+      if (themeKey === 'central_asian' && centralAsianNoiseReject(_asianTxt)) return false;
+      if (themeKey === 'japanese' && japaneseArtNoiseReject(_asianTxt)) return false;
+      if (themeKey === 'shinto' && shintoNoiseReject(_asianTxt)) return false;
+      if (themeKey === 'bauhaus' && bauhausNoiseReject(_asianTxt)) return false;
+      if (themeKey === 'musical_instruments' && musicalInstrumentsNoiseReject(_asianTxt)) return false;
+      if (themeKey === 'water_maritime' && waterMaritimeNoiseReject(_asianTxt)) return false;
+      if (themeKey === 'love_courtship' && loveCourtshipNoiseReject(_asianTxt)) return false;
+      if (themeKey === 'games_sports' && gamesSportsNoiseReject(_asianTxt)) return false;
+      if (themeKey === 'animals_in_art' && animalsInArtNoiseReject(_asianTxt)) return false;
+      if (themeKey === 'alchemy' && alchemyNoiseReject(_asianTxt)) return false;
     }
     return true;
   }
@@ -227,6 +297,27 @@ function passesMultiArchiveRelevance(w, themeKey, term, skipRelevance, bulkRecal
         // Defer to stricter bridge/isRelevant checks instead of accepting on a plain token hit.
         if (themeKey === 'grimoires') break;
         if (themeKey === 'engraving' && engravingNoiseReject(combPlain)) break;
+        // Maps terms contain many common words (voyage, carte, atlas, plan, chart...) that appear
+        // in all kinds of museum content.  Always run the full noise guard (which enforces a strict
+        // positive cartographic-signal requirement) before accepting on a token hit.
+        if (themeKey === 'maps' && antiqueMapsNoiseReject(combPlain)) break;
+        // North American Indigenous: reject anything lacking a genuine Indigenous cultural signal
+        // before accepting on a token hit (prevents Wellcome anatomy/Muybridge matches).
+        if (themeKey === 'north_american' && northAmericanIndigenousNoiseReject(combPlain)) break;
+        // Asian cultural themes: enforce positive signal requirement on every token hit to
+        // prevent generic Met "Drawings"/"Paintings"/"Prints" results leaking in via broad terms.
+        if (themeKey === 'korean' && koreanArtNoiseReject(combPlain)) break;
+        if (themeKey === 'mughal' && mughalArtNoiseReject(combPlain)) break;
+        if (themeKey === 'central_asian' && centralAsianNoiseReject(combPlain)) break;
+        if (themeKey === 'japanese' && japaneseArtNoiseReject(combPlain)) break;
+        if (themeKey === 'shinto' && shintoNoiseReject(combPlain)) break;
+        if (themeKey === 'bauhaus' && bauhausNoiseReject(combPlain)) break;
+        if (themeKey === 'musical_instruments' && musicalInstrumentsNoiseReject(combPlain)) break;
+        if (themeKey === 'water_maritime' && waterMaritimeNoiseReject(combPlain)) break;
+        if (themeKey === 'love_courtship' && loveCourtshipNoiseReject(combPlain)) break;
+        if (themeKey === 'games_sports' && gamesSportsNoiseReject(combPlain)) break;
+        if (themeKey === 'animals_in_art' && animalsInArtNoiseReject(combPlain)) break;
+        if (themeKey === 'alchemy' && alchemyNoiseReject(combPlain)) break;
         return true;
       }
     }

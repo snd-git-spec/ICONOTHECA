@@ -333,6 +333,17 @@ class SearchBudget {
     if (!snap || count == null) return false;
     var uxMs = this._uxHardEnd - this._searchT0;
     var asmFloor = Math.max(12, Math.ceil(count * 0.45));
+    // Critically thin pool (≤28% of target) beyond the first-wave grace period: stop deferring so
+    // stagnation can fire quickly. Without this, `allowMoreApiWork`'s criticalThin+beyondGrace path
+    // would set stagnationOk=true but then this method would override it to false — user saw
+    // 33s with pool 2 on a 25-theme search that should have terminated at ~25s.
+    var critThinCeil = Math.max(10, Math.floor(count * 0.28));
+    if (snap.tb <= critThinCeil && elapsedMs >= 20000) return false;
+    // Do not defer for the full 90–110s UX window when the pool is stuck at a small fraction of `count`
+    // (MUST_MATCH / sparse APIs → tens of seconds of empty timedQuery). Let stagnation fire so the run
+    // ends with whatever rows exist instead of burning ~78s at pool≈7 (user report).
+    var thinCeil = Math.max(18, Math.min(count, Math.floor(count * 0.42)));
+    if (snap.tb < count && elapsedMs >= 40000 && snap.tb < thinCeil) return false;
     // While total bucket rows are still short of the grid target, defer stagnation for the whole UX window.
     // Previous logic used uxMs-5s and few-multi branches that disabled defer after ~14–40s — stagnation then
     // killed scheduling with pool≪count (user: 6 rows @ 45s).

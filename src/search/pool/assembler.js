@@ -606,7 +606,8 @@ class PoolAssembler {
 
   /**
    * Deterministic, diversity-light slice for SSE when `assembleResults` is still empty (edge cases).
-   * Sorted source keys, row order within bucket, URL-fingerprint dedupe — stable across calls for thin pools.
+   * Round-robin across record sources (not “all of A then all of B”) so early stream/backfill matches
+   * assembly’s cross-museum mix. URL-fingerprint dedupe — stable for a fixed bucket snapshot.
    */
   flatPreviewRows(max) {
     max = Math.max(0, Math.floor(Number(max) || 0));
@@ -628,19 +629,37 @@ class PoolAssembler {
     var out = [];
     var seenF = Object.create(null);
     var nop = 0;
-    for (var si = 0; si < srcKeys.length && out.length < max; si++) {
-      var arr = buckets[srcKeys[si]];
-      for (var bi = 0; bi < arr.length && out.length < max; bi++) {
-        var w = arr[bi];
-        if (!w) continue;
-        var k = fk(w);
-        if (!k) {
-          k = 'nop::' + String(srcKeys[si]) + '::' + bi + '::' + String(nop++);
+    var ptrs = {};
+    var ski;
+    for (ski = 0; ski < srcKeys.length; ski++) {
+      ptrs[srcKeys[ski]] = 0;
+    }
+    var guard = 0;
+    var guardMax = max * (srcKeys.length + 4) * 4;
+    while (out.length < max && guard < guardMax) {
+      guard++;
+      var progressed = false;
+      for (var ri = 0; ri < srcKeys.length && out.length < max; ri++) {
+        var sk = srcKeys[ri];
+        var arr = buckets[sk];
+        var pi = ptrs[sk] || 0;
+        while (pi < arr.length) {
+          var w = arr[pi];
+          pi++;
+          ptrs[sk] = pi;
+          if (!w) continue;
+          var k = fk(w);
+          if (!k) {
+            k = 'nop::' + String(sk) + '::' + String(pi) + '::' + String(nop++);
+          }
+          if (seenF[k]) continue;
+          seenF[k] = true;
+          out.push(w);
+          progressed = true;
+          break;
         }
-        if (seenF[k]) continue;
-        seenF[k] = true;
-        out.push(w);
       }
+      if (!progressed) break;
     }
     return out;
   }

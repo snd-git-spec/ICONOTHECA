@@ -19,6 +19,13 @@ const AUTHORITATIVE_EXTENDED_KEYS = new Set([
   'melanesian',
   'aboriginal',
   'micronesian',
+  // Veduta & Cosmological — rewrites stripped the X/veduta anti-pattern junk
+  'veduta',
+  'cosmological_diagrams',
+  // Heraldry — major rewrite replaced boilerplate with real content
+  'heraldry',
+  // Maps — maps.json had 70/80 AI junk terms causing broad false positives
+  'maps',
 ]);
 
 module.exports = { AUTHORITATIVE_EXTENDED_KEYS };

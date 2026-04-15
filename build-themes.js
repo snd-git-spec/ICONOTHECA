@@ -428,7 +428,7 @@ select:hover,select:focus{border-color:var(--gold2)}
 .card{background:var(--black2);display:flex;flex-direction:column;animation:fadeUp .4s ease both;border:1px solid transparent;transition:border-color .2s}
 .card:hover{border-color:var(--goldrule)}
 @keyframes fadeUp{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
-.cimg{width:100%;aspect-ratio:4/3;overflow:hidden;background:var(--black3)}
+.cimg{width:100%;aspect-ratio:4/3;overflow:hidden;background:var(--black3);position:relative}
 .cimg img{width:100%;height:100%;object-fit:cover;display:block;transition:transform .5s ease;cursor:pointer}
 .card:hover .cimg img{transform:scale(1.03)}
 .cimg-ph{width:100%;height:100%;display:flex;align-items:center;justify-content:center;color:var(--goldrule);font-size:28px}
@@ -495,10 +495,30 @@ select:hover,select:focus{border-color:var(--gold2)}
 .coll-item-remove{position:absolute;top:4px;right:4px;background:rgba(10,9,8,0.8);border:none;color:var(--parch3);width:20px;height:20px;cursor:pointer;font-size:12px;display:flex;align-items:center;justify-content:center;opacity:0;transition:opacity .15s}
 .coll-item:hover .coll-item-remove{opacity:1}
 .coll-empty{grid-column:1/-1;text-align:center;color:var(--parch3);font-style:italic;font-size:14px;padding:40px 0}
+/* back to top (logo) — left side so it does not cover Collection (bottom-right) */
+.scroll-top-btn{
+  position:fixed;left:24px;bottom:24px;z-index:1490;
+  width:56px;height:56px;padding:0;margin:0;
+  border:1px solid var(--goldrule);border-radius:50%;
+  background:var(--black2);cursor:pointer;
+  box-shadow:0 4px 20px rgba(0,0,0,.35);
+  display:flex;align-items:center;justify-content:center;
+  opacity:0;visibility:hidden;pointer-events:none;
+  transform:translateY(10px);
+  transition:opacity .28s ease,visibility .28s,transform .28s ease,border-color .15s,box-shadow .15s;
+}
+.scroll-top-btn.scroll-top-btn--visible{opacity:1;visibility:visible;pointer-events:auto;transform:translateY(0)}
+.scroll-top-btn:hover{border-color:var(--gold2);box-shadow:0 6px 24px rgba(0,0,0,.45)}
+.scroll-top-btn:focus-visible{outline:2px solid var(--gold2);outline-offset:3px}
+.scroll-top-btn img{width:34px;height:auto;display:block;opacity:.95}
+@media(max-width:600px){
+  .scroll-top-btn{left:14px;bottom:14px;width:48px;height:48px}
+  .scroll-top-btn img{width:28px}
+}
 /* curated mood bundles */
 .discover-mood{margin-top:4px;padding-top:14px;border-top:1px solid var(--goldrule)}
 .discover-mood-hint{font-family:'Cormorant Garamond',serif;font-size:11px;color:var(--parch3);line-height:1.45;margin:0 0 12px;letter-spacing:.02em}
-#bundlesRow{width:100%;margin-bottom:8px;background:var(--black3);border:1px solid var(--goldrule);color:var(--parch2);font-family:'Cormorant Garamond',serif;font-size:13px;padding:7px 10px;cursor:pointer;border-radius:1px}
+#bundlesRow{margin-bottom:8px}
 .daily-discovery-btn{width:100%;padding:10px 14px;margin-top:2px;background:transparent;border:1px solid var(--goldrule);color:var(--parch3);font-family:'Cormorant SC',serif;font-size:9px;letter-spacing:.2em;cursor:pointer;transition:all .15s;border-radius:1px}
 .daily-discovery-btn:hover{border-color:var(--gold2);color:var(--parch);background:var(--goldfaint)}
 /* toolbar */
@@ -556,6 +576,30 @@ select:hover,select:focus{border-color:var(--gold2)}
   .mosaic-skeleton::after{animation:none;opacity:.45;transform:none}
 }
 .mosaic-error{text-align:center;color:var(--parch3);font-style:italic;margin-top:12px;max-width:40em}
+/* Search-grid loading skeleton — card-shaped: animated image area + text lines */
+.card-skeleton{background:var(--black2);border:1px solid rgba(184,150,46,.12);display:flex;flex-direction:column;pointer-events:none;user-select:none}
+.card-skeleton .csk-img{width:100%;aspect-ratio:4/3;position:relative;overflow:hidden;background:radial-gradient(ellipse 85% 85% at 50% 50%,rgba(28,22,38,.95) 0%,var(--black3) 72%)}
+.card-skeleton .csk-img::before{
+  content:'';position:absolute;left:50%;top:50%;
+  width:220%;aspect-ratio:1;z-index:0;
+  background:conic-gradient(from 0deg at 50% 50%,transparent 0deg,rgba(200,170,120,.04) 55deg,rgba(230,210,150,.14) 110deg,rgba(160,120,200,.06) 200deg,transparent 300deg,transparent 360deg);
+  animation:cskSkelTurn 14s linear infinite;pointer-events:none;
+}
+@keyframes cskSkelTurn{
+  from{transform:translate(-50%,-50%) rotate(0deg)}
+  to{transform:translate(-50%,-50%) rotate(360deg)}
+}
+.card-skeleton .csk-img::after{
+  content:'';position:absolute;inset:0;z-index:1;
+  background:radial-gradient(ellipse 50% 50% at 50% 50%,rgba(255,235,190,.22) 0%,rgba(184,150,70,.06) 35%,transparent 70%);
+  animation:mosaicSkelAura 3.2s ease-in-out infinite;will-change:transform,opacity;
+}
+.card-skeleton .csk-body{padding:14px 16px 16px;display:flex;flex-direction:column;gap:8px}
+.card-skeleton .csk-line{height:8px;border-radius:3px;background:rgba(184,150,46,.18);animation:cskLinePulse 2.2s ease-in-out infinite}
+.card-skeleton .csk-line.w40{width:40%}.card-skeleton .csk-line.w70{width:70%}.card-skeleton .csk-line.w55{width:55%}.card-skeleton .csk-line.w30{width:30%}
+.card-skeleton .csk-line:nth-child(2){animation-delay:.3s}.card-skeleton .csk-line:nth-child(3){animation-delay:.6s;margin-top:4px}.card-skeleton .csk-line:nth-child(4){animation-delay:.9s}
+@keyframes cskLinePulse{0%,100%{opacity:.35}50%{opacity:.75}}
+@media(prefers-reduced-motion:reduce){.card-skeleton .csk-img::before,.card-skeleton .csk-img::after{animation:none;opacity:.35}.card-skeleton .csk-line{animation:none;opacity:.4}}
 </style>
 </head>
 <body>
@@ -792,6 +836,10 @@ ${themesHtml}
   </div>
 </div>
 
+<button type="button" id="scrollTopBtn" class="scroll-top-btn" onclick="scrollToPageTop()" aria-label="Back to top" title="Back to top">
+  <img src="/logo.png" alt="" width="72" height="72" decoding="async">
+</button>
+
 </div><!-- .wrap -->
 
 <script src="search-diagnostics.js"></script>
@@ -994,6 +1042,8 @@ var currentResults=[];
 var lastSearchRequestedCount=24;
 /** Per /api/search/stream run — matches server/doSearch cap; larger = longer single stream + more live partials. */
 var DISCOVER_BATCH_COUNT=96;
+/** First Search only: smaller assembly target → faster first “wave” and quicker handoff to auto-pump; later loads use DISCOVER_BATCH_COUNT. */
+var DISCOVER_FIRST_BATCH_COUNT=48;
 var DISCOVER_MAX_TOTAL_CARDS=888;
 /** Mosaic-style: after each batch completes, auto-chain the next (exclude dedup) without waiting for scroll. */
 var DISCOVER_AUTO_PUMP_MS=450;
@@ -1004,6 +1054,9 @@ var discoverAggSources={};
 var discoverSessionMs=0;
 var discoverSearchSeq=0;
 var discoverScrollIo=null;
+/* Registered by runDiscoverStream so cancelDiscoverSearch can reach internal teardown logic
+   (ticker interval, termTickerLines) even though they live in the function's closure. */
+var _discoverCancelHook=null;
 function setDiscoverStopVisible(visible){
   var el=document.getElementById('discoverStopBtn');
   if(el) el.style.display=visible?'block':'none';
@@ -1012,6 +1065,17 @@ function cancelDiscoverSearch(){
   try{
     if(window.__discoverAbortCtl) window.__discoverAbortCtl.abort();
   }catch(e){}
+  /* Run the hook first — stops the ticker interval and clears its lines so it
+     can never fire again after this point, even 320 ms later. */
+  if(_discoverCancelHook){try{_discoverCancelHook();}catch(e){}_discoverCancelHook=null;}
+  /* Stop the drip queue — kills the card-insertion timer and discards any cards
+     that were already buffered but not yet inserted into the DOM. */
+  _discoverDripClear();
+  clearDiscoverSkeletons();
+  var m=document.getElementById('searchMeta');if(m) m.textContent='';
+  var t=document.getElementById('searchTermTicker');if(t){t.textContent='';t.removeAttribute('title');}
+  var c=document.getElementById('searchSourceCounts');if(c) c.textContent='';
+  setLog('');
   setStatus('Search cancelled.');
 }
 var RECENT_IMG_FP_KEY='iconothicaRecentImgFp';
@@ -1114,12 +1178,79 @@ function ensureDiscoverGridShell(){
   if(document.getElementById('grid'))return;
   sec.innerHTML='<div class="results-toolbar"><div class="results-header">Retrieved Artefacts</div><button class="tool-btn" onclick="exportResultsCSV()">Export CSV</button></div><div class="grid" id="grid"></div><div id="discoverScrollSentinel" class="discover-scroll-sentinel" style="height:1px;margin-top:8px" aria-hidden="true"></div><p id="discoverLoadFoot" class="discover-load-foot" style="font-size:11px;opacity:.85;margin:8px 0 0"></p>';
 }
-function appendDiscoverCards(works,startIdx){
-  var grid=document.getElementById('grid');
-  if(!grid||!works||!works.length)return;
-  for(var i=0;i<works.length;i++){
-    grid.appendChild(createResultCardElement(works[i],startIdx+i));
+var _discoverDripQueue=[];
+var _discoverDripTimer=null;
+var _discoverSearchDone=false;
+var DISCOVER_DRIP_MS=50;
+function _makeSkeleton(){
+  var d=document.createElement('div');
+  d.className='card-skeleton';
+  d.setAttribute('role','presentation');
+  d.setAttribute('aria-hidden','true');
+  d.innerHTML='<div class="csk-img"></div><div class="csk-body"><div class="csk-line w40"></div><div class="csk-line w70"></div><div class="csk-line w55"></div><div class="csk-line w30"></div></div>';
+  return d;
+}
+function _discoverDripNext(){
+  if(!_discoverDripQueue.length){
+    _discoverDripTimer=null;
+    /* Queue drained — only clear the skeleton if the search is fully finished.
+       While the SSE stream is still active more batches may arrive, so leave
+       the skeleton in place as a "still loading" indicator. */
+    if(_discoverSearchDone) clearDiscoverSkeletons();
+    return;
   }
+  var card=_discoverDripQueue.shift();
+  var grid=document.getElementById('grid');
+  if(grid&&card){
+    /* Remove any extra skeletons that accumulated from rapid SSE batches, keep one slot. */
+    var skels=grid.querySelectorAll('.card-skeleton');
+    var firstSkel=skels[0]||null;
+    for(var s=1;s<skels.length;s++) skels[s].remove();
+    if(firstSkel){try{grid.replaceChild(card,firstSkel);}catch(e){grid.appendChild(card);}}
+    else{grid.appendChild(card);}
+    /* Always maintain one skeleton ahead of the last real card while search is in progress. */
+    if(!_discoverSearchDone) grid.appendChild(_makeSkeleton());
+  }
+  _discoverDripTimer=setTimeout(_discoverDripNext,DISCOVER_DRIP_MS);
+}
+function _discoverDripClear(){
+  if(_discoverDripTimer){clearTimeout(_discoverDripTimer);_discoverDripTimer=null;}
+  _discoverDripQueue=[];
+  _discoverSearchDone=false;
+}
+function _discoverMarkSearchDone(){
+  _discoverSearchDone=true;
+  if(!_discoverDripTimer) clearDiscoverSkeletons();
+}
+function appendDiscoverCards(works,startIdx,immediate){
+  if(!works||!works.length)return;
+  var grid=document.getElementById('grid');
+  for(var i=0;i<works.length;i++){
+    var card=createResultCardElement(works[i],startIdx+i,immediate?i:0);
+    if(immediate){
+      if(!grid)continue;
+      var skel=grid.querySelector('.card-skeleton');
+      if(skel){try{grid.replaceChild(card,skel);}catch(e){grid.appendChild(card);}}
+      else{grid.appendChild(card);}
+    }else{
+      _discoverDripQueue.push(card);
+      if(!_discoverDripTimer)_discoverDripTimer=setTimeout(_discoverDripNext,0);
+    }
+  }
+}
+function discoverEnsureSingleSkeleton(){
+  var grid=document.getElementById('grid');
+  if(!grid) return;
+  var skels=grid.querySelectorAll('.card-skeleton');
+  // trim to zero so we can add exactly one fresh one
+  for(var s=0;s<skels.length;s++) skels[s].remove();
+  grid.appendChild(_makeSkeleton());
+}
+function clearDiscoverSkeletons(){
+  var grid=document.getElementById('grid');
+  if(!grid)return;
+  var skels=grid.querySelectorAll('.card-skeleton');
+  for(var s=0;s<skels.length;s++) skels[s].remove();
 }
 function updateDiscoverFooter(){
   var el=document.getElementById('discoverLoadFoot');
@@ -1167,6 +1298,7 @@ function runDiscoverStream(isLoadMore){
     btn.disabled=false;
     discoverLoadMoreInFlight=false;
     setDiscoverStopVisible(false);
+    _discoverCancelHook=null;
   }
   if(discoverLoadMoreInFlight&&!isLoadMore){
     try{
@@ -1193,9 +1325,10 @@ function runDiscoverStream(isLoadMore){
   if(!keys.length){setStatus('Select at least one theme.');releaseDiscoverChrome();return;}
   var source=getSourceParam();
   if(!source){setStatus('Select at least one archive.');releaseDiscoverChrome();return;}
-  var count=DISCOVER_BATCH_COUNT;
+  var count=isLoadMore
+    ? Math.min(DISCOVER_BATCH_COUNT,DISCOVER_MAX_TOTAL_CARDS-currentResults.length)
+    : Math.min(DISCOVER_FIRST_BATCH_COUNT,DISCOVER_MAX_TOTAL_CARDS);
   if(isLoadMore){
-    count=Math.min(DISCOVER_BATCH_COUNT,DISCOVER_MAX_TOTAL_CARDS-currentResults.length);
     if(count<1){
       discoverExhausted=true;
       updateDiscoverFooter();
@@ -1239,6 +1372,7 @@ function runDiscoverStream(isLoadMore){
     streamPartialSeen=true;
     ensureDiscoverGridShell();
     appendDiscoverCards(fresh,streamGridBase+streamPartialDomCount);
+    discoverEnsureSingleSkeleton();
     streamPartialDomCount+=fresh.length;
     for(ii=0;ii<fresh.length;ii++) streamPartialAccum.push(fresh[ii]);
     if(!isLoadMore) currentResults=streamPartialAccum.slice();
@@ -1303,8 +1437,27 @@ function runDiscoverStream(isLoadMore){
     applyTermTickerVisible();
     startTermTickerRotate();
   }
-  if(!isLoadMore) clearSearchUi();
+  /* Allow cancelDiscoverSearch() — which lives outside this closure — to stop the ticker
+     interval and drain its lines immediately on user-initiated stop. Cleared on search end. */
+  _discoverCancelHook=function(){
+    stopTermTickerRotate();
+    termTickerLines=[];
+  };
+  if(!isLoadMore){
+    clearSearchUi();
+    _discoverDripClear();
+    var _oldGrid=document.getElementById('grid');
+    if(_oldGrid) _oldGrid.innerHTML='';
+    ensureDiscoverGridShell();
+    discoverEnsureSingleSkeleton();
+    /* Mosaic keeps its grid in view; Discover's skeleton lived below the fold — looked like a blank page until first thumbnails. */
+    var _discRs=document.getElementById('resultsSection');
+    if(_discRs && typeof _discRs.scrollIntoView === 'function'){
+      try{ _discRs.scrollIntoView({ block: 'start', inline: 'nearest' }); }catch(e){}
+    }
+  }
   function clearSearchUi(){
+    clearDiscoverSkeletons();
     stopTermTickerRotate();
     termTickerLines=[];
     termTickerIdx=0;
@@ -1481,6 +1634,7 @@ function runDiscoverStream(isLoadMore){
             results=streamPartialAccum.slice();
           }
           if(!results.length){
+            _discoverMarkSearchDone();
             setStatus('No results \\u2014 try different themes or archive.');
             setLog('');
             currentResults=[];
@@ -1505,8 +1659,31 @@ function runDiscoverStream(isLoadMore){
             var finalParts=Object.keys(discoverAggSources).sort().map(function(s){return s+' \\xb7 '+discoverAggSources[s];});
             var fg=finalParts.length?(partial?'Grid \\u2014 ':'Final grid \\u2014 ')+finalParts.join('\\u2003'):'';
             setLog(appendScopeLog(fg));
-            renderCards(results);
-            pushResultsToRecentFingerprints(results);
+            if(streamPartialDomCount>0){
+              /* Streaming already built the grid — avoid wipe+re-render flash.
+                 Append any final results that weren't in the stream (deduped). */
+              var _seenFps=Object.create(null);
+              for(var _si=0;_si<streamPartialAccum.length;_si++){
+                var _sfp=fingerprintFromResultRow(streamPartialAccum[_si]);
+                if(_sfp)_seenFps[_sfp]=true;
+              }
+              var _extra=[];
+              for(var _ri=0;_ri<results.length;_ri++){
+                var _rfp=fingerprintFromResultRow(results[_ri]);
+                if(!_rfp||!_seenFps[_rfp])_extra.push(results[_ri]);
+              }
+              if(_extra.length)appendDiscoverCards(_extra,streamPartialAccum.length);
+              var _merged=streamPartialAccum.slice();
+              for(var _ei=0;_ei<_extra.length;_ei++)_merged.push(_extra[_ei]);
+              currentResults=_merged;
+              updateDiscoverFooter();
+              ensureDiscoverScrollObserver();
+              _discoverMarkSearchDone();
+            }else{
+              _discoverMarkSearchDone();
+              renderCards(results);
+            }
+            pushResultsToRecentFingerprints(currentResults);
           }
         }else{
           if(!results.length){
@@ -1518,7 +1695,8 @@ function runDiscoverStream(isLoadMore){
             }
             currentResults=streamPreList.concat(results);
             ensureDiscoverGridShell();
-            appendDiscoverCards(results,streamGridBase);
+            appendDiscoverCards(results,streamGridBase,true);
+            _discoverMarkSearchDone();
             pushResultsToRecentFingerprints(results);
             if(currentResults.length>=DISCOVER_MAX_TOTAL_CARDS) discoverExhausted=true;
           }
@@ -1640,6 +1818,8 @@ function runDiscoverStream(isLoadMore){
         if(!finished) return pump();
       }).catch(function(err){
         if(err.name==='AbortError'){
+          if(!isLoadMore) clearSearchUi();
+          setLog('');
           releaseDiscoverChrome();
           return;
         }
@@ -1655,6 +1835,8 @@ function runDiscoverStream(isLoadMore){
     return pump();
   }).catch(function(err){
     if(err.name==='AbortError'){
+      if(!isLoadMore) clearSearchUi();
+      setLog('');
       releaseDiscoverChrome();
       return;
     }
@@ -1668,8 +1850,8 @@ function runDiscoverStream(isLoadMore){
 }
 
 // ── renderCards (final results only — grid appears once when search completes) ─
-function createResultCardElement(w,i){
-  var card=document.createElement('div');card.className='card';card.style.animationDelay=(i*0.06)+'s';
+function createResultCardElement(w,i,animIdx){
+  var card=document.createElement('div');card.className='card';card.style.animationDelay=(Math.min(animIdx!=null?animIdx:i,8)*0.05)+'s';
   var thumb=w.thumbnailUrl||w.downloadUrl||'';var saved=isInCollection(w);
   var imgHtml=(thumb&&(/^https?:\\/\\//.test(thumb)||/^\\//.test(thumb)))
     ?'<div class="cimg"><img src="'+esc(thumb)+'" decoding="async"'+(i<12?' fetchpriority="high"':'')+imgReferrerPolicyAttr(w,thumb)+' onerror="this.parentNode.innerHTML=\\'<div class=cimg-ph cimg--tap onclick=&quot;openLightbox('+i+')&quot;>&#9775;</div>\\'" onclick="openLightbox('+i+')"></div>'
@@ -1685,8 +1867,9 @@ function renderCards(works){
   currentResults=works;
   ensureDiscoverGridShell();
   var grid=document.getElementById('grid');
+  _discoverDripClear();
   if(grid) grid.innerHTML='';
-  appendDiscoverCards(works,0);
+  appendDiscoverCards(works,0,true);
   updateDiscoverFooter();
   ensureDiscoverScrollObserver();
 }
@@ -2383,8 +2566,24 @@ function doDiscover(){
   updatePreview();doSearch();
 }
 
+function scrollToPageTop(){
+  if(window.matchMedia('(prefers-reduced-motion: reduce)').matches){window.scrollTo(0,0);}
+  else{window.scrollTo({top:0,behavior:'smooth'});}
+}
+function initScrollTopFab(){
+  var btn=document.getElementById('scrollTopBtn');
+  if(!btn)return;
+  var threshold=280;
+  function sync(){
+    var y=window.pageYOffset||document.documentElement.scrollTop||0;
+    btn.classList.toggle('scroll-top-btn--visible', y>=threshold);
+  }
+  window.addEventListener('scroll', sync, {passive:true});
+  sync();
+}
+
 // ── Init ──────────────────────────────────────────────────────────────────────
-onArchiveModeChange();initBundles();updateCollBadge();renderCollection();
+onArchiveModeChange();initBundles();updateCollBadge();renderCollection();initScrollTopFab();
 </script>
 </body>
 </html>`;

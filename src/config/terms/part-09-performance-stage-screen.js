@@ -499,18 +499,6 @@ installation_art: [
   'Jenny Holzer text projection','Holzer Truisms LED installation',
 ],
 
-video_art: [
-  'Nam June Paik video sculpture','Paik TV Buddha meditation video',
-  'Paik Global Groove video collage','Bill Viola Nantes Triptych video',
-  'Viola Slowly Turning Narrative','Bruce Nauman corridor video',
-  'Vito Acconci Channel video art','Gary Hill incidence catastrophe',
-  'Joan Jonas mirage performance video','Martha Rosler Semiotics Kitchen video',
-  'Dara Birnbaum Technology Transformation','Mike Kelley video performance',
-  'Pipilotti Rist video installation','Rist Ever Is Over All video',
-  'Doug Aitken video multi-screen','Isaac Julien video installation',
-  'Candice Breitz video art identity','Anri Sala video narrative',
-  'Pierre Huyghe video film installation','Matthew Barney Cremaster video',
-],
 
 digital_art: [
   'early computer art 1960s plotter','Vera Molnár computer drawing',
