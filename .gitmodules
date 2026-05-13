@@ -1,0 +1,3 @@
+[submodule "external/huggingface-skills"]
+	path = external/huggingface-skills
+	url = https://github.com/huggingface/skills.git

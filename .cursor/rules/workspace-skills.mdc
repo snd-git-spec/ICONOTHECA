@@ -1,0 +1,8 @@
+---
+description: Prefer workspace Agent Skills under .cursor/skills for matching tasks
+alwaysApply: true
+---
+
+# Workspace skills
+
+When work matches a skill description, read `.cursor/skills/<skill-name>/SKILL.md` first and follow it. This repo includes Iconothica skills and Hugging Face skills (via symlinks into `external/huggingface-skills`; after clone run `git submodule update --init --recursive`). The Cursor **huggingface-skills** plugin stays off here to avoid duplicating those same skills—use Hub MCP from your user MCP config if you need it.
