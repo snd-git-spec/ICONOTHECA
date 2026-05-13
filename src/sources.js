@@ -20,6 +20,7 @@ function randomInt0Through(nInclusive) {
 }
 
 var iiifImage2FullDefaultJpeg = require('./sources/iiif-presets').iiifImage2FullDefaultJpeg;
+var tepapaThemeEntry = require('./config/tepapa-theme-entry-points');
 
 // ── Wikimedia rate-limiter ────────────────────────────────────────────────────
 // Previously: strictly one fetch every 800ms. Multi-theme × all sources queued *thousands* of wiki
@@ -28,12 +29,16 @@ var iiifImage2FullDefaultJpeg = require('./sources/iiif-presets').iiifImage2Full
 // image in the grid). Use a small parallel pool + short stagger so the queue drains before timeouts fire.
 var _wikiQueue = [];
 var _wikiActive = 0;
-/** Mosaic now uses its own semaphore (mosaicFetchWikimedia) so only 2 concurrent calls
- *  fire even with 3 parallel batch requests — no need for WIKI_MAX_PARALLEL=10.
- *  4 parallel + 200ms stagger keeps queue drain fast enough for search while being
- *  a polite client that won't trigger Wikimedia's IP rate-limiter. */
-var WIKI_MAX_PARALLEL = 4;
-var WIKI_STAGGER_MS = 200;
+/** After a 429 / "too many requests" body, pause *all* Commons API traffic briefly so Discover does not
+ *  spin 8000 empty timedQueries (user: zero grid). Parallelism must stay low — WMF rate-limits aggressively. */
+var _wikiCooldownUntil = 0;
+/** Mosaic uses mosaicFetchWikimedia semaphore. Discover: 5 parallel + ~260ms stagger — queue drain vs WMF throttle. */
+var WIKI_MAX_PARALLEL = 5;
+var WIKI_STAGGER_MS = 260;
+function wikiMarkThrottle(ms) {
+  var add = typeof ms === 'number' && ms > 0 ? ms : 5000;
+  _wikiCooldownUntil = Math.max(_wikiCooldownUntil, Date.now() + add);
+}
 function wikiRateLimit(fn) {
   return new Promise(function(resolve, reject) {
     _wikiQueue.push({ fn: fn, resolve: resolve, reject: reject });
@@ -41,6 +46,11 @@ function wikiRateLimit(fn) {
   });
 }
 function _wikiPump() {
+  var now = Date.now();
+  if (now < _wikiCooldownUntil) {
+    setTimeout(_wikiPump, Math.min(20000, _wikiCooldownUntil - now + 20));
+    return;
+  }
   while (_wikiActive < WIKI_MAX_PARALLEL && _wikiQueue.length) {
     _wikiActive++;
     var job = _wikiQueue.shift();
@@ -151,6 +161,12 @@ async function fetchEuropeanaSearchJson(url, timeoutMs) {
 
 var HTTP_BROWSER_UA = 'Mozilla/5.0 (compatible; ICONOTHICA/1.0; +https://www.artic.edu/open-access/public-api)';
 var JSON_ACCEPT = { Accept: 'application/json', 'User-Agent': HTTP_BROWSER_UA };
+/** Gallica SRU returns XML; without a browser-like UA the host often responds 403. */
+var GALLICA_SRU_HEADERS = {
+  Accept: 'application/xml, text/xml;q=0.9, */*;q=0.8',
+  'User-Agent': HTTP_BROWSER_UA,
+  Referer: 'https://gallica.bnf.fr/',
+};
 var BROOKLYN_API_HEADERS = Object.assign({}, JSON_ACCEPT, {
   Referer: 'https://www.brooklynmuseum.org/opencollection/',
   Accept: 'application/json, text/plain, */*',
@@ -208,7 +224,7 @@ var _hostActive = Object.create(null);
 var HOST_MAX_PARALLEL = {
   'api.si.edu': 1,
   // Mosaic batch hits Commons alongside other hosts; 4 parallel was too easy to saturate the queue.
-  'commons.wikimedia.org': 12,
+  'commons.wikimedia.org': 8,
   'upload.wikimedia.org': 6,
   'api.europeana.eu': 4,
   'archive.org': 2,
@@ -222,10 +238,16 @@ var HOST_MAX_PARALLEL = {
   'data.getty.edu': 2,
   'collections.library.yale.edu': 2,
   'data.artmuseum.princeton.edu': 3,
+  'data.fitzmuseum.cam.ac.uk': 2,
   'www.brooklynmuseum.org': 2,
   'data.ng.ac.uk': 3,
   'media.ng-london.org.uk': 4,
   'raw.githubusercontent.com': 1,
+  'lab.ndl.go.jp': 3,
+  'dl.ndl.go.jp': 4,
+  'jpsearch.go.jp': 2,
+  'gallica.bnf.fr': 3,
+  'data.tepapa.govt.nz': 4,
 };
 function hostRateLimit(host, fn) {
   var lim = HOST_MAX_PARALLEL[host];
@@ -289,6 +311,8 @@ function fetchWithTimeout(url, ms, headers, body) {
 // Inner per-request caps (5–7s) were aborting while outer timedQuery still had budget — looked like empty APIs.
 var HTTP_MS = 14000;
 var HTTP_MS_MET_OBJECT = 12000;
+/** Te Papa: parallel dual-query uses max(2) latency, not sum — keep each hop tight. */
+var TE_PAPA_HTTP_MS = 4000;
 /** Tate collection CSV (~24MB) — needs a longer read than typical JSON APIs. */
 var TATE_CSV_MS = 120000;
 
@@ -312,20 +336,43 @@ async function wikiApiFetchJson(url, ms) {
   var r = await wikiApiFetch(url, ms);
   var host = '';
   try { host = (new URL(url)).host; } catch (e) {}
+  function retryAfterMsFromResponse(resp) {
+    if (!resp || !resp.headers) return 0;
+    var raw = typeof resp.headers.get === 'function' ? resp.headers.get('retry-after') : resp.headers['retry-after'];
+    if (raw == null || raw === '') return 0;
+    var sec = parseInt(String(raw).trim(), 10);
+    if (!isNaN(sec) && sec > 0 && sec < 7200) return sec * 1000;
+    return 0;
+  }
   var text = '';
   try {
     text = await r.text();
   } catch (e) {
     return null;
   }
+  if (r.status === 429) {
+    var raMs = retryAfterMsFromResponse(r);
+    wikiMarkThrottle(raMs > 0 ? raMs : 8000);
+    if (_apiDebugSink && host) {
+      try {
+        _apiDebugSink({ host: host, status: 429, ok: false, synthetic: true, ms: 0 });
+      } catch (e2) {}
+    }
+    return null;
+  }
   try {
     return JSON.parse(text);
   } catch (e) {
     // Common body: "You are making too many requests" (HTML/plain), 429 throttle page.
-    console.warn('[wiki] non-JSON from ' + host + ':', text.slice(0, 120));
+    var throttled =
+      /too many requests|please reduce your request rate|rate limit/i.test(text || '');
+    if (throttled) {
+      wikiMarkThrottle(5500);
+    }
+    console.warn('[wiki] non-JSON from ' + host + ':', (text || '').slice(0, 120));
     if (_apiDebugSink && host) {
       try {
-        _apiDebugSink({ host: host, status: 429, ok: false, synthetic: true, ms: 0 });
+        _apiDebugSink({ host: host, status: throttled ? 429 : 0, ok: false, synthetic: throttled, ms: 0 });
       } catch (e2) {}
     }
     return null;
@@ -344,16 +391,13 @@ function proxyImageUrl(url) {
 }
 
 /**
- * Wikimedia Commons / upload.wikimedia.org — direct <img src> from third-party pages often shows blank
- * (Referrer / hotlink policy, strict tracking protection, CORP quirks). Same-origin /proxy matches Europeana.
+ * Wikimedia Commons — use direct https URLs in the grid (browser loads upload.wikimedia.org / Special:FilePath).
+ * Same-origin /proxy added latency and could fail while Commons CDN allows normal hotlinking for media files.
  */
 function wikimediaImageProxyUrl(url) {
   if (!url || typeof url !== 'string') return url;
-  var lower = url.toLowerCase();
-  if (lower.indexOf('upload.wikimedia.org') !== -1) return proxyImageUrl(url);
-  if (lower.indexOf('commons.wikimedia.org') !== -1 && lower.indexOf('special:filepath') !== -1) {
-    return proxyImageUrl(url);
-  }
+  // Default: return direct URLs. Proxying every Commons thumb can trigger WMF 429 throttling,
+  // which is worse than the occasional client-side hotlink block. The UI retries via /proxy on img.onerror.
   return url;
 }
 
@@ -843,17 +887,20 @@ async function fetchWikimedia(term, n, opts) {
       q = termBase + ' deepcategory:"Collections of the Museum of Fine Arts, Boston" filetype:bitmap -incategory:"Photographs" -incategory:"SVG files"';
       fallbackSearch = termBase + ' deepcategory:"Collections of the Museum of Fine Arts, Boston" filetype:bitmap';
     } else if (mosaicBatch) {
-      q = (String(termBase || '').trim() || 'painting') + ' filetype:bitmap';
-      fallbackSearch = (String(termBase || '').trim() || 'art') + ' filetype:bitmap';
+      // Negative categories blunt the “random term → ranked wall of map scans” effect on Commons.
+      var _mosaicNeg = ' -incategory:"Maps" -incategory:"Old maps" -incategory:"Cartography"';
+      q = (String(termBase || '').trim() || 'painting') + ' filetype:bitmap' + _mosaicNeg;
+      fallbackSearch = (String(termBase || '').trim() || 'art') + ' filetype:bitmap' + _mosaicNeg;
     } else {
       q = termBase + ' -incategory:"Photographs" -incategory:"SVG files" filetype:bitmap';
       fallbackSearch = termBase + ' filetype:bitmap';
     }
     // Random offset so repeat terms / section-wide searches don't all pull the same first page of hits
     // (per-search URL dedup then discarded everything else as "duplicate").
-    // sroffset can land past totalhits → empty `search` even when Commons has many matches; retry offset 0.
+    // sroffset can land past totalhits → empty `search` even when Commons has many matches.
+    // Mosaic: never “snap back” to offset 0 when we know totalhits — pick a new random in-range offset.
     var srLim = Math.min(50, Math.max(20, n * 4));
-    var maxRandSlot = _bulkDesperateRelax ? 90 : 72;
+    var maxRandSlot = mosaicBatch ? 2000 : (_bulkDesperateRelax ? 90 : 72);
     /** Mosaic batch passes mosaicSrOffsetBump so repeat queries don’t all land on the same sr window. */
     var srBump = opts.mosaicSrOffsetBump != null ? (Math.abs(opts.mosaicSrOffsetBump | 0) % 8001) : 0;
     var srOff = randomInt0Through(maxRandSlot) * 40 + srBump;
@@ -866,27 +913,73 @@ async function fetchWikimedia(term, n, opts) {
       );
     }
 
+    function wikiMosaicRandomOffsetFromTotalHits(totalHits) {
+      var thn = totalHits | 0;
+      if (thn <= 0) return 0;
+      var maxOff = Math.max(0, thn - srLim);
+      return maxOff === 0 ? 0 : randomInt0Through(maxOff);
+    }
+
     var d = await wikiListSearch(q, srOff);
     if (!d) return [];
     var th = (d.query && d.query.searchinfo && typeof d.query.searchinfo.totalhits === 'number')
       ? d.query.searchinfo.totalhits
       : null;
     if (th != null && th > 0 && srOff >= th) {
-      d = await wikiListSearch(q, 0);
+      var fixOff = mosaicBatch ? wikiMosaicRandomOffsetFromTotalHits(th) : 0;
+      d = await wikiListSearch(q, fixOff);
       if (!d) return [];
+      th = (d.query && d.query.searchinfo && typeof d.query.searchinfo.totalhits === 'number')
+        ? d.query.searchinfo.totalhits
+        : th;
     }
     if (!d.query || !d.query.search || !d.query.search.length) {
-      if (srOff > 0) {
+      if (mosaicBatch && th != null && th > 0) {
+        var retryOff = wikiMosaicRandomOffsetFromTotalHits(th);
+        d = await wikiListSearch(q, retryOff);
+        if (!d) return [];
+        th = (d.query && d.query.searchinfo && typeof d.query.searchinfo.totalhits === 'number')
+          ? d.query.searchinfo.totalhits
+          : th;
+      } else if (srOff > 0) {
         d = await wikiListSearch(q, 0);
         if (!d) return [];
+        th = (d.query && d.query.searchinfo && typeof d.query.searchinfo.totalhits === 'number')
+          ? d.query.searchinfo.totalhits
+          : th;
       }
     }
     if (!d.query || !d.query.search || !d.query.search.length) {
-      // Fallback: search without category exclusions (offset 0 — avoids empty page when srOff was past totalhits)
-      d = await wikiListSearch(fallbackSearch, 0);
+      // Fallback query shape — mosaic: random offset (totalhits for `q` does not apply to `fallbackSearch`).
+      var fbOff = mosaicBatch ? (randomInt0Through(maxRandSlot) * 40 + (srBump % 4000)) : 0;
+      d = await wikiListSearch(fallbackSearch, fbOff);
+      if (!d) return [];
+      if ((!d.query || !d.query.search || !d.query.search.length) && mosaicBatch) {
+        var thFb = (d.query && d.query.searchinfo && typeof d.query.searchinfo.totalhits === 'number')
+          ? d.query.searchinfo.totalhits
+          : null;
+        if (thFb != null && thFb > 0) {
+          d = await wikiListSearch(fallbackSearch, wikiMosaicRandomOffsetFromTotalHits(thFb));
+        } else {
+          d = await wikiListSearch(fallbackSearch, 0);
+        }
+      }
     }
     if (!d) return [];
-    if (!d.query || !d.query.search || !d.query.search.length) return [];
+    if (!d.query || !d.query.search || !d.query.search.length) {
+      // Category-filtered Mosaic queries can legitimately return 0 hits; one plain bitmap search before giving up.
+      if (mosaicBatch) {
+        // Must keep the same map/category negatives as the primary mosaic query — plain `filetype:bitmap`
+        // alone reverts to Commons’ ranked “maps & plans” wall (users see endless cartography in early tiles).
+        var qPlain = (String(termBase || '').trim() || 'painting') + ' filetype:bitmap' + _mosaicNeg;
+        var plainOff = randomInt0Through(maxRandSlot) * 40 + srBump;
+        d = await wikiListSearch(qPlain, plainOff);
+        if (!d || !d.query || !d.query.search || !d.query.search.length) {
+          d = await wikiListSearch(qPlain, 0);
+        }
+      }
+      if (!d || !d.query || !d.query.search || !d.query.search.length) return [];
+    }
 
     // One imageinfo round-trip per search when possible: multi-batch walks (14 titles × many chunks) each
     // hit the global wiki queue serially → section-wide runs exceeded ~90s (debug 21). Use a random
@@ -923,6 +1016,23 @@ async function fetchWikimedia(term, n, opts) {
       }
 
       var cats = (page.categories||[]).map(function(cat){ return cat.title.toLowerCase(); });
+      /**
+       * Mosaic: Commons search still returns huge ranked windows of folio / ledger scans for "random"
+       * art-history terms. Downrank (not ban) text-forward manuscript hits so the grid can show
+       * paintings, prints, objects, maps — not six leaves from the same hand.
+       */
+      if (mosaicBatch && cats.length) {
+        var catBlob = cats.join(' ');
+        var ptitle = (page.title || '').toLowerCase();
+        var msCue = /(illuminated manuscript|manuscript folio|manuscript page|parchment|vellum|palimpsest|codex|missal|breviary|psalter|haggadah|notarial|ledger|account book|folio [0-9]{1,4}|f\. ?[0-9]{1,4}r|f\. ?[0-9]{1,4}v|leaf [0-9]{1,4}|verso|recto|antiphonary|gradual \(manuscript|book of hours)/i;
+        if (msCue.test(catBlob + ' ' + ptitle) && randomInt0Through(9) < 8) {
+          return null;
+        }
+        var mapCue = /(category:maps|historical maps|cartograph|portolan|mappa mundi|nautical chart|atlas of|globe gore|topographic maps|survey maps)/i;
+        if (mapCue.test(catBlob + ' ' + ptitle) && randomInt0Through(9) < 8) {
+          return null;
+        }
+      }
       if (!mosaicBatch && cats.some(function(cat){
         return BAD_CATS.some(function(b){ return cat.indexOf(b) !== -1; });
       })) return null;
@@ -940,8 +1050,13 @@ async function fetchWikimedia(term, n, opts) {
       var isThumbSameAsFull = rawThumb && rawThumb === ii.url;
       var fname_raw = (page.title||'').replace('File:','').replace(/ /g,'_');
       var fname_enc = encodeURIComponent(fname_raw);
-      var fallbackThumb = 'https://commons.wikimedia.org/wiki/Special:FilePath/'+fname_enc+'?width=800';
+      // Grid thumbs: keep small so Wikimedia renders as fast as other sources.
+      var fallbackThumb = 'https://commons.wikimedia.org/wiki/Special:FilePath/'+fname_enc+'?width=360';
       var thumbUrl = (rawThumb && !isThumbSameAsFull) ? rawThumb : fallbackThumb;
+      if (thumbUrl && /upload\.wikimedia\.org\/wikipedia\/commons\/thumb\//i.test(thumbUrl)) {
+        // Normalize thumb width down; Commons often returns larger thumbs than requested.
+        thumbUrl = thumbUrl.replace(/\/(\d{2,4})px-/, '/360px-');
+      }
       // For TIFFs we can't link to the original (browser can't render TIFF), but Wikimedia generates
       // JPEG thumbnails at any width — bump the download URL to 2400px for a high-res lightbox image.
       var dlUrl = (isTiff && rawThumb && !isThumbSameAsFull)
@@ -962,7 +1077,7 @@ async function fetchWikimedia(term, n, opts) {
 
     function collectFromTitles(titleSlice) {
       if (!titleSlice || !titleSlice.length) return Promise.resolve([]);
-      return wikiApiFetchJson('https://commons.wikimedia.org/w/api.php?action=query&titles='+encodeURIComponent(titleSlice.join('|'))+'&prop=imageinfo|categories&iiprop=url|size|mime|extmetadata&iiurlwidth=800&clshow=!hidden&cllimit=20&format=json&origin=*', HTTP_MS).then(function(info) {
+      return wikiApiFetchJson('https://commons.wikimedia.org/w/api.php?action=query&titles='+encodeURIComponent(titleSlice.join('|'))+'&prop=imageinfo|categories&iiprop=url|size|mime|extmetadata&iiurlwidth=360&clshow=!hidden&cllimit=20&format=json&origin=*', HTTP_MS).then(function(info) {
         var out = [];
         if (!info || !info.query || !info.query.pages) return out;
         var pages = Object.values(info.query.pages);
@@ -977,7 +1092,7 @@ async function fetchWikimedia(term, n, opts) {
 
     function collectFromTitlesRelaxed(titleSlice) {
       if (!titleSlice || !titleSlice.length) return Promise.resolve([]);
-      return wikiApiFetchJson('https://commons.wikimedia.org/w/api.php?action=query&titles='+encodeURIComponent(titleSlice.join('|'))+'&prop=imageinfo|categories&iiprop=url|size|mime|extmetadata&iiurlwidth=800&clshow=!hidden&cllimit=20&format=json&origin=*', HTTP_MS).then(function(info) {
+      return wikiApiFetchJson('https://commons.wikimedia.org/w/api.php?action=query&titles='+encodeURIComponent(titleSlice.join('|'))+'&prop=imageinfo|categories&iiprop=url|size|mime|extmetadata&iiurlwidth=360&clshow=!hidden&cllimit=20&format=json&origin=*', HTTP_MS).then(function(info) {
         var out = [];
         if (!info || !info.query || !info.query.pages) return out;
         var pages = Object.values(info.query.pages);
@@ -997,10 +1112,19 @@ async function fetchWikimedia(term, n, opts) {
     var start = maxStart === 0 ? 0 : randomInt0Through(maxStart);
     var sliceA = poolTitles.slice(start, start + win);
     var results = await collectFromTitles(sliceA);
-    // Random window can be all filtered by rowFromWikiPage; top search hits usually pass relevance filters.
+    // Random window can be all filtered by rowFromWikiPage; mosaic: try another random slice before
+    // defaulting to the relevance-ranked head (same “folio row” failure mode).
     if (!results.length && poolTitles.length && (start > 0 || sliceA.length < poolTitles.length)) {
-      var sliceTop = poolTitles.slice(0, Math.min(win, poolTitles.length));
-      results = await collectFromTitles(sliceTop);
+      if (mosaicBatch && maxStart > 0) {
+        var start2 = randomInt0Through(maxStart);
+        if (start2 !== start) {
+          results = await collectFromTitles(poolTitles.slice(start2, start2 + win));
+        }
+      }
+      if (!results.length) {
+        var sliceTop = poolTitles.slice(0, Math.min(win, poolTitles.length));
+        results = await collectFromTitles(sliceTop);
+      }
     }
     if (!results.length && poolTitles.length) {
       var sliceRel = poolTitles.slice(0, Math.min(28, poolTitles.length));
@@ -1058,7 +1182,7 @@ async function fetchWikimediaCategory(category, n) {
     // Fetch categories alongside imageinfo so we can apply CAT_BAD_CATS filtering
     var info = await wikiApiFetchJson(
       'https://commons.wikimedia.org/w/api.php?action=query&titles='+encodeURIComponent(titles)+
-      '&prop=imageinfo|categories&iiprop=url|size|mime|extmetadata&iiurlwidth=800&clshow=!hidden&cllimit=15&format=json&origin=*',
+      '&prop=imageinfo|categories&iiprop=url|size|mime|extmetadata&iiurlwidth=360&clshow=!hidden&cllimit=15&format=json&origin=*',
       HTTP_MS);
     var pages = (info.query && info.query.pages) ? Object.values(info.query.pages) : [];
     var results = [];
@@ -1085,7 +1209,10 @@ async function fetchWikimediaCategory(category, n) {
       var fname_enc = encodeURIComponent((p.title||'').replace('File:','').replace(/ /g,'_'));
       var thumbUrl = (ii.thumburl && ii.thumburl !== ii.url)
         ? ii.thumburl
-        : 'https://commons.wikimedia.org/wiki/Special:FilePath/'+fname_enc+'?width=600';
+        : 'https://commons.wikimedia.org/wiki/Special:FilePath/'+fname_enc+'?width=360';
+      if (thumbUrl && /upload\.wikimedia\.org\/wikipedia\/commons\/thumb\//i.test(thumbUrl)) {
+        thumbUrl = thumbUrl.replace(/\/(\d{2,4})px-/, '/360px-');
+      }
       var artist = cleanWikiMeta((meta.Artist&&meta.Artist.value)||'Unknown').slice(0,100);
       var desc = cleanWikiMeta((meta.ImageDescription&&meta.ImageDescription.value)||'').slice(0,200);
       results.push({
@@ -1214,13 +1341,16 @@ async function fetchNGA(term, n) {
 }
 async function fetchEuropeana(term, n, opts) {
   opts = opts || {};
+  var mosaicBatch = !!opts.mosaicBatch;
   try {
     var q0 = normalizeEuropeanaQuery(term);
     if (!q0) return [];
     if (europeanaQueryIsBad(q0)) return [];
     var pageRows = Math.min(100, Math.max(n * 10, 40));
     var euBump = opts.euStartBump != null ? (Math.abs(opts.euStartBump | 0) % 25001) : 0;
-    var euStart = randomIntBelow(160) * Math.max(1, n) + randomIntBelow(Math.max(1, n * 3)) + 1 + euBump;
+    /** Mosaic: wider random `start` so we are not always near the head of the ranked list. */
+    var euStart = (mosaicBatch ? randomIntBelow(500) : randomIntBelow(160)) * Math.max(1, n)
+      + randomIntBelow(Math.max(1, n * (mosaicBatch ? 8 : 3))) + 1 + euBump;
     var urlPaged = 'https://api.europeana.eu/record/v2/search.json?wskey=apidemo&profile=rich&reusability=open&media=true&query='
       + encodeURIComponent(q0) + '&qf=TYPE:IMAGE&rows=' + pageRows + '&start=' + euStart;
     var res = await fetchEuropeanaSearchJson(urlPaged);
@@ -1243,16 +1373,22 @@ async function fetchEuropeana(term, n, opts) {
     if (!res.httpOk && (res.status === 400 || res.status === 422)) return [];
 
     if (!res.items || !res.items.length) {
+      var euFbStart = mosaicBatch
+        ? (randomIntBelow(800) * pageRows + randomIntBelow(Math.max(1, pageRows * 6)) + 1 + euBump)
+        : 1;
       var urlNoStart = 'https://api.europeana.eu/record/v2/search.json?wskey=apidemo&profile=rich&reusability=open&media=true&query='
-        + encodeURIComponent(q0) + '&qf=TYPE:IMAGE&rows=' + pageRows;
+        + encodeURIComponent(q0) + '&qf=TYPE:IMAGE&rows=' + pageRows + (mosaicBatch ? '&start=' + euFbStart : '');
       res = await fetchEuropeanaSearchJson(urlNoStart);
     }
     if ((!res.items || !res.items.length) && q0.split(/\s+/).length > 4) {
       var qShort = shortenEuropeanaQuery(q0, 5);
       if (qShort !== q0) {
         if (europeanaQueryIsBad(qShort)) return [];
+        var euShortStart = mosaicBatch
+          ? (randomIntBelow(800) * pageRows + randomIntBelow(Math.max(1, pageRows * 6)) + 1 + euBump)
+          : 1;
         var urlShort = 'https://api.europeana.eu/record/v2/search.json?wskey=apidemo&profile=rich&reusability=open&media=true&query='
-          + encodeURIComponent(qShort) + '&qf=TYPE:IMAGE&rows=' + pageRows;
+          + encodeURIComponent(qShort) + '&qf=TYPE:IMAGE&rows=' + pageRows + (mosaicBatch ? '&start=' + euShortStart : '');
         res = await fetchEuropeanaSearchJson(urlShort);
         if (!res.httpOk && (res.status === 400 || res.status === 422)) {
           markEuropeanaBadQuery(qShort, 180000);
@@ -1272,6 +1408,15 @@ async function fetchEuropeana(term, n, opts) {
       var item = items[i];
       var yr = String((item.year && item.year[0]) || '').match(/(19[3-9]\d|20\d\d)/);
       if (yr && !_bulkDesperateRelax && !opts.mosaicBatch) continue;
+      if (opts.mosaicBatch) {
+        var euTit = String((item.title && item.title[0]) || '').toLowerCase();
+        if (/(manuscript|folio|parchment|codex|missal|psalter|breviary|ledger|notarial|vellum)/i.test(euTit) && randomIntBelow(10) < 7) {
+          continue;
+        }
+        if (/(^|[^\w])(map|maps|atlas|mappa mundi|portolan|cartograph|sea chart|nautical chart|world map|city map|topographic|choropleth|survey map)([^\w]|$)/i.test(euTit) && randomIntBelow(10) < 8) {
+          continue;
+        }
+      }
       results.push({
         title: (item.title && item.title[0]) || 'Untitled',
         artist: (item.dcCreator && item.dcCreator[0]) || 'Unknown',
@@ -1744,15 +1889,21 @@ async function fetchPolona(term, n) {
       var jpgRes = resources.filter(function(r){ return r.mime==='image/jpeg' && r.downloadable; })[0];
       var full   = jpgRes ? jpgRes.url : thumb;
       if (!thumb) return null;
+      // Polona's image hosts commonly 403 on hotlink; same-origin /proxy keeps thumbnails + downloads reliable.
+      var thumbUi = proxyImageUrl(thumb);
+      var fullUi = full ? proxyImageUrl(full) : thumbUi;
+      var slug = h.slug ? String(h.slug).trim() : '';
+      var id = h.id ? String(h.id).trim() : '';
+      var itemUrl = (slug && id) ? ('https://polona.pl/item/' + encodeURIComponent(slug) + ',' + encodeURIComponent(id) + '/') : ('https://polona.pl/');
       return {
         title: h.title||'Untitled',
         artist: (h.creator_name&&h.creator_name[0])||'Unknown',
         date: h.date_descriptive||String(h.date||''),
         source: 'Polona (National Library of Poland)',
         description: (Array.isArray(h.subject) ? h.subject.join(', ') : (h.subject||'')),
-        downloadUrl: full||thumb,
-        thumbnailUrl: thumb,
-        sourceUrl: 'https://polona2.pl/preview/'+h.id
+        downloadUrl: fullUi,
+        thumbnailUrl: thumbUi,
+        sourceUrl: itemUrl
       };
     }).filter(Boolean);
   } catch(e){console.warn("fetchPolona error:",e.message||e);return [];}
@@ -2096,6 +2247,20 @@ function historypinPhotoUrls(imagePath) {
   return { full: base + fullPath, thumb: base + thumbPath };
 }
 
+/** Exclude noisy Historypin pins from APIA / "Every Day" crowd projects (incl. "APIAHiP - Every Day"). */
+function historypinIsApiaEveryDay(pin) {
+  if (!pin) return false;
+  function low(s) { return s ? String(s).toLowerCase() : ''; }
+  function hasEveryDaySeries(s) {
+    var t = low(s);
+    return t.indexOf('apia every day') !== -1 || t.indexOf('apiahip') !== -1;
+  }
+  if (hasEveryDaySeries(pin.caption) || hasEveryDaySeries(pin.desc)
+      || hasEveryDaySeries(pin.project) || hasEveryDaySeries(pin.title)) return true;
+  if (pin.user && hasEveryDaySeries(pin.user.name)) return true;
+  return false;
+}
+
 /**
  * Historypin — geotagged historical photos (read-only listing API; no key required).
  * https://historypin.github.io/api-docs/ — search uses comma-separated key:value pairs.
@@ -2119,7 +2284,7 @@ async function fetchHistorypin(term, n) {
     }
     if (!d || !d.results || !d.results.length) return [];
     var items = d.results.filter(function(p){
-      return p && p.type === 'photo' && p.image && p.id;
+      return p && p.type === 'photo' && p.image && p.id && !historypinIsApiaEveryDay(p);
     });
     shuffle(items);
     var results = [];
@@ -2476,6 +2641,162 @@ async function fetchPrinceton(term, n) {
     return [];
   }
 }
+
+/**
+ * Fitzwilliam Museum (Cambridge) — REST API https://data.fitzmuseum.cam.ac.uk/api/v1/docs
+ * Requires a bearer token (create an account; API is authenticated). Set FITZWILLIAM_API_TOKEN.
+ * Images are CC-BY-NC-SA; structured metadata CC0.
+ */
+var FITZWILLIAM_API_BASE = 'https://data.fitzmuseum.cam.ac.uk/api/v1';
+
+function getFitzwilliamToken() {
+  if (typeof process === 'undefined' || !process.env) return '';
+  return String(process.env.FITZWILLIAM_API_TOKEN || process.env.FITZWILLIAM_BEARER_TOKEN || '').trim();
+}
+
+var _fitzAuthRejected = false;
+
+function fitzFlattenRecords(body) {
+  if (!body || body.data == null) return [];
+  var d = body.data;
+  if (Array.isArray(d)) return d;
+  return [d];
+}
+
+/** Walk nested API JSON for first usable image or IIIF base URL. */
+function fitzFirstImageUrl(node, depth) {
+  if (depth > 10 || node == null) return '';
+  if (typeof node === 'string') {
+    var s = node.trim();
+    if (!/^https?:\/\//i.test(s)) return '';
+    if (/\.(jpe?g|png|gif|webp)(\?|$)/i.test(s)) return s;
+    if (/\/iiif\//i.test(s) || /imagestore\//i.test(s)) return s;
+    return '';
+  }
+  if (Array.isArray(node)) {
+    for (var i = 0; i < node.length; i++) {
+      var u = fitzFirstImageUrl(node[i], depth + 1);
+      if (u) return u;
+    }
+    return '';
+  }
+  if (typeof node === 'object') {
+    var pref = ['iiif', 'iiifUrl', 'zoom', 'processed', 'large', 'original', 'imageUrl', 'url', 'publicUrl', 'jpeg', 'tiff'];
+    for (var pi = 0; pi < pref.length; pi++) {
+      if (node[pref[pi]] != null) {
+        var u2 = fitzFirstImageUrl(node[pref[pi]], depth + 1);
+        if (u2) return u2;
+      }
+    }
+    for (var k in node) {
+      var u3 = fitzFirstImageUrl(node[k], depth + 1);
+      if (u3) return u3;
+    }
+  }
+  return '';
+}
+
+function fitzIiifMaxJpeg(base) {
+  var b = String(base || '').replace(/\/*$/, '');
+  if (!b || b.indexOf('http') !== 0) return '';
+  if (b.indexOf('/iiif/') === -1) return b;
+  return b + '/full/max/0/default.jpg';
+}
+
+function fitzRecordPageUrl(item) {
+  var id = (item && (item.id != null ? String(item.id) : '')) || '';
+  var m = id.match(/object-(\d+)/i);
+  if (m) return 'https://data.fitzmuseum.cam.ac.uk/id/object/' + m[1];
+  var admin = item && item.attributes && item.attributes.admin;
+  if (admin && admin.id != null) return 'https://data.fitzmuseum.cam.ac.uk/id/object/' + String(admin.id);
+  return '';
+}
+
+async function fetchFitzwilliam(term, n) {
+  try {
+    var token = getFitzwilliamToken();
+    if (!token || _fitzAuthRejected) return [];
+    var want = Math.max(1, Math.min(48, parseInt(n, 10) || 12));
+    var q = String(term || '').replace(/[\x00-\x1f]+/g, ' ').trim();
+    if (!q) return [];
+
+    var page = 1 + Math.floor(Math.random() * 10);
+    var size = Math.min(100, Math.max(want * 4, 20));
+    var url = FITZWILLIAM_API_BASE + '/objects?query=' + encodeURIComponent(q)
+      + '&hasImage=1&size=' + size + '&page=' + page;
+    var authH = Object.assign({}, JSON_ACCEPT, {
+      Authorization: 'Bearer ' + token,
+    });
+    var r = await hostRateLimit('data.fitzmuseum.cam.ac.uk', function() {
+      return fetchWithTimeout(url, HTTP_MS, authH);
+    });
+    if (!r.ok) {
+      if (r.status === 401) {
+        console.warn('fetchFitzwilliam: token rejected (401) — check FITZWILLIAM_API_TOKEN');
+        _fitzAuthRejected = true;
+      }
+      return [];
+    }
+    var body = null;
+    try { body = await r.json(); } catch (e) { return []; }
+    var rows = fitzFlattenRecords(body);
+    if (!rows.length && page > 1) {
+      r = await hostRateLimit('data.fitzmuseum.cam.ac.uk', function() {
+        return fetchWithTimeout(
+          FITZWILLIAM_API_BASE + '/objects?query=' + encodeURIComponent(q) + '&hasImage=1&size=' + size + '&page=1',
+          HTTP_MS,
+          authH
+        );
+      });
+      if (!r.ok) return [];
+      try { body = await r.json(); } catch (e) { return []; }
+      rows = fitzFlattenRecords(body);
+    }
+    if (!rows.length) return [];
+    shuffle(rows);
+    var out = [];
+    for (var i = 0; i < rows.length && out.length < want; i++) {
+      var item = rows[i];
+      var attrs = item.attributes || item;
+      var title = (attrs.summary_title || attrs.title || attrs.name || 'Untitled').toString().slice(0, 300);
+      var imgRaw = fitzFirstImageUrl(attrs.multimedia, 0) || fitzFirstImageUrl(attrs, 0);
+      if (!imgRaw) continue;
+      var downloadUrl = fitzIiifMaxJpeg(imgRaw);
+      if (!downloadUrl) continue;
+      var thumb = downloadUrl.indexOf('/iiif/') !== -1
+        ? downloadUrl.replace(/\/full\/max\/0\/default\.jpe?g$/i, '/full/!800,800/0/default.jpg')
+        : downloadUrl;
+      var lifecycle = attrs.lifecycle || {};
+      var artist = '';
+      if (lifecycle.creation && lifecycle.creation[0] && lifecycle.creation[0].maker) {
+        var mk = lifecycle.creation[0].maker;
+        artist = (Array.isArray(mk) ? mk[0] : mk) || '';
+        if (typeof artist === 'object') artist = artist.name || artist.summary_title || '';
+      }
+      out.push({
+        title: title,
+        artist: String(artist || 'Unknown').slice(0, 200),
+        date: (attrs.production_date || attrs.date || '').toString().slice(0, 80),
+        source: 'Fitzwilliam Museum',
+        description: (attrs.description || attrs.summary || '').toString().slice(0, 400),
+        medium: (attrs.materials || attrs.techniques || '').toString().slice(0, 200),
+        downloadUrl: downloadUrl,
+        thumbnailUrl: thumb,
+        sourceUrl: fitzRecordPageUrl(item) || 'https://data.fitzmuseum.cam.ac.uk/',
+      });
+    }
+    return out;
+  } catch (e) {
+    console.warn('fetchFitzwilliam error:', e.message || e);
+    return [];
+  }
+}
+
+/*
+ * Institutions with strong open-access IIIF/JPEGs but no dedicated fetcher here yet (manual / future):
+ * Clark Art Institute, Frick Photoarchive, Ashmolean, Nasjonalmuseet (Norway), Belvedere Vienna,
+ * Birmingham Museums, St. Louis Art Museum — use object-page downloads or IIIF manifests.
+ */
 
 /**
  * Yale Library Digital Collections — [LibrarySearch](https://collections.library.yale.edu/catalog/).
@@ -3566,6 +3887,9 @@ function getMdsToken() {
   return String(process.env.MDS_API_TOKEN || '').trim();
 }
 
+/** After a 401, skip further MDS HTTP in this process (bad/expired token wastes a full timeout per task). */
+var _mdsAuthRejected = false;
+
 /**
  * Extract the first publicly accessible image URL from a full MDS record's
  * @document.units tree.  Images are hosted by contributing museums; the unit
@@ -3605,6 +3929,7 @@ async function fetchMDS(term, n) {
   try {
     var token = getMdsToken();
     if (!token) return []; // silently skip when no token is configured
+    if (_mdsAuthRejected) return [];
 
     var want = Math.max(1, Math.min(48, parseInt(n, 10) || 12));
     var q = String(term || '')
@@ -3634,7 +3959,10 @@ async function fetchMDS(term, n) {
       return fetchWithTimeout(searchUrl, HTTP_MS, authHeaders);
     });
     if (!r.ok) {
-      if (r.status === 401) console.warn('fetchMDS: token rejected (401) — check MDS_API_TOKEN');
+      if (r.status === 401) {
+        console.warn('fetchMDS: token rejected (401) — check MDS_API_TOKEN');
+        _mdsAuthRejected = true;
+      }
       return [];
     }
     var body = null;
@@ -3720,6 +4048,821 @@ async function fetchMDS(term, n) {
   }
 }
 
+/**
+ * National Diet Library — Digital Collection (Japan), open API + IIIF.
+ * Search: NDL Lab “次世代デジタルライブラリー” Book API (keyword → PIDs).
+ * Images: IIIF Presentation 2 manifest on dl.ndl.go.jp (public-domain / out-of-copyright works).
+ * Docs: https://lab.ndl.go.jp/service/tsugidigi/apiinfo/ — credit NDL when displaying.
+ */
+var NDL_LAB_BOOK_SEARCH = 'https://lab.ndl.go.jp/dl/api/book/search';
+var NDL_IIIF_MANIFEST = 'https://dl.ndl.go.jp/api/iiif';
+
+/** Japan Search JPS-RDF SPARQL — https://jpsearch.go.jp/static/developer/en.html */
+var JPS_SPARQL_URL = 'https://jpsearch.go.jp/rdf/sparql';
+/** Aggregated queries can hit Virtuoso ANYTIME limits; allow extra headroom. */
+var JPS_HTTP_MS = 24000;
+
+function escapeSparqlStringLiteral(s) {
+  return String(s).replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+}
+
+/**
+ * Tokens that make Virtuoso scan huge label sets (ANYTIME timeout) — never use alone in CONTAINS.
+ * See: Japan Search SPARQL — join ?s schema:image ?thumb first, then selective substring match.
+ */
+var JPS_EXPENSIVE_GENERIC = {
+  japanese: 1, woodblock: 1, painting: 1, paintings: 1, drawing: 1, drawings: 1,
+  sculpture: 1, museum: 1, collection: 1, archaeological: 1, historical: 1, illustration: 1,
+  photograph: 1, exhibition: 1, period: 1, find: 1, object: 1, sacred: 1, temple: 1,
+  art: 1, arts: 1, ancient: 1, record: 1, survey: 1, era: 1, style: 1, print: 1, prints: 1,
+};
+
+/** Romanized / English keywords that stay selective on JPS (periods, artists, genres). */
+var JPS_SELECTIVE_HINT_RE = new RegExp(
+  '\\b(ukiyo|nihonga|emakimono|byobu|fusuma|noh|kabuki|netsuke|inro|samurai|bushido|raku|wabi|sabi|bonsai|ikebana|' +
+    'heian|nara|kamakura|muromachi|momoyama|edo|meiji|taisho|showa|asuka|kofun|horyuji|shosoin|yamato|rinpa|kano\\b|tosa|satsuma|' +
+    'hokusai|hiroshige|kuniyoshi|sharaku|utamaro|sesshu|sesshu toyo|sotatsu|korin|ogata|musashi|zeami)\\b',
+  'i'
+);
+
+/** Split search text into OR-able tokens — long museum-style phrases rarely match JPS rdfs:label verbatim. */
+function jpsTokensForFilter(term) {
+  var stop = {
+    the: 1, a: 1, an: 1, and: 1, or: 1, of: 1, in: 1, for: 1, to: 1, from: 1, with: 1, by: 1, on: 1, at: 1,
+    as: 1, is: 1, are: 1, was: 1, were: 1, be: 1, been: 1, it: 1, its: 1, this: 1, that: 1,
+  };
+  var full = String(term || '').trim();
+  var raw = full
+    .replace(/[-–—]+/g, ' ')
+    .trim()
+    .split(/[\s,;]+/);
+  var out = [];
+  var i;
+  var t;
+  var low;
+  for (i = 0; i < raw.length; i++) {
+    t = raw[i];
+    if (!t) continue;
+    low = t.toLowerCase();
+    if (stop[low]) continue;
+    if (low.length < 2) continue;
+    out.push(t);
+  }
+  if (!out.length) {
+    t = full;
+    if (t.length >= 2) out.push(t.length <= 80 ? t : t.slice(0, 80));
+  }
+  var seen = Object.create(null);
+  var uniq = [];
+  for (i = 0; i < out.length; i++) {
+    low = out[i].toLowerCase();
+    if (seen[low]) continue;
+    seen[low] = 1;
+    uniq.push(out[i]);
+  }
+  uniq.sort(function(a, b) {
+    return b.length - a.length;
+  });
+  var selective = [];
+  for (i = 0; i < uniq.length; i++) {
+    low = uniq[i].toLowerCase();
+    if (!JPS_EXPENSIVE_GENERIC[low]) selective.push(uniq[i]);
+  }
+  if (selective.length) return selective.slice(0, 8);
+
+  var m = full.match(JPS_SELECTIVE_HINT_RE);
+  if (m && m[0]) return [m[0]];
+
+  var fullLow = full.toLowerCase();
+  var curated = [
+    'ukiyo', 'nihonga', 'edo', 'nara', 'heian', 'kamakura', 'muromachi', 'momoyama', 'kofun', 'asuka',
+    'samurai', 'shinto', 'hokusai', 'hiroshige', 'kuniyoshi', 'sharaku', 'torii', 'kami', 'bonze',
+  ];
+  for (i = 0; i < curated.length; i++) {
+    if (fullLow.indexOf(curated[i]) !== -1) return [curated[i]];
+  }
+  if (fullLow.indexOf('japanese') !== -1 || fullLow.indexOf('japan') !== -1) return ['japan'];
+
+  for (i = 0; i < uniq.length; i++) {
+    low = uniq[i].toLowerCase();
+    if (low.length >= 5 && low.length <= 18 && !JPS_EXPENSIVE_GENERIC[low]) return [uniq[i]];
+  }
+  for (i = 0; i < uniq.length; i++) {
+    low = uniq[i].toLowerCase();
+    if (low.length >= 4 && !JPS_EXPENSIVE_GENERIC[low]) return [uniq[i]];
+  }
+  return uniq.length ? [uniq[0]] : [];
+}
+
+function jpsBuildLabelNameFilter(tokens) {
+  if (!tokens || !tokens.length) return 'false';
+  var parts = [];
+  var i;
+  for (i = 0; i < tokens.length; i++) {
+    var lit = escapeSparqlStringLiteral(tokens[i]);
+    parts.push('CONTAINS(STR(?label), "' + lit + '")');
+    parts.push('(BOUND(?name) && CONTAINS(STR(?name), "' + lit + '"))');
+  }
+  return parts.join(' || ');
+}
+
+function jpsLargerImageUrl(thumbUrl) {
+  var s = String(thumbUrl || '');
+  if (!/^https?:/i.test(s)) return s;
+  if (/\/full\/!\d+,\d*\//i.test(s)) {
+    return s.replace(/\/full\/!\d+,\d*\//i, '/full/!2800,/');
+  }
+  if (/\/full\/full\/0\/default\.(jpe?g|png)$/i.test(s)) {
+    return s.replace(/\/full\/full\//i, '/full/!2800,/');
+  }
+  return s;
+}
+
+function jpsUrlLooksLikeThumbnail(url) {
+  var u = String(url || '').toLowerCase();
+  if (!u) return false;
+  return (
+    u.indexOf('thumbnail') !== -1 ||
+    u.indexOf('thumb') !== -1 ||
+    u.indexOf('/thumb/') !== -1 ||
+    u.indexOf('/thumbs/') !== -1 ||
+    u.indexOf('size=') !== -1 ||
+    u.indexOf('width=') !== -1 ||
+    u.indexOf('height=') !== -1 ||
+    /[?&](w|width|h|height)=\d{2,4}\b/i.test(u) ||
+    /\/(small|tiny|mini)\b/i.test(u)
+  );
+}
+
+function jpsInferRequestedWidth(url) {
+  var u = String(url || '');
+  if (!u) return 0;
+  // IIIF common forms:
+  //   .../full/!820,/0/default.jpg
+  //   .../manifest/!820/154000.json   (seen in some Japan Search records)
+  var m = u.match(/\/!(\d{2,4})(?:,|\/)/);
+  if (m && m[1]) return parseInt(m[1], 10) || 0;
+  m = u.match(/[?&](?:w|width)=(\d{2,4})\b/i);
+  if (m && m[1]) return parseInt(m[1], 10) || 0;
+  return 0;
+}
+
+function jpsParsePngSize(buf) {
+  if (!buf || buf.length < 24) return null;
+  // PNG signature \x89PNG\r\n\x1a\n
+  if (buf[0] !== 0x89 || buf[1] !== 0x50 || buf[2] !== 0x4e || buf[3] !== 0x47) return null;
+  // IHDR chunk starts at byte 8+4+4 = 16
+  var w = (buf[16] << 24) | (buf[17] << 16) | (buf[18] << 8) | buf[19];
+  var h = (buf[20] << 24) | (buf[21] << 16) | (buf[22] << 8) | buf[23];
+  if (w > 0 && h > 0) return { width: w >>> 0, height: h >>> 0 };
+  return null;
+}
+
+function jpsParseJpegSize(buf) {
+  if (!buf || buf.length < 4) return null;
+  if (buf[0] !== 0xff || buf[1] !== 0xd8) return null; // SOI
+  var i = 2;
+  while (i + 9 < buf.length) {
+    if (buf[i] !== 0xff) { i++; continue; }
+    // skip fill bytes
+    while (i < buf.length && buf[i] === 0xff) i++;
+    var marker = buf[i];
+    i++;
+    // markers without length
+    if (marker === 0xd9 || marker === 0xda) break; // EOI / SOS
+    if (i + 1 >= buf.length) break;
+    var len = (buf[i] << 8) | buf[i + 1];
+    if (len < 2) break;
+    // SOF markers (baseline/progressive)
+    if (
+      marker === 0xc0 || marker === 0xc1 || marker === 0xc2 || marker === 0xc3 ||
+      marker === 0xc5 || marker === 0xc6 || marker === 0xc7 ||
+      marker === 0xc9 || marker === 0xca || marker === 0xcb ||
+      marker === 0xcd || marker === 0xce || marker === 0xcf
+    ) {
+      if (i + 7 >= buf.length) break;
+      var h = (buf[i + 3] << 8) | buf[i + 4];
+      var w = (buf[i + 5] << 8) | buf[i + 6];
+      if (w > 0 && h > 0) return { width: w, height: h };
+      return null;
+    }
+    i += len;
+  }
+  return null;
+}
+
+async function jpsProbeImageSize(url) {
+  try {
+    if (!url || !/^https?:\/\//i.test(String(url))) return null;
+    var r = await fetchWithTimeout(String(url), 2600, Object.assign({}, JSON_ACCEPT, { Range: 'bytes=0-32767' }));
+    if (!r || !r.ok) return null;
+    var ab = await r.arrayBuffer();
+    var buf = Buffer.from(ab);
+    return jpsParsePngSize(buf) || jpsParseJpegSize(buf);
+  } catch (e) {
+    return null;
+  }
+}
+
+var JPS_DOC_LIKE_RE = new RegExp(
+  '\\b(def\\.?\\s*doc\\.?\\s*no\\.?|pros\\.?\\s*doc\\.?\\s*no\\.?|proc\\.?\\s*doc\\.?\\s*no\\.?|court\\s*exh\\.?\\s*no\\.?|report\\b|reprinted\\b|minutes\\b|memorandum\\b|telegram\\b|letter\\b|newspaper\\b|journal\\b|bulletin\\b|ordinance\\b|regulation\\b|proclamation\\b|decree\\b|circular\\b|proceedings\\b|transcript\\b|hearing\\b|testimony\\b|deposition\\b|affidavit\\b|petition\\b|brief\\b|catalogue\\b|catalog\\b|inventory\\b|register\\b)\\b' +
+    '|(文書|資料|史料|書簡|手紙|日記|新聞|報告|公文書|議事録|電報|目録|台帳|帳簿|記録|通達|布告|法令|規則|検閲|ゲラ|夕刊|朝刊)',
+  'i'
+);
+
+var JPS_STRONG_DOC_RE = new RegExp(
+  '\\b(def\\.?\\s*doc\\.?\\s*no\\.?|pros\\.?\\s*doc\\.?\\s*no\\.?|proc\\.?\\s*doc\\.?\\s*no\\.?|court\\s*exh\\.?\\s*no\\.?|report\\s*no\\.?|interview\\s*report|index\\s*section|transcript\\b|memorandum\\b|minutes\\b|inventory\\b|register\\b|catalogue\\b|catalog\\b|seminar\\b|participants\\b|witness\\b|statement\\b|ussbs\\b)\\b' +
+    '|(公文書|議事録|電報|報告書)',
+  'i'
+);
+
+var JPS_ART_OBJECT_RE = new RegExp(
+  '\\b(painting|print|ukiyo|ukiyo-e|woodblock|hanga|surimono|emaki|scroll|byobu|screen|lacquer|ceramic|porcelain|pottery|bronze|sculpture|mask|kimono|textile|sword|armou?r|helmet|vase|bowl|tea\\s*bowl|netsuke|inro|photograph|photo)\\b' +
+    '|(絵画|絵|浮世絵|版画|木版|錦絵|摺物|絵巻|巻物|掛軸|屏風|扇|工芸|漆|陶器|磁器|焼物|青磁|白磁|彫刻|仏像|像|面|能面|着物|織|染|刀|剣|甲冑|兜|香炉|花瓶|壺|茶碗|皿)',
+  'i'
+);
+
+function jpsLooksLikeLibraryDocumentHost(url) {
+  try {
+    var u = new URL(String(url || ''));
+    var h = (u.hostname || '').toLowerCase();
+    var p = (u.pathname || '').toLowerCase();
+    // NDL IIIF + similar library endpoints tend to be page scans / reports.
+    if (h === 'dl.ndl.go.jp' || h.endsWith('.ndl.go.jp')) return true;
+    if (p.indexOf('/api/iiif/') !== -1) return true;
+    if (p.indexOf('manifest') !== -1 && (h.indexOf('dl.ndl') !== -1 || h.indexOf('ndl') !== -1)) return true;
+    // Some catalog manifests are almost always book/page material.
+    if (p.indexOf('/db/books/') !== -1 || p.indexOf('/opac/opac_link/') !== -1) return true;
+  } catch (e) {}
+  return false;
+}
+
+function jpsBindingUri(bindings, key) {
+  var x = bindings && bindings[key];
+  return x && x.type === 'uri' ? String(x.value) : '';
+}
+
+function jpsBindingLiteral(bindings, key) {
+  var x = bindings && bindings[key];
+  if (!x) return '';
+  if (x.type === 'literal' || x.type === 'typed-literal') return String(x.value);
+  return '';
+}
+
+async function fetchJapanSearch(term, n) {
+  try {
+    var want = Math.max(1, Math.min(40, parseInt(n, 10) || 12));
+    var q = String(term || '')
+      .replace(/[\x00-\x1f]+/g, ' ')
+      .replace(/['"]/g, '')
+      .trim();
+    if (q.length < 2) return [];
+    var tokens = jpsTokensForFilter(q.slice(0, 220));
+    if (!tokens.length) return [];
+    var matchExpr = jpsBuildLabelNameFilter(tokens);
+    var sparql =
+      'PREFIX schema: <http://schema.org/>\n' +
+      'PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\n' +
+      'PREFIX jps: <https://jpsearch.go.jp/term/property#>\n' +
+      'SELECT ?s ?label ?thumb ?creator ?page ?date WHERE {\n' +
+      '  ?s schema:image ?thumb ;\n' +
+      '     rdfs:label ?label .\n' +
+      '  OPTIONAL { ?s schema:name ?name . }\n' +
+      '  FILTER( ' + matchExpr + ' )\n' +
+      '  OPTIONAL { ?s schema:creator/schema:name ?creator . }\n' +
+      '  OPTIONAL { ?s schema:datePublished ?date . }\n' +
+      '  OPTIONAL { ?s jps:accessInfo/schema:url ?page . }\n' +
+      '} LIMIT ' + Math.min(80, want * 5) + '\n';
+
+    var r = await fetchWithTimeout(
+      JPS_SPARQL_URL,
+      JPS_HTTP_MS,
+      {
+        Accept: 'application/sparql-results+json',
+        'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8',
+        'User-Agent': HTTP_BROWSER_UA,
+      },
+      'query=' + encodeURIComponent(sparql)
+    );
+    if (!r.ok) return [];
+
+    var data;
+    try {
+      data = await r.json();
+    } catch (e) {
+      return [];
+    }
+    var rows = data && data.results && data.results.bindings;
+    if (!Array.isArray(rows) || !rows.length) return [];
+
+    var seen = Object.create(null);
+    var candidates = [];
+    var i;
+    for (i = 0; i < rows.length; i++) {
+      var b = rows[i];
+      var itemUri = jpsBindingUri(b, 's');
+      var thumb = jpsBindingUri(b, 'thumb');
+      if (!itemUri || !thumb) continue;
+      var thumbOk = /\.(jpe?g|png)$/i.test(thumb) || /\/default\.(jpe?g|png)/i.test(thumb);
+      if (!thumbOk) continue;
+      if (seen[itemUri]) continue;
+      seen[itemUri] = true;
+      candidates.push(b);
+    }
+    if (!candidates.length) return [];
+
+    shuffle(candidates);
+    var results = [];
+    var sizeProbes = 0;
+    for (i = 0; i < candidates.length && results.length < want; i++) {
+      var row = candidates[i];
+      var itemUri = jpsBindingUri(row, 's');
+      var label = jpsBindingLiteral(row, 'label').replace(/\s+/g, ' ').trim().slice(0, 220);
+      var creator = jpsBindingLiteral(row, 'creator').replace(/\s+/g, ' ').trim().slice(0, 160);
+      var dateStr = jpsBindingLiteral(row, 'date').replace(/\s+/g, ' ').trim().slice(0, 64);
+      var page = jpsBindingUri(row, 'page');
+      var tUrl = jpsBindingUri(row, 'thumb');
+      var dl = jpsLargerImageUrl(tUrl);
+      // Enforce minimum usable size: if we couldn't upscale beyond the provided thumb URL
+      // and it looks like a thumbnail endpoint, skip it (detail view will be pixelated).
+      if (dl === tUrl && jpsUrlLooksLikeThumbnail(tUrl)) continue;
+      // If the URL itself encodes a small requested width, skip (these render tiny in lightbox).
+      // Prefer dropping rather than showing postage-stamp results.
+      var wDl = jpsInferRequestedWidth(dl);
+      if (wDl && wDl < 1200) continue;
+      // If we can't infer size from the URL, probe the image header (Range GET) and reject tiny sources.
+      if (!wDl && sizeProbes < 10) {
+        sizeProbes++;
+        var sz = await jpsProbeImageSize(dl);
+        if (sz && sz.width && sz.width < 1200) continue;
+        if (sz && sz.height && sz.height < 900) continue;
+      } else if (!wDl) {
+        // When we can't probe (budget), prefer skipping unknown-size images to avoid tiny lightbox renders.
+        continue;
+      }
+      // Prefer artworks/objects over scanned documents (Japan Search aggregates many documents).
+      if (label) {
+        if (jpsLooksLikeLibraryDocumentHost(page) || jpsLooksLikeLibraryDocumentHost(itemUri)) continue;
+        if (JPS_STRONG_DOC_RE.test(label)) continue;
+        var isDocLike = JPS_DOC_LIKE_RE.test(label);
+        if (isDocLike && !JPS_ART_OBJECT_RE.test(label)) continue;
+      }
+
+      var descParts = [];
+      if (page && page.indexOf('jpsearch.go.jp') === -1) descParts.push(page);
+      if (dateStr) descParts.push(dateStr);
+
+      results.push({
+        title: label || 'Untitled',
+        artist: creator || 'Japan Search',
+        date: dateStr,
+        source: 'Japan Search',
+        description: descParts.join(' · ').slice(0, 220),
+        downloadUrl: dl,
+        thumbnailUrl: tUrl,
+        sourceUrl: itemUri,
+      });
+    }
+    return results;
+  } catch (e) {
+    console.warn('fetchJapanSearch error:', e.message || e);
+    return [];
+  }
+}
+
+function gallicaCqlClean(term) {
+  var q = String(term || '')
+    .replace(/[\x00-\x1f]+/g, ' ')
+    .replace(/["'\\]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!q) return '';
+  if (q.length > 100) q = q.slice(0, 100).trim();
+  return q;
+}
+
+function gallicaDecodeXmlEntities(s) {
+  return String(s || '')
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'")
+    .replace(/&#(\d+);/g, function(full, n) {
+      var c = parseInt(n, 10);
+      if (!isNaN(c) && c >= 32 && c < 0x110000) return String.fromCharCode(c);
+      return full;
+    });
+}
+
+/**
+ * Gallica (BnF) — SRU 1.2 search documented via https://api.bnf.fr/ (Gallica recherche).
+ * Restricts to still images and prefers French "domaine public" rights; falls back to type=image only.
+ */
+async function fetchGallica(term, n) {
+  try {
+    var q = gallicaCqlClean(term);
+    if (!q) return [];
+    var want = Math.max(1, Math.min(40, parseInt(n, 10) || 12));
+    var maxRec = Math.min(50, Math.max(12, want * 4));
+    var cqlPd = '(gallica all "' + q + '") and (dc.type all "image") and (dc.rights all "domaine public")';
+    var cqlImg = '(gallica all "' + q + '") and (dc.type all "image")';
+
+    async function gallicaSru(cql, startRecord) {
+      var start = Math.max(1, parseInt(startRecord, 10) || 1);
+      var url = 'https://gallica.bnf.fr/SRU?operation=searchRetrieve&version=1.2&maximumRecords=' + maxRec
+        + '&startRecord=' + start
+        + '&query=' + encodeURIComponent(cql);
+      var r = await fetchWithTimeout(url, HTTP_MS, GALLICA_SRU_HEADERS);
+      if (!r.ok) return '';
+      return r.text();
+    }
+
+    function gallicaParseTotal(xmlStr) {
+      var m = xmlStr && xmlStr.match(/<srw:numberOfRecords>(\d+)<\/srw:numberOfRecords>/);
+      return m ? parseInt(m[1], 10) : 0;
+    }
+
+    // Always page from 1 first: a random startRecord (old behaviour) could land past the last hit
+    // for small result sets, yielding zero <srw:record> even when numberOfRecords > 0.
+    var xml = await gallicaSru(cqlPd, 1);
+    var total = gallicaParseTotal(xml);
+    var cqlActive = cqlPd;
+    if (total === 0) {
+      xml = await gallicaSru(cqlImg, 1);
+      cqlActive = cqlImg;
+      total = gallicaParseTotal(xml);
+    }
+    if (!xml || xml.indexOf('<srw:record>') === -1) return [];
+    if (total > maxRec && randomIntBelow(100) < 42) {
+      var span = Math.max(0, total - maxRec);
+      if (span > 0) {
+        var startAlt = 1 + randomIntBelow(Math.min(500, span + 1));
+        if (startAlt > 1) {
+          var xmlAlt = await gallicaSru(cqlActive, startAlt);
+          if (xmlAlt && xmlAlt.indexOf('<srw:record>') !== -1) xml = xmlAlt;
+        }
+      }
+    }
+
+    var chunks = xml.split('<srw:record>');
+    var candidates = [];
+    var ci;
+    for (ci = 1; ci < chunks.length; ci++) {
+      var block = chunks[ci].split('</srw:record>')[0];
+      if (!block) continue;
+      var extraM = block.match(/<srw:extraRecordData>([\s\S]*?)<\/srw:extraRecordData>/);
+      var extra = extraM ? extraM[1] : '';
+      var thumb = (extra.match(/<thumbnail>([^<]+)<\/thumbnail>/) || [])[1] || '';
+      var medres = (extra.match(/<medres>([^<]+)<\/medres>/) || [])[1] || '';
+      var highres = (extra.match(/<highres>([^<]+)<\/highres>/) || [])[1] || '';
+      var link = (extra.match(/<link>([^<]+)<\/link>/) || [])[1] || '';
+      var dataM = block.match(/<srw:recordData>([\s\S]*?)<\/srw:recordData>/);
+      var data = dataM ? dataM[1] : '';
+      var titleRaw = (data.match(/<dc:title>([^<]*)<\/dc:title>/) || [])[1] || '';
+      var title = gallicaDecodeXmlEntities(titleRaw).trim() || 'Untitled';
+      var creatorRaw = (data.match(/<dc:creator>([^<]*)<\/dc:creator>/) || [])[1] || '';
+      var creator = gallicaDecodeXmlEntities(creatorRaw).trim();
+      var dateRaw = (data.match(/<dc:date>([^<]*)<\/dc:date>/) || [])[1] || '';
+      var dateStr = gallicaDecodeXmlEntities(dateRaw).trim();
+      var download = medres || highres || thumb;
+      if (!download) continue;
+      if (!thumb) thumb = download;
+      var sourceUrl = link;
+      if (!sourceUrl) {
+        var idm = data.match(/https:\/\/gallica\.bnf\.fr\/ark:\/12148\/[a-z0-9]+/i);
+        if (idm) sourceUrl = idm[0];
+      }
+      if (!sourceUrl) {
+        sourceUrl = String(download).replace(/\.(medres|highres|lowres|thumbnail)$/i, '');
+      }
+      candidates.push({
+        title: title,
+        artist: creator || 'Unknown',
+        date: dateStr,
+        source: 'Gallica (BnF)',
+        description: '',
+        downloadUrl: proxyImageUrl(download),
+        thumbnailUrl: proxyImageUrl(thumb),
+        sourceUrl: sourceUrl,
+      });
+    }
+    shuffle(candidates);
+    return candidates.slice(0, want);
+  } catch (e) {
+    console.warn('fetchGallica error:', e.message || e);
+    return [];
+  }
+}
+
+var _tePapaGuest = { headers: null, expires: 0 };
+
+function tePapaApiKey() {
+  if (typeof process === 'undefined' || !process.env) return '';
+  return String(process.env.TEPAPA_API_KEY || process.env.TE_PAPA_API_KEY || '').trim();
+}
+
+/**
+ * Te Papa data API — https://data.tepapa.govt.nz/collection/search — uses `x-api-key` when
+ * `TEPAPA_API_KEY` is set; otherwise exchanges a one-time guest JWT (cached ~50 min). See
+ * https://www.tepapa.govt.nz/learn/research/datasets/collections-api
+ */
+async function tePapaAuthHeaders() {
+  var key = tePapaApiKey();
+  var base = { Accept: 'application/json', 'User-Agent': HTTP_BROWSER_UA };
+  if (key) {
+    return Object.assign({ 'x-api-key': key }, base);
+  }
+  if (_tePapaGuest.expires > Date.now() && _tePapaGuest.headers) {
+    return _tePapaGuest.headers;
+  }
+  var r = await fetchWithTimeout('https://data.tepapa.govt.nz/collection/search?q=collection&size=1', HTTP_MS, base);
+  var j = {};
+  try {
+    j = await r.json();
+  } catch (e) {}
+  if (j.guestToken) {
+    var h = Object.assign({ Authorization: 'Bearer ' + j.guestToken }, base);
+    _tePapaGuest = { headers: h, expires: Date.now() + 50 * 60 * 1000 };
+    return h;
+  }
+  return null;
+}
+
+function tePapaQueryClean(term) {
+  var t = String(term || '')
+    .replace(/[\x00-\x1f]+/g, ' ')
+    .replace(/[:/\\^~*?"(){}\[\]]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!t) return '';
+  if (t.length > 160) t = t.slice(0, 160).trim();
+  return t;
+}
+
+function tePapaReprUsable(img) {
+  if (!img || !img.contentUrl) return false;
+  var perms = img.facetPermissionType;
+  if (Array.isArray(perms) && perms.indexOf('Unrestricted') !== -1) return true;
+  if (img.rights && img.rights.allowsDownload) return true;
+  return false;
+}
+
+function tePapaArtistFromObject(o) {
+  try {
+    var p = o.production && o.production[0];
+    if (!p) return 'Unknown';
+    var c = p.contributor;
+    if (c && c.title) return String(c.title).trim().slice(0, 200);
+    if (p.title) return String(p.title).trim().slice(0, 200);
+  } catch (e) {}
+  return 'Unknown';
+}
+
+function tePapaStripHtml(html) {
+  if (!html) return '';
+  return String(html)
+    .replace(/<script[\s\S]*?<\/script>/gi, '')
+    .replace(/<style[\s\S]*?<\/style>/gi, '')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&[a-z]+;/gi, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/** Prefer catalogue text; never surface rights labels (e.g. "No Known Copyright Restrictions") as the blurb. */
+function tePapaDescriptionFromObject(o) {
+  var raw = (o && (o.description || o.physicalDescription || o.summary)) || '';
+  var plain = tePapaStripHtml(raw);
+  plain = plain.replace(/\bno known copyright restrictions\b/gi, '').replace(/\s+/g, ' ').trim();
+  if (plain.length >= 12) return plain.slice(0, 220);
+  var lab = o && o.collectionLabel ? String(o.collectionLabel).trim() : '';
+  if (lab && plain) return (plain + ' · ' + lab).slice(0, 220);
+  return (plain || lab).slice(0, 220);
+}
+
+/**
+ * Tier 1–2 only: collection-scoped Lucene. Tier 0 (all other themes): no query — an unscoped
+ * `term AND type:Object…` search hits the full catalogue and yields irrelevant rows for European art, etc.
+ */
+function tePapaQueriesForKeyword(kw, themeKey) {
+  var typeRights = ' AND type:Object AND hasRepresentation.facetPermissionType:Unrestricted';
+  function wrapPhrase(phrase) {
+    return '(' + String(phrase).replace(/\(/g, ' ').replace(/\)/g, ' ').replace(/\s+/g, ' ').trim() + ')';
+  }
+  var tier = tepapaThemeEntry.tepapaTierForTheme(themeKey);
+  var out = [];
+  var seen = Object.create(null);
+  function pushQ(q) {
+    if (!q || seen[q]) return;
+    seen[q] = 1;
+    out.push(q);
+  }
+
+  var wfull = wrapPhrase(kw);
+  if (tier === 1) {
+    pushQ(wfull + ' AND collection:PacificCultures' + typeRights);
+  } else if (tier === 2) {
+    pushQ(wfull + ' AND (collection:PacificCultures OR collection:Photography)' + typeRights);
+  }
+  return out;
+}
+
+async function fetchTePapa(term, n, themeKey) {
+  try {
+    if (tepapaThemeEntry.tepapaTierForTheme(themeKey) <= 0) return [];
+    var kw = tePapaQueryClean(term);
+    if (!kw) return [];
+    var want = Math.max(1, Math.min(40, parseInt(n, 10) || 12));
+    var headers = await tePapaAuthHeaders();
+    if (!headers) return [];
+    var pageSize = Math.min(50, Math.max(12, want * 4));
+    var fields = 'id,type,title,description,physicalDescription,summary,hasRepresentation,production,collectionLabel';
+    var queries = tePapaQueriesForKeyword(kw, themeKey);
+    if (!queries.length) return [];
+    var baseUrl = 'https://data.tepapa.govt.nz/collection/search?size=' + pageSize + '&from=0&fields=' + encodeURIComponent(fields) + '&q=';
+    var runOne = function(q) {
+      return fetchWithTimeout(baseUrl + encodeURIComponent(q), TE_PAPA_HTTP_MS, headers)
+        .then(function(resp) {
+          if (!resp || !resp.ok) return null;
+          return resp.json();
+        })
+        .catch(function() { return null; });
+    };
+    var payloads = await Promise.all(queries.map(runOne));
+    var data = null;
+    var results = null;
+    var q = queries[0];
+    var qi;
+    for (qi = 0; qi < payloads.length; qi++) {
+      var j = payloads[qi];
+      if (j && j.results && j.results.length) {
+        data = j;
+        q = queries[qi];
+        results = j.results;
+        break;
+      }
+    }
+    if (!results || !results.length) return [];
+    // Second HTTP for random `from` added ~8–14s latency per Te Papa task; shuffle first page instead.
+    shuffle(results);
+    var out = [];
+    var i;
+    for (i = 0; i < results.length && out.length < want; i++) {
+      var o = results[i];
+      if (!o || o.type !== 'Object' || !o.id) continue;
+      var reps = o.hasRepresentation;
+      if (!Array.isArray(reps) || !reps.length) continue;
+      var ri;
+      var picked = null;
+      for (ri = 0; ri < reps.length; ri++) {
+        if (tePapaReprUsable(reps[ri])) {
+          picked = reps[ri];
+          break;
+        }
+      }
+      if (!picked) continue;
+      var thumb = picked.thumbnailUrl || picked.previewUrl || picked.contentUrl;
+      var dl = picked.previewUrl || picked.contentUrl;
+      if (!thumb || !dl) continue;
+      var title = (o.title && String(o.title).trim()) || 'Untitled';
+      var artist = tePapaArtistFromObject(o);
+      var dateStr = '';
+      try {
+        var p0 = o.production && o.production[0];
+        if (p0 && p0.createdDate) dateStr = String(p0.createdDate);
+        else if (p0 && p0.verbatimCreatedDate) dateStr = String(p0.verbatimCreatedDate).slice(0, 64);
+      } catch (e2) {}
+      var descBlurb = tePapaDescriptionFromObject(o);
+      out.push({
+        title: title,
+        artist: artist,
+        date: dateStr,
+        source: 'Te Papa Tongarewa',
+        description: descBlurb,
+        downloadUrl: dl,
+        thumbnailUrl: thumb,
+        sourceUrl: 'https://collections.tepapa.govt.nz/object/' + encodeURIComponent(String(o.id)),
+      });
+    }
+    return out;
+  } catch (e) {
+    console.warn('fetchTePapa error:', e.message || e);
+    return [];
+  }
+}
+
+async function fetchNdlDigitalCollection(term, n) {
+  try {
+    var want = Math.max(1, Math.min(40, parseInt(n, 10) || 12));
+    var q = String(term || '')
+      .replace(/[\x00-\x1f]+/g, ' ')
+      .replace(/['"]/g, '')
+      .trim();
+    if (!q) return [];
+
+    var searchUrl = NDL_LAB_BOOK_SEARCH
+      + '?keyword=' + encodeURIComponent(q.slice(0, 118))
+      + '&size=' + Math.min(45, want * 5);
+
+    var r = await fetchWithTimeout(searchUrl, HTTP_MS, {
+      Accept: 'application/json',
+      'User-Agent': HTTP_BROWSER_UA,
+    });
+    if (!r.ok) return [];
+
+    var data;
+    try {
+      data = await r.json();
+    } catch (e) {
+      return [];
+    }
+    var list = (data && data.list) || [];
+    if (!list.length) return [];
+
+    shuffle(list);
+    var results = [];
+    var i;
+    for (i = 0; i < list.length && results.length < want; i++) {
+      var item = list[i];
+      var pid = item && item.id;
+      if (!pid) continue;
+
+      var manUrl = NDL_IIIF_MANIFEST + '/' + encodeURIComponent(String(pid)) + '/manifest.json';
+      var mr = await fetchWithTimeout(manUrl, HTTP_MS, {
+        Accept: 'application/json',
+        'User-Agent': HTTP_BROWSER_UA,
+      });
+      if (!mr.ok) continue;
+
+      var man;
+      try {
+        man = await mr.json();
+      } catch (e2) {
+        continue;
+      }
+      var seq = man && man.sequences && man.sequences[0];
+      var canvases = seq && seq.canvases;
+      if (!Array.isArray(canvases) || !canvases.length) continue;
+
+      var sample = canvases.slice();
+      shuffle(sample);
+
+      var si;
+      var pickedUrl = '';
+      var pageLabel = '';
+      for (si = 0; si < Math.min(sample.length, 16); si++) {
+        var cv = sample[si];
+        var res = cv && cv.images && cv.images[0] && cv.images[0].resource;
+        var idUrl = res && res['@id'];
+        if (!idUrl || !/\.(jpe?g|png)$/i.test(String(idUrl))) continue;
+        pickedUrl = String(idUrl);
+        pageLabel = (cv && cv.label) ? String(cv.label).trim() : '';
+        break;
+      }
+      if (!pickedUrl) continue;
+
+      var thUrl = pickedUrl.replace(
+        /\/full\/full\/0\/default\.(jpe?g|png)$/i,
+        '/full/!420,/0/default.$1'
+      );
+      var dlUrl = pickedUrl.replace(
+        /\/full\/full\/0\/default\.(jpe?g|png)$/i,
+        '/full/!2000,/0/default.$1'
+      );
+
+      var titleBase = String(man.label || item.title || 'Untitled').replace(/\s+/g, ' ').trim().slice(0, 200);
+      var title = titleBase + (pageLabel ? ' — ' + pageLabel.slice(0, 48) : '');
+
+      var who = String(item.responsibility || '').split('||')[0].replace(/\s+/g, ' ').trim().slice(0, 120);
+
+      results.push({
+        title: title,
+        artist: who || 'National Diet Library',
+        date: item.publishyear ? String(item.publishyear) : '',
+        source: 'National Diet Library (Digital Collection)',
+        description: [item.publisher, item.callNo].filter(Boolean).join(' · ').slice(0, 220),
+        downloadUrl: dlUrl,
+        thumbnailUrl: thUrl,
+        sourceUrl: 'https://dl.ndl.go.jp/info:ndljp/pid/' + encodeURIComponent(String(pid)),
+      });
+    }
+    return results;
+  } catch (e) {
+    console.warn('fetchNdlDigitalCollection error:', e.message || e);
+    return [];
+  }
+}
+
+// ── CrossAsia DLLM (Lao manuscripts) ─────────────────────────────────────────
+// Search stack references this fetcher in ALL_SOURCES / SOURCE_MAP; it must be a real function
+// with a `.name` or scheduling throws when checking "every archive attempted" mid-run.
+// Replace with HTTP integration when the CrossAsia endpoint is available.
+async function fetchCrossAsiaDllm(_query, _n, _opts) {
+  return [];
+}
+
 // ── MAIN SEARCH ──────────────────────────────────────────
 
-module.exports = { shuffle, cleanWikiMeta, fetchWithTimeout, proxyImageUrl, cleanUrl, imageUrlFingerprint, setBulkDesperateRelax, setApiDebugSink, clearApiDebugSink, setSearchAbortSignal, fetchMet, fetchChicago, fetchCleveland, fetchHarvard, fetchWellcome, fetchRijks, fetchWikimedia, fetchWikimediaCategory, fetchMfa, fetchDPLA, fetchNGA, fetchEuropeana, fetchWalters, fetchBHL, fetchFlickrCommons, fetchSmithsonian, fetchMIA, fetchSMK, fetchDigitalNZ, fetchScienceHistory, fetchPolona, fetchBSB, fetchFinna, fetchRISD, fetchOpenverse, fetchInternetArchive, fetchHistorypin, fetchBrooklyn, fetchNypl, fetchVatican, fetchPrinceton, fetchGetty, fetchBritishMuseumGetty, fetchYale, fetchBodleian, fetchNationalGalleryUk, fetchTate, fetchHeidelberg, fetchMDS };
+module.exports = { shuffle, cleanWikiMeta, fetchWithTimeout, proxyImageUrl, cleanUrl, imageUrlFingerprint, setBulkDesperateRelax, setApiDebugSink, clearApiDebugSink, setSearchAbortSignal, fetchMet, fetchChicago, fetchCleveland, fetchHarvard, fetchWellcome, fetchRijks, fetchWikimedia, fetchWikimediaCategory, fetchMfa, fetchDPLA, fetchNGA, fetchEuropeana, fetchWalters, fetchBHL, fetchFlickrCommons, fetchSmithsonian, fetchMIA, fetchSMK, fetchDigitalNZ, fetchScienceHistory, fetchPolona, fetchGallica, fetchTePapa, fetchBSB, fetchFinna, fetchRISD, fetchOpenverse, fetchInternetArchive, fetchHistorypin, fetchBrooklyn, fetchNypl, fetchVatican, fetchPrinceton, fetchFitzwilliam, fetchGetty, fetchBritishMuseumGetty, fetchYale, fetchBodleian, fetchNationalGalleryUk, fetchTate, fetchHeidelberg, fetchMDS, fetchNdlDigitalCollection, fetchJapanSearch, fetchCrossAsiaDllm };

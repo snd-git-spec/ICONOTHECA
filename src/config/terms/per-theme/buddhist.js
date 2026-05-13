@@ -1,7 +1,6 @@
 'use strict';
 /**
  * Search terms — theme key: buddhist
- * Label: Buddhist Art & Manuscript
  * Edit this file, then: node build-themes.js
  */
 module.exports = [
@@ -185,28 +184,9 @@ module.exports = [
   "zen painting japan",
   "amitabha paradise",
   "avalokitesvara figure",
-  "buddhist manuscript",
   "bodhisattva statue",
   "jataka tales",
   "nirvana buddha",
-  "buddhist historical illustration",
-  "historical illustration buddhist",
-  "buddhist museum collection object",
-  "museum collection object buddhist",
-  "buddhist archaeological find",
-  "archaeological find buddhist",
-  "buddhist manuscript illumination",
-  "manuscript illumination buddhist",
-  "buddhist printed book illustration",
-  "printed book illustration buddhist",
-  "buddhist albumen photograph",
-  "albumen photograph buddhist",
-  "buddhist woodcut illustration",
-  "woodcut illustration buddhist",
-  "buddhist engraved plate",
-  "engraved plate buddhist",
-
-  // === THANGKA & PAINTING MATERIALS ===
   "thangka cotton ground",
   "thangka mineral pigment",
   "tibetan devotional painting",
@@ -215,13 +195,9 @@ module.exports = [
   "buddhist mural fragment",
   "buddhist painted banner",
   "vajrayana thangka",
-
-  // === BUDDHA GESTURES (MUDRAS) ===
   "buddha earth touching mudra",
   "buddha dharma wheel mudra",
   "buddha abhaya mudra",
-
-  // === REGIONAL & PERIOD STYLES ===
   "gandhara schist buddha",
   "mathura buddha red sandstone",
   "pala period buddhist art",
@@ -233,14 +209,10 @@ module.exports = [
   "japanese buddhist painting kamakura",
   "dvaravati buddhist sculpture",
   "amaravati stupa railing",
-
-  // === CAVE TEMPLES ===
   "yungang grotto buddha",
   "longmen grotto buddha",
   "buddhist cave temple sculpture",
   "bamiyan buddha niche",
-
-  // === RITUAL OBJECTS ===
   "dorje ritual object",
   "prayer wheel tibetan",
   "buddhist ritual object brass",
@@ -248,31 +220,19 @@ module.exports = [
   "vajra scepter",
   "offering bowl buddhist",
   "buddhist rosary mala",
-
-  // === MANUSCRIPTS & PRINTS ===
   "buddhist block print",
   "tibetan pecha manuscript",
   "golden buddhist manuscript",
-
-  // === JATAKA NARRATIVE ===
   "jataka relief stupa",
   "jataka painting ajanta",
-
-  // === PHOTOGRAPHY & DOCUMENTATION ===
   "gelatin silver print buddhist",
   "vintage photograph buddhist monastery",
-
-  // === MEDIA & MATERIALS ===
   "buddha gilt bronze",
   "buddhist stone stele",
   "buddhist clay votive tablet",
   "meditation buddha bronze",
-
-  // === PURE LAND ===
   "western paradise buddhist",
   "pure land mandala",
-
-  // === SACRED SITES (specific) ===
   "sanchi stupa relief",
   "bharhut stupa railing",
   "sarnath dhamek stupa",
@@ -280,8 +240,6 @@ module.exports = [
   "polonnaruwa buddha statue",
   "sigiriya fresco sri lanka",
   "nalanda monastery buddhist",
-
-  // === JAPANESE MASTERS ===
   "sesshu toyo ink painting",
   "unkei kamakura buddhist sculpture"
 ];

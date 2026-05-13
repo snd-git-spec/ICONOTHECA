@@ -109,6 +109,34 @@ const ANCHOR_OVERRIDES = {
     'bauhaus typography art',   'joost schmidt poster',
   ],
 
+  // First-fetch variety: movement + several named designers (not bare "arts").
+  arts_crafts: [
+    'arts and crafts movement',  'william morris wallpaper',
+    'walter crane illustration', 'kelmscott press chaucer',
+    'burne-jones tapestry',      'philip webb architect',
+    'c.f.a voysey pattern',      'charles rennie mackintosh',
+    'charles robert ashbee',     'william de morgan ceramic',
+    'guild of handicraft',       'morris strawberry thief',
+  ],
+
+  // ── Surrealism (expanded) — anchors must be artist/work-object oriented ─────────
+  // Bare “surrealism/surrealist” pulls library text records (NYPL agreements, pamphlets)
+  // and slows time-to-first-artwork. Use high-recall artist + medium phrases instead.
+  surrealism_expanded: [
+    // Broad terms first — highest recall, seeds the pool within seconds
+    'surrealist painting',    'surrealist collage',
+    'surrealist drawing',     'surrealist photograph',
+    // Core artists — diversify results after initial pool is seeded
+    'salvador dali',          'rene magritte',
+    'max ernst collage',      'joan miro painting',
+    'yves tanguy',            'andre masson drawing',
+    'man ray photograph',     'meret oppenheim object',
+    'dorothea tanning',       'leonora carrington',
+    'remedios varo',          'kay sage',
+    'giacometti sculpture',   'claude cahun photograph',
+    'hans arp sculpture',     'toyen surrealist',
+  ],
+
   // ── Group of Seven — 'group' alone could match any "group of" anything. ──────────
   group_of_seven: [
     'group of seven canada',    'tom thomson algonquin',
@@ -160,6 +188,24 @@ const ANCHOR_OVERRIDES = {
     'neoclassical architecture','flaxman outline',
     'homer iliad neoclassical', 'winckelmann classical',
     'mengs neoclassical',       'angelica kauffmann',
+  ],
+
+  // ── Musical Instruments — broaden instrument spread & avoid ambiguous anchors ──
+  // Avoid: harp/oud alone (pubs/streets; Dutch "Oud-*"). Push winds/brass/percussion/keys early.
+  musical_instruments: [
+    'musical instruments art',  'instrument still life',
+    'music lesson painting',    'angel musician',
+    'pipe organ',               'harpsichord player',
+    'piano player painting',    'violin maker',
+    'trumpet player',           'trombone player',
+    'french horn',              'sackbut instrument',
+    'clarinet player',          'oboe player',
+    'bassoon player',           'saxophone player',
+    'flute player',             'recorder instrument',
+    'bagpipe player',           'shawm instrument',
+    'drum player',              'timpani drum',
+    'xylophone',                'gamelan ensemble',
+    'mbira instrument',         'balafon instrument',
   ],
 
   divination: [
@@ -431,6 +477,17 @@ const ANCHOR_OVERRIDES = {
     'thor mythology',         'norse gods',
     'valhalla',               'ragnarok',
     'viking artifact',        'norse cosmology',
+  ],
+
+  // Label is broad (Antiquity · Myth & Early Art); anchors stay retrieval-focused, not UI copy.
+  slavic: [
+    'slavic',
+    'slavic pre christian',
+    'bilibin fairy tale',
+    'russian lubok woodcut',
+    'ivan tsarevich firebird',
+    'baba yaga hut illustration',
+    'slavic mythology illustration',
   ],
 
   byzantine: [
@@ -915,9 +972,28 @@ const ANCHOR_OVERRIDES = {
     'romanian strigoi','hungarian táltos','finnish noita shaman',
   ],
   north_american_folk_magic: [
-    'pennsylvania dutch hex','pow-wow folk magic','appalachian folk charm',
-    'ozark granny witch','gullah geechee root work','conjure folk magic',
-    'hoodoo rootwork american','american folk charm',
+    'hoodoo rootwork','conjure folk magic','pennsylvania dutch hex','hex sign',
+    'pow-wow folk magic','braucherei','mojo bag','gris-gris',
+    'gullah geechee root work','appalachian folk magic','ozark folk magic',
+  ],
+
+  southeast_asian: [
+    'angkor wat bas relief','khmer apsara relief','bayon temple',
+    'borobudur jataka relief','prambanan ramayana relief',
+    'wayang kulit shadow puppet','balinese painting kamasan',
+    'thai temple mural','burmese kammavaca manuscript',
+    'cham sculpture vietnam','my son sanctuary cham',
+    'vietnamese lacquer painting','thai lacquerware','indonesian batik textile',
+    'songket textile','ikat textile',
+    'dong son bronze drum','ifugao bulul figure','maranao okir brass',
+    'khmer sandstone lintel','khmer bronze vishnu','sukhothai walking buddha',
+    'ayutthaya buddha sculpture','dvaravati dharmachakra','bagan temple mural',
+    'burmese kalaga tapestry','majapahit terracotta','srivijaya bronze buddha',
+    'balinese lontar manuscript','wayang beber scroll','topeng mask bali',
+    'barong mask bali','rangda mask bali',
+    'thai samut khoi folding book','parabaik folding book burma',
+    'vietnamese woodblock print dong ho','dong ho folk print',
+    'bencharong porcelain','sawankhalok ceramic','thai nielloware',
   ],
   latin_american_folk_magic: [
     'curanderismo healing ritual','brujería latin american','santero ritual',
@@ -966,6 +1042,11 @@ const ANCHOR_OVERRIDES = {
     'khazar khanate art','pecheneg culture','cuman steppe culture',
     'siberian shamanism art','eurasian nomadic art','steppe khanate',
     'khazar silver jewellery','half-nomadic culture art',
+    'pazyryk carpet','scythian gold','golden horde coin','kurgan burial',
+    'deer stone','tagar culture','xiongnu ornament','sarmatian plaque',
+    'nomadic horse harness','steppe belt plaque','batu khan miniature',
+    'mongol siege','ilkhanid metalwork','crimean tatars steppe',
+    'saka burial','ordos bronze','altai petroglyph','animal style art',
   ],
 
   // ── Consolidated Hebrew manuscripts ─────────────────────────────────────
@@ -1385,6 +1466,32 @@ Object.assign(ANCHOR_OVERRIDES, {
     'deadly sins personification medieval','pride personification painting','luxuria sin painting',
     'avarice personification illustration','sloth sin painting','gluttony sin painting',
     'envy wrath painting personification','seven virtues vices medieval','virtue vice allegory',
+  ],
+  amazonian_expanded: [
+    'yanomami shaman feather headdress','kayapo body paint ceremony','xingu indigenous ritual',
+    'shipibo kené textile pattern','ashaninka bark painting amazon','ticuna amazon mask',
+    'amazon basin indigenous art','rio negro amazon culture',
+  ],
+  baroque_expanded: [
+    'caravaggio chiaroscuro painting','bernini baroque sculpture','rubens baroque altarpiece',
+    'borromini baroque architecture','velázquez court portrait baroque','baccio del verrocchio baroque',
+    'baroque ceiling fresco quadratura','counter reformation art baroque',
+  ],
+  central_african_expanded: [
+    'songye kifwebe mask','kuba raphia textile congo','luba bowl female figure',
+    'kuba ndop royal portrait','luba memory board lukasa','tetela mask congo',
+  ],
+  melanesian_expanded: [
+    'sepik river spirit figure','malangan funerary mask new ireland','asmat shield design',
+    'massim kula canoe ornament','papuan gulf gope board','vanuatu grade society mask',
+  ],
+  mesoamerican_expanded: [
+    'mixtec codex style painting','zapotec urn burial monte alban','teotihuacan mask ceramic',
+    'maya stela relief classic','aztec featherwork shield','huastec smiling figure sculpture',
+  ],
+  polynesian_expanded: [
+    'polynesian tapa barkcloth ngatu','maori meeting house carving','hawaiian feather cloak ahu ula',
+    'marquesas tiki umu sculpture','tongan fine mat ie toga','rapa nui moai wood carving',
   ],
 });
 

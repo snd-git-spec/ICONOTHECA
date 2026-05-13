@@ -14,7 +14,9 @@
  *   GET  /api/mosaic/random-term → { themeKey, term, label } from full merged theme pools (browser helpers)
  *   GET  /api/slideshow/next   → same as /api/mosaic/next (legacy alias)
  *   GET  /api/themes           → returns theme catalogue for UI dropdowns
- *   GET  /proxy?url=<encoded>  → CORS proxy for image URLs
+ *   GET  /proxy?url=<encoded>  → CORS proxy for image URLs (optional ICONOTHECA_PROXY_ALLOWLIST host allowlist)
+ *   GET  /health               → { status, uptimeSec } liveness
+ *   GET  /health/ready         → { status, ready, uptimeSec } (same process check; extend for deps if needed)
  *   GET  /api/shop             → Etsy shop listings (cached JSON)
  *   GET  /*                    → serves static files from public/
  *
@@ -31,6 +33,13 @@ const path   = require('path');
 
 const PORT   = Number(process.env.PORT || 8000);
 const PUBLIC = path.join(__dirname, 'public');
+
+const log = require('./src/server-log');
+const {
+  parseProxyAllowlistFromEnv,
+  maxProxyBytesFromEnv,
+  isHostnameAllowedByProxyAllowlist,
+} = require('./src/proxy-policy');
 
 /** Normalised image URL fingerprints from the client session (cross-search dedup). */
 /** Discover infinite scroll sends many prior-image keys; keep above max grid cap (888). */
@@ -146,6 +155,17 @@ function jsonErr(res, code, msg) {
   res.end(JSON.stringify({ error: msg }));
 }
 
+function handleHealth(res, readyProbe) {
+  cors(res);
+  const payload = {
+    status: 'ok',
+    uptimeSec: Math.floor(process.uptime()),
+  };
+  if (readyProbe) payload.ready = true;
+  res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-cache, no-store' });
+  res.end(JSON.stringify(payload));
+}
+
 // ── Static file serving ───────────────────────────────────────────────────────
 function serveStatic(req, res) {
   let reqPath = urlMod.parse(req.url).pathname || '/';
@@ -231,6 +251,14 @@ function handleProxy(req, res) {
   const BLOCKED = new Set(['localhost', '127.0.0.1', '0.0.0.0', '::1']);
   if (BLOCKED.has(targetUrl.hostname)) return jsonOk(res, '{}');
 
+  const allowlist = parseProxyAllowlistFromEnv();
+  if (!isHostnameAllowedByProxyAllowlist(targetUrl.hostname, allowlist)) {
+    log.warn('proxy_host_denied', { hostname: targetUrl.hostname });
+    return jsonErr(res, 403, 'forbidden');
+  }
+
+  const maxProxyBytes = maxProxyBytesFromEnv();
+
   // Keep the original URL so we can redirect to it if we can't serve an image
   const originalTarget = target;
 
@@ -253,6 +281,11 @@ function handleProxy(req, res) {
   function fetchUrl(url, redirectsLeft, retryOnce) {
     if (BLOCKED.has(url.hostname)) {
       if (!responded) { responded = true; jsonOk(res, '{}'); }
+      return;
+    }
+    if (!isHostnameAllowedByProxyAllowlist(url.hostname, allowlist)) {
+      log.warn('proxy_redirect_host_denied', { hostname: url.hostname });
+      if (!responded) { responded = true; jsonErr(res, 403, 'forbidden'); }
       return;
     }
 
@@ -289,13 +322,19 @@ function handleProxy(req, res) {
           release();
           let nextUrl;
           try { nextUrl = new URL(upRes.headers.location, url.href); } catch { return onceRedirect(); }
+          if (!isHostnameAllowedByProxyAllowlist(nextUrl.hostname, allowlist)) {
+            log.warn('proxy_redirect_host_denied', { hostname: nextUrl.hostname });
+            release();
+            if (!responded) { responded = true; jsonErr(res, 403, 'forbidden'); }
+            return;
+          }
           return fetchUrl(nextUrl, redirectsLeft - 1, retryOnce);
         }
         if (upRes.statusCode === 429 && retryOnce) {
           upRes.resume();
           release();
           const wait = Math.min(Math.max(parseInt(upRes.headers['retry-after'] || '3', 10), 3), 10) * 1000;
-          console.warn('[proxy] 429 from', url.hostname, '— retrying in', wait / 1000, 's');
+          log.warn('proxy_429_retry', { hostname: url.hostname, waitSec: wait / 1000 });
           setTimeout(() => fetchUrl(url, redirectsLeft, false), wait);
           return;
         }
@@ -305,7 +344,19 @@ function handleProxy(req, res) {
         if (encoding === 'gzip')    stream = upRes.pipe(zlib.createGunzip());
         else if (encoding === 'deflate') stream = upRes.pipe(zlib.createInflate());
         else if (encoding === 'br') stream = upRes.pipe(zlib.createBrotliDecompress());
-        stream.on('data', (c) => chunks.push(c));
+        let received = 0;
+        stream.on('data', (c) => {
+          received += c.length;
+          if (received > maxProxyBytes) {
+            log.warn('proxy_response_too_large', { hostname: url.hostname, maxBytes: maxProxyBytes });
+            try { stream.destroy(); } catch (e) {}
+            try { upRes.destroy(); } catch (e2) {}
+            release();
+            if (!responded) { responded = true; jsonErr(res, 413, 'payload too large'); }
+            return;
+          }
+          chunks.push(c);
+        });
         stream.on('end', () => {
           release();
           const body = Buffer.concat(chunks);
@@ -331,7 +382,7 @@ function handleProxy(req, res) {
         stream.on('error', () => { release(); onceRedirect(); });
       });
       upstream.on('timeout', () => { upstream.destroy(); release(); onceRedirect(); });
-      upstream.on('error', (e) => { console.warn('[proxy] error:', url.hostname, e.message); release(); onceRedirect(); });
+      upstream.on('error', (e) => { log.warn('proxy_upstream_error', { hostname: url.hostname, err: String(e && e.message) }); release(); onceRedirect(); });
       upstream.end();
     });
   }
@@ -398,7 +449,7 @@ async function handleSearch(req, res) {
     const result = await doSearch({ themes, count, source, recentUrlKeys, searchSeq: qs.seq });
     return jsonOk(res, result);
   } catch (e) {
-    console.error('[search] error:', e);
+    log.error('api_search', { err: String(e && e.message) });
     jsonErr(res, 500, 'search failed: ' + (e.message || String(e)));
   }
 }
@@ -420,12 +471,12 @@ async function handleMosaicNext(req, res) {
       }).filter(Boolean).slice(0, 1200);
       if (parts.length) excludeSet = new Set(parts);
     }
-    const { fetchRandomSlideshowWork } = require('./src/slideshow-random');
-    const work = await fetchRandomSlideshowWork({ exclude: excludeSet });
+    const slideshow = require('./src/slideshow-random');
+    const work = await slideshow.fetchRandomSlideshowWork({ exclude: excludeSet });
     if (!work) return jsonOk(res, { ok: false, error: 'no_image_after_retries' });
     return jsonOk(res, { ok: true, work });
   } catch (e) {
-    console.error('[mosaic] error:', e);
+    log.error('api_mosaic_next', { err: String(e && e.message) });
     jsonErr(res, 500, e.message || 'mosaic failed');
   }
 }
@@ -441,6 +492,7 @@ async function handleMosaicBatch(req, res) {
     let n = parseInt(qs.n, 10);
     if (!Number.isFinite(n) || n < 1) n = 36;
     if (n > 64) n = 64;
+    const fresh = qs.fresh === '1' || qs.fresh === 'true';
     let excludeSet = null;
     const rawEx = qs.exclude;
     if (rawEx != null && rawEx !== '') {
@@ -450,11 +502,11 @@ async function handleMosaicBatch(req, res) {
       }).filter(Boolean).slice(0, 1200);
       if (parts.length) excludeSet = new Set(parts);
     }
-    const { fetchRandomSlideshowWorksBatch } = require('./src/slideshow-random');
-    const works = await fetchRandomSlideshowWorksBatch({ n, exclude: excludeSet });
+    const slideshow = require('./src/slideshow-random');
+    const works = await slideshow.fetchRandomSlideshowWorksBatch({ n, exclude: excludeSet, fresh });
     return jsonOk(res, { ok: true, works });
   } catch (e) {
-    console.error('[mosaic batch] error:', e);
+    log.error('api_mosaic_batch_fn', { err: String(e && e.message) });
     jsonErr(res, 500, e.message || 'mosaic batch failed');
   }
 }
@@ -467,7 +519,7 @@ function handleMosaicRandomTerm(req, res) {
     const ctx = randomMosaicContext();
     return jsonOk(res, Object.assign({ ok: true }, ctx));
   } catch (e) {
-    console.error('[mosaic random-term]', e);
+    log.error('api_mosaic_random_term', { err: String(e && e.message) });
     jsonErr(res, 500, e.message || 'random-term failed');
   }
 }
@@ -496,6 +548,8 @@ async function handleSearchStream(req, res) {
     'X-Accel-Buffering':'no',
   });
   if (typeof res.flushHeaders === 'function') res.flushHeaders();
+  // Hint reconnection delay if the browser must reopen EventSource (nginx/proxy idle timeouts).
+  res.write('retry: 15000\n\n');
   if (req.socket && typeof req.socket.setNoDelay === 'function') {
     req.socket.setNoDelay(true);
   }
@@ -525,7 +579,7 @@ async function handleSearchStream(req, res) {
       if (typeof res.flush === 'function') res.flush();
       return true;
     } catch (e) {
-      console.error('[stream] sseData JSON.stringify failed:', e && e.message);
+      log.error('sse_data_stringify_failed', { err: String(e && e.message) });
       return false;
     }
   }
@@ -687,7 +741,7 @@ async function handleSearchStream(req, res) {
   } catch (e) {
     clearInterval(heartbeat);
     clearInterval(tickIv);
-    console.error('[stream] error:', e);
+    log.error('search_stream_error', { err: String(e && e.message) });
     sseData({ kind: 'error', message: e.message || 'search failed' });
     res.end();
   }
@@ -705,17 +759,21 @@ const server = http.createServer({ maxHeaderSize: 262144 }, (req, res) => {
 
   const pathname = urlMod.parse(req.url).pathname;
 
+  if (pathname === '/health' || pathname === '/health/ready') {
+    if (req.method !== 'GET') return jsonErr(res, 405, 'method not allowed');
+    return handleHealth(res, pathname === '/health/ready');
+  }
   if (pathname === '/proxy')              return handleProxy(req, res);
   if (pathname === '/api/themes')         return handleThemes(res);
   if (pathname === '/api/shop')           return handleShopApi(res).catch((e) => {
-    console.error('[shop]', e);
+    log.error('api_shop', { err: String(e && e.message) });
     jsonErr(res, 500, e.message || 'shop api failed');
   });
   if (pathname === '/api/search/stream')  return handleSearchStream(req, res).catch(e => {
-    console.error('[unhandled stream]', e);
+    log.error('unhandled_search_stream', { err: String(e && e.message) });
   });
   if (pathname === '/api/search')         return handleSearch(req, res).catch(e => {
-    console.error('[unhandled]', e);
+    log.error('unhandled_search_json', { err: String(e && e.message) });
     jsonErr(res, 500, 'internal error');
   });
   if (pathname === '/api/mosaic/random-term') {
@@ -723,13 +781,13 @@ const server = http.createServer({ maxHeaderSize: 262144 }, (req, res) => {
   }
   if (pathname === '/api/mosaic/batch') {
     return handleMosaicBatch(req, res).catch((e) => {
-      console.error('[mosaic batch]', e);
+      log.error('api_mosaic_batch_route', { err: String(e && e.message) });
       jsonErr(res, 500, e.message || 'mosaic batch failed');
     });
   }
   if (pathname === '/api/mosaic/next' || pathname === '/api/slideshow/next') {
     return handleMosaicNext(req, res).catch(e => {
-      console.error('[mosaic]', e);
+      log.error('api_mosaic_next_route', { err: String(e && e.message) });
       jsonErr(res, 500, e.message || 'mosaic failed');
     });
   }
@@ -751,10 +809,25 @@ server.listen(PORT, '0.0.0.0', () => {
   console.log('');
   console.log('  Press Ctrl+C to stop.');
   console.log('');
+  log.info('server_listen', { port: PORT });
   try {
     getSearch();
     console.log('  Search module preloaded (first /stream request will not block on require).');
   } catch (e) {
-    console.error('  [search] preload failed:', e.message || e);
+    log.error('search_preload_failed', { err: String(e && e.message) });
   }
 });
+
+function shutdown(signal) {
+  log.info('server_shutdown', { signal });
+  server.close((err) => {
+    if (err) log.error('server_close', { err: String(err && err.message) });
+    process.exit(err ? 1 : 0);
+  });
+  setTimeout(() => {
+    log.warn('server_shutdown_timeout', {});
+    process.exit(1);
+  }, 8000).unref();
+}
+process.on('SIGTERM', () => shutdown('SIGTERM'));
+process.on('SIGINT', () => shutdown('SIGINT'));

@@ -1,7 +1,6 @@
 'use strict';
 /**
  * Search terms — theme key: rosicrucian
- * Label: Rosicrucian
  * Edit this file, then: node build-themes.js
  */
 module.exports = [
@@ -256,6 +255,5 @@ module.exports = [
   "andreae rosicrucian",
   "hermetic brotherhood art",
   "alchemical emblem rosicrucian",
-  "paracelsian philosophy art",
-  "rosicrucian manuscript"
+  "paracelsian philosophy art"
 ];

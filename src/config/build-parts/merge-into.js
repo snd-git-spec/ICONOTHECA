@@ -241,7 +241,6 @@ const MERGE_INTO = {
   tibetan_pecha_expanded:      'himalayan',
   burmese_parabaik_expanded:   'southeast_asian',
   thai_khoi:                   'southeast_asian',
-  lao_manuscript_expanded:     'southeast_asian',
   cambodian_palm_leaf:         'southeast_asian',
   javanese_lontar:             'southeast_asian',
   balinese_lontar:             'southeast_asian',
@@ -287,7 +286,9 @@ const MERGE_INTO = {
 
   // ── Ritual / media thin themes → adjacent parents ────────────────────────
   sound_art:                   'performance_art',
-  surrealist_film:             'surrealism_expanded',
+  // Keep film/ephemera separate: merging it into Surrealism pollutes query terms with template noise
+  // ("ceramic vessel surrealist film", etc.) and slows artwork discovery.
+  surrealist_film:             'performance_art',
   experimental_film:           'performance_art',
   animation:                   'performance_art',
 
@@ -318,7 +319,6 @@ const MERGE_INTO = {
   nanzhao:                     'chinese',
   khitai:                      'chinese',
   jurchen:                     'chinese',
-  lao:                         'southeast_asian',
   khmer:                       'southeast_asian',
   champa:                      'southeast_asian',
   dai_viet:                    'southeast_asian',
@@ -485,7 +485,9 @@ const MERGE_INTO = {
   fluxus: 'conceptual_art',
   pop_art: 'postmodernism',
   digital_art: 'postmodernism',
-  dada: 'surrealism_expanded',
+  // Dada is adjacent but merging it into Surrealism causes many non-surrealist posters/catalogs to dominate
+  // early term picks. Keep it as its own theme.
+  // dada: 'surrealism_expanded',
   ethnographic_photography: 'documentary_photography',
   daguerreotype: 'pictorialist_photography',
   photomontage: 'pictorialist_photography',

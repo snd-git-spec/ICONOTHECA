@@ -22,7 +22,7 @@ test('doSearch: thin sectionQuick run invokes mandatory stragglers', async () =>
     'fetchMet', 'fetchChicago', 'fetchCleveland', 'fetchHarvard', 'fetchWellcome', 'fetchRijks',
     'fetchWikimedia', 'fetchWikimediaCategory', 'fetchMfa', 'fetchDPLA', 'fetchNGA', 'fetchEuropeana',
     'fetchWalters', 'fetchBHL', 'fetchFlickrCommons', 'fetchSmithsonian', 'fetchMIA', 'fetchSMK',
-    'fetchDigitalNZ', 'fetchScienceHistory', 'fetchPolona', 'fetchBSB', 'fetchFinna',
+    'fetchDigitalNZ', 'fetchScienceHistory', 'fetchPolona', 'fetchGallica', 'fetchTePapa', 'fetchBSB', 'fetchFinna',
     'fetchRISD', 'fetchOpenverse', 'fetchInternetArchive'
   ];
 

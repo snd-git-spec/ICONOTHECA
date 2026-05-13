@@ -17,5 +17,9 @@ module.exports = [
   "palau shell bead ornament",
   "bai house palau carving",
   "palauan weaving mat",
-  "palau traditional costume photograph"
+  "palau traditional costume photograph",
+  "peleliu belau historic photograph",
+  "palau turtle shell ornament",
+  "belau club weapon carved",
+  "ngeremlengui bai palau architecture",
 ];

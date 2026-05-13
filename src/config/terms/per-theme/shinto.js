@@ -1,7 +1,6 @@
 'use strict';
 /**
  * Search terms — theme key: shinto
- * Label: Shinto & Japanese Sacred
  * Edit this file, then: node build-themes.js
  */
 module.exports = [
@@ -178,31 +177,5 @@ module.exports = [
   "torii gate",
   "shinto deity",
   "japanese sacred",
-  "amaterasu",
-  "shinto historical illustration",
-  "historical illustration shinto",
-  "shinto museum collection object",
-  "museum collection object shinto",
-  "shinto archaeological find",
-  "archaeological find shinto",
-  "shinto manuscript illumination",
-  "manuscript illumination shinto",
-  "shinto printed book illustration",
-  "printed book illustration shinto",
-  "shinto albumen photograph",
-  "albumen photograph shinto",
-  "shinto woodcut illustration",
-  "woodcut illustration shinto",
-  "shinto engraved plate",
-  "engraved plate shinto",
-  "shinto etching print",
-  "etching print shinto",
-  "shinto lithograph print",
-  "lithograph print shinto",
-  "shinto watercolour study",
-  "watercolour study shinto",
-  "shinto oil painting portrait",
-  "oil painting portrait shinto",
-  "shinto sculpture fragment",
-  "sculpture fragment shinto"
+  "amaterasu"
 ];

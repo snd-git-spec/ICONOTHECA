@@ -1,7 +1,6 @@
 'use strict';
 /**
  * Search terms — theme key: celtic
- * Label: Celtic & Gaulish
  * Edit this file, then: node build-themes.js
  */
 module.exports = [
@@ -170,39 +169,11 @@ module.exports = [
   "celtic war trumpet",
   "celtic head",
   "decapitation ritual",
-  "celtic art",
   "knotwork",
   "illuminated gospel",
-  "celtic manuscript",
   "druid",
   "celtic mythology",
   "spiral celtic",
   "irish illumination",
-  "celtic cross",
-  "celtic historical illustration",
-  "historical illustration celtic",
-  "celtic museum collection object",
-  "museum collection object celtic",
-  "celtic archaeological find",
-  "archaeological find celtic",
-  "celtic manuscript illumination",
-  "manuscript illumination celtic",
-  "celtic printed book illustration",
-  "printed book illustration celtic",
-  "celtic albumen photograph",
-  "albumen photograph celtic",
-  "celtic woodcut illustration",
-  "woodcut illustration celtic",
-  "celtic engraved plate",
-  "engraved plate celtic",
-  "celtic etching print",
-  "etching print celtic",
-  "celtic lithograph print",
-  "lithograph print celtic",
-  "celtic watercolour study",
-  "watercolour study celtic",
-  "celtic oil painting portrait",
-  "oil painting portrait celtic",
-  "celtic sculpture fragment",
-  "sculpture fragment celtic"
+  "celtic cross"
 ];

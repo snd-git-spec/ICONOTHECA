@@ -1,7 +1,6 @@
 'use strict';
 /**
  * Search terms — theme key: monsters
- * Label: Monsters, Mythical Beasts & Creatures
  * Edit this file, then: node build-themes.js
  */
 module.exports = [
@@ -132,81 +131,6 @@ module.exports = [
   "mythical creature",
   "demons grotesque",
   "gargoyle gothic",
-  "monsters historical illustration",
-  "historical illustration monsters",
-  "monsters museum collection object",
-  "museum collection object monsters",
-  "monsters archaeological find",
-  "archaeological find monsters",
-  "monsters manuscript illumination",
-  "manuscript illumination monsters",
-  "monsters printed book illustration",
-  "printed book illustration monsters",
-  "monsters albumen photograph",
-  "albumen photograph monsters",
-  "monsters woodcut illustration",
-  "woodcut illustration monsters",
-  "monsters engraved plate",
-  "engraved plate monsters",
-  "monsters etching print",
-  "etching print monsters",
-  "monsters lithograph print",
-  "lithograph print monsters",
-  "monsters watercolour study",
-  "watercolour study monsters",
-  "monsters oil painting portrait",
-  "oil painting portrait monsters",
-  "monsters sculpture fragment",
-  "sculpture fragment monsters",
-  "monsters ceramic vessel",
-  "ceramic vessel monsters",
-  "monsters textile fragment",
-  "textile fragment monsters",
-  "monsters metalwork object",
-  "metalwork object monsters",
-  "monsters ivory carving",
-  "ivory carving monsters",
-  "monsters stone relief",
-  "stone relief monsters",
-  "monsters wall painting fragment",
-  "wall painting fragment monsters",
-  "monsters tomb painting",
-  "tomb painting monsters",
-  "monsters coin type",
-  "coin type monsters",
-  "monsters seal impression",
-  "seal impression monsters",
-  "monsters cartographic sheet",
-  "cartographic sheet monsters",
-  "monsters architectural drawing",
-  "architectural drawing monsters",
-  "monsters design drawing",
-  "design drawing monsters",
-  "monsters ornamental border",
-  "ornamental border monsters",
-  "monsters initial letter",
-  "initial letter monsters",
-  "monsters marginal miniature",
-  "marginal miniature monsters",
-  "monsters devotional image",
-  "devotional image monsters",
-  "monsters liturgical object",
-  "liturgical object monsters",
-  "monsters ritual implement",
-  "ritual implement monsters",
-  "monsters funerary monument",
-  "funerary monument monsters",
-  "monsters epigraphic inscription",
-  "epigraphic inscription monsters",
-  "monsters papyrus fragment",
-  "papyrus fragment monsters",
-  "monsters scroll painting",
-  "scroll painting monsters",
-  "monsters album leaf",
-  "album leaf monsters",
-  "monsters collector print",
-
-  // === MESOPOTAMIAN MONSTERS ===
   "Tiamat dragon Enuma Elish relief",
   "Mušḫuššu dragon Ishtar Gate Babylon",
   "Pazuzu demon bronze sculpture Assyrian",
@@ -219,8 +143,6 @@ module.exports = [
   "Mushmahhu seven-headed serpent",
   "Lahmu hairy primordial monster",
   "Alû demon evil spirit Assyrian",
-
-  // === GREEK & ROMAN MONSTERS (specific) ===
   "Typhon monster Greek vase painting",
   "Echidna half-woman serpent Greek vase",
   "Cerberus three-headed dog Heracles vase",
@@ -236,15 +158,11 @@ module.exports = [
   "Ichthyocentaur sea centaur Greek mosaic",
   "Hippocampus sea horse Greek mosaic",
   "Erymanthian boar Heracles vase",
-
-  // === NORSE MONSTERS ===
   "Níðhöggr dragon Yggdrasil Norse manuscript",
   "Draugr undead Norse illustration",
   "Hafgufa sea monster medieval Norse map",
   "Hrimthurs frost giant Norse carving",
   "Marmennill merman Norse mythology",
-
-  // === CELTIC & BRITISH MONSTERS ===
   "Cath Palug giant cat Welsh manuscript",
   "Barghest black dog Yorkshire engraving",
   "Nuckelavee skinless demon Orkney illustration",
@@ -252,8 +170,6 @@ module.exports = [
   "Púca shape-shifting goblin Irish illustration",
   "Cailleach giant goddess Scottish art",
   "Spriggan grotesque fairy Cornish",
-
-  // === SLAVIC MONSTERS ===
   "Zmey Gorynych three-headed dragon lubok",
   "Koschei Deathless illustration Russian",
   "Vodyanoy water demon lubok",
@@ -262,8 +178,6 @@ module.exports = [
   "Baba Yaga hut chicken legs illustration",
   "Kikimora nightmare spirit Russian",
   "Vukodlak werewolf Slavic art",
-
-  // === HINDU & INDIAN MONSTERS ===
   "Vritra serpent Indra battle painting",
   "Kaliya multi-headed serpent Krishna dance",
   "Pishacha flesh-eating demon temple sculpture",
@@ -279,8 +193,6 @@ module.exports = [
   "Sharabbha eight-legged lion monster",
   "Gandaberunda two-headed bird monster",
   "Narasimha lion-man avatar",
-
-  // === CHINESE MONSTERS ===
   "Taotie mask bronze ritual vessel Shang",
   "Qilin chimera Chinese painting",
   "Jiangshi hopping vampire Chinese print",
@@ -288,8 +200,6 @@ module.exports = [
   "Nian beast Chinese New Year painting",
   "Qiongqi tiger-winged monster",
   "Bai Ze beast Chinese illustration",
-
-  // === JAPANESE YOKAI ===
   "Nue chimera bird-monkey-snake ukiyo-e",
   "Rokurokubi neck-stretching woman woodblock",
   "Yuki onna snow woman ghost print",
@@ -299,8 +209,6 @@ module.exports = [
   "Tsuchigumo giant spider yokai",
   "Ōmukade giant centipede yokai",
   "Amabie mermaid prophecy yokai",
-
-  // === PRE-COLUMBIAN MONSTERS ===
   "Tzitzimitl star demon Aztec codex",
   "Ahuizotl water monster Aztec art",
   "Camazotz bat deity Maya vase",
@@ -309,8 +217,6 @@ module.exports = [
   "Tlaltecuhtli earth monster Aztec",
   "Xiuhcoatl fire serpent Aztec",
   "Mixcoatl cloud serpent Aztec",
-
-  // === PERSIAN & ISLAMIC MONSTERS ===
   "Simurgh mythical bird Persian miniature",
   "Div demon Persian miniature",
   "Manticore Persian miniature",
@@ -318,22 +224,14 @@ module.exports = [
   "Ifrit fire demon Persian painting",
   "Bahamut giant fish cosmic monster",
   "Zaratan giant turtle sea monster",
-
-  // === TIBETAN & HIMALAYAN ===
   "Yamantaka buffalo-headed monster",
   "Rahula nine-headed demon Tibetan",
   "Makara sea monster Tibetan",
-
-  // === AFRICAN ===
   "Grootslang elephant-snake hybrid South Africa",
   "Impundulu lightning bird",
-
-  // === OCEANIC & AUSTRALIAN ===
   "Bunyip swamp monster Australian painting",
   "Taniwha sea monster Maori carving",
   "Pouakai giant eagle Maori",
-
-  // === RENAISSANCE & BAROQUE ARTISTS (additions) ===
   "Dürer monster pig 1496 engraving",
   "Bosch temptations Anthony monster",
   "Stefano della Bella grotesque print",
@@ -347,8 +245,6 @@ module.exports = [
   "Alfred Kubin monster drawing",
   "Max Klinger monster etching",
   "Klinger glove monster series",
-
-  // === FOLKLORE MONSTERS ===
   "Troll Norwegian fairy tale illustration",
   "Kobold mine spirit German",
   "Nixie water spirit German",
@@ -360,23 +256,17 @@ module.exports = [
   "Gargouille river dragon French",
   "Peluda hairy dragon French",
   "Cuelebre dragon Spanish",
-
-  // === OCCULT & ALCHEMICAL MONSTERS ===
   "Homunculus alchemical illustration",
   "Golem Jewish legend illustration",
   "Green lion alchemical monster",
   "Ouroboros alchemical dragon",
   "Phoenix alchemical rebirth monster",
-
-  // === ARCHITECTURAL GROTESQUES ===
   "Chimera of Notre Dame",
   "Grotesque capital medieval carving",
   "Misericord monster carving",
   "Boss grotesque medieval sculpture",
   "Green Man foliate head",
   "Sheela na gig grotesque figure",
-
-  // === LITERARY MONSTERS (pre-1925) ===
   "Frankenstein monster illustration 1831",
   "Dracula vampire art 19th century",
   "Jabberwocky illustration Tenniel",

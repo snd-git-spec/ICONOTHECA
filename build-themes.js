@@ -11,47 +11,9 @@ const path = require('path');
 
 // ── Read CSV ──────────────────────────────────────────────────────────────────
 const csvPath = path.join(__dirname, 'THE ICONOTHECA — Thematic Parameters & Search Terms.csv');
-const lines   = fs.readFileSync(csvPath, 'utf8').split('\n').filter(Boolean);
-
-// skip header
-const rows = [];
-for (let i = 1; i < lines.length; i++) {
-  const line = lines[i].trim();
-  if (!line) continue;
-
-  // Format: Section,Key,Label (may contain commas),Count,"term1, term2, ..."
-  // Strategy: quoted terms block is always at the end; the count is a bare number
-  // before the quoted block; key is always the 2nd comma-separated field.
-
-  // 1. Split off the leading quoted block at the end
-  const quotedMatch = line.match(/,(".*")$/);
-  const terms = quotedMatch
-    ? quotedMatch[1].slice(1, -1).split(/\s*,\s*/).map(t => t.trim()).filter(Boolean)
-    : [];
-  const front = quotedMatch ? line.slice(0, line.length - quotedMatch[0].length) : line;
-
-  // 2. Split off the trailing count number
-  const countMatch = front.match(/,(\d+)$/);
-  if (!countMatch) { console.warn('skip line', i+1, line.slice(0, 80)); continue; }
-  const body = front.slice(0, front.length - countMatch[0].length);
-
-  // 3. body = "Section,Key,Label"  — Section and Key never contain commas
-  const firstComma  = body.indexOf(',');
-  if (firstComma < 0) { console.warn('skip line', i+1, line.slice(0, 80)); continue; }
-  const secondComma = body.indexOf(',', firstComma + 1);
-  if (secondComma < 0) { console.warn('skip line', i+1, line.slice(0, 80)); continue; }
-
-  const section = body.slice(0, firstComma).trim().replace(/^❧\s*/, '');
-  const key     = body.slice(firstComma + 1, secondComma).trim();
-  const rawLabel = body.slice(secondComma + 1).trim();
-  // Strip trailing " Expanded" / " expanded" suffix from labels (CSV artifact)
-  const label = rawLabel.replace(/\s+Expanded$/i, '').trim();
-  // Strip " expanded" from any individual search terms (CSV artifact)
-  const cleanTerms = terms.map(t => t.replace(/\s+expanded\b/gi, '').replace(/\s{2,}/g, ' ').trim()).filter(Boolean);
-
-  if (!key || !label) { console.warn('skip line', i+1, line.slice(0, 80)); continue; }
-  rows.push({ section, key, label, terms: cleanTerms });
-}
+const allLines = fs.readFileSync(csvPath, 'utf8').split('\n').filter(Boolean);
+const { parseIconothecaThemeCsvLines } = require('./src/config/parse-iconotheca-theme-csv.js');
+const rows = parseIconothecaThemeCsvLines(allLines.slice(1));
 
 console.log(`Parsed ${rows.length} theme rows`);
 
@@ -392,8 +354,9 @@ select:hover,select:focus{border-color:var(--gold2)}
 .invoke{width:100%;padding:13px 20px;background:var(--gold);border:none;color:var(--black);font-family:'Cormorant SC',serif;font-size:11px;font-weight:600;letter-spacing:.3em;text-transform:uppercase;cursor:pointer;transition:background .15s;display:block}
 .invoke:hover{background:var(--gold3)}
 .invoke:disabled{background:var(--black3);color:var(--parch3);cursor:not-allowed;border:1px solid var(--goldrule)}
-.discover-stop-btn{width:100%;padding:10px 16px;margin-top:10px;background:transparent;border:1px solid var(--goldrule);color:var(--parch2);font-family:'Cormorant SC',serif;font-size:10px;letter-spacing:.2em;text-transform:uppercase;cursor:pointer;border-radius:1px;display:none}
-.discover-stop-btn:hover{border-color:var(--gold2);color:var(--parch);background:var(--goldfaint)}
+/* Search button stop-state (same button, never hidden) */
+.discover-stop-state{width:100%;padding:10px 16px;background:transparent;border:1px solid var(--goldrule);color:var(--parch2);font-family:'Cormorant SC',serif;font-size:10px;letter-spacing:.2em;text-transform:uppercase;cursor:pointer;border-radius:1px}
+.discover-stop-state:hover{border-color:var(--gold2);color:var(--parch);background:var(--goldfaint)}
 /* status */
 .statusbar{border-top:1px solid var(--goldrule);border-bottom:1px solid var(--goldrule);padding:10px 0;margin-bottom:36px;display:flex;flex-direction:column;align-items:stretch;gap:10px;min-height:40px}
 .statusbar-main{display:flex;align-items:center;gap:12px;flex-wrap:wrap;flex-shrink:0}
@@ -664,10 +627,11 @@ ${themesHtml}
             <option value="europeana">Europeana</option>
             <option value="wikimedia">Wikimedia Commons</option>
             <option value="flickr">Flickr Commons</option>
+            <option value="dllm">CrossAsia DLLM (Lao Manuscripts)</option>
             <option value="archive">Internet Archive</option>
             <option value="openverse">Openverse</option>
             <option value="bhl">BHL / Open Library</option>
-            <option value="brooklyn">Brooklyn Museum (API key)</option>
+            <option value="brooklyn">Brooklyn Museum</option>
             <option value="nypl">NYPL Digital Collections</option>
             <option value="getty">J. Paul Getty Museum</option>
             <option value="britishmuseum">British Museum (via Getty)</option>
@@ -679,10 +643,12 @@ ${themesHtml}
           </optgroup>
           <optgroup label="Specialist Collections">
             <option value="digitalnz">DigitalNZ (New Zealand)</option>
+            <option value="tepapa">Te Papa Tongarewa</option>
             <option value="finna">Finna (Finnish Heritage)</option>
             <option value="risd">RISD Museum</option>
             <option value="sciencehistory">Science History Institute</option>
             <option value="polona">Polona (National Library of Poland)</option>
+            <option value="gallica">Gallica (BnF)</option>
             <option value="bsb">Bayerische Staatsbibliothek</option>
             <option value="historypin">Historypin</option>
           </optgroup>
@@ -721,10 +687,11 @@ ${themesHtml}
             <input type="checkbox" class="archive-toggle" id="arch-europeana" value="europeana" checked onchange="onArchiveChange()"><label class="archive-chip" for="arch-europeana">Europeana</label>
             <input type="checkbox" class="archive-toggle" id="arch-wikimedia" value="wikimedia" checked onchange="onArchiveChange()"><label class="archive-chip" for="arch-wikimedia">Wikimedia Commons</label>
             <input type="checkbox" class="archive-toggle" id="arch-flickr" value="flickr" checked onchange="onArchiveChange()"><label class="archive-chip" for="arch-flickr">Flickr Commons</label>
+            <input type="checkbox" class="archive-toggle" id="arch-dllm" value="dllm" checked onchange="onArchiveChange()"><label class="archive-chip" for="arch-dllm">CrossAsia DLLM</label>
             <input type="checkbox" class="archive-toggle" id="arch-archive" value="archive" checked onchange="onArchiveChange()"><label class="archive-chip" for="arch-archive">Internet Archive</label>
             <input type="checkbox" class="archive-toggle" id="arch-openverse" value="openverse" checked onchange="onArchiveChange()"><label class="archive-chip" for="arch-openverse">Openverse</label>
             <input type="checkbox" class="archive-toggle" id="arch-bhl" value="bhl" checked onchange="onArchiveChange()"><label class="archive-chip" for="arch-bhl">BHL / Open Library</label>
-            <input type="checkbox" class="archive-toggle" id="arch-brooklyn" value="brooklyn" checked onchange="onArchiveChange()"><label class="archive-chip" for="arch-brooklyn">Brooklyn Museum (API key)</label>
+            <input type="checkbox" class="archive-toggle" id="arch-brooklyn" value="brooklyn" checked onchange="onArchiveChange()"><label class="archive-chip" for="arch-brooklyn">Brooklyn Museum</label>
             <input type="checkbox" class="archive-toggle" id="arch-nypl" value="nypl" checked onchange="onArchiveChange()"><label class="archive-chip" for="arch-nypl">NYPL Digital Collections</label>
             <input type="checkbox" class="archive-toggle" id="arch-getty" value="getty" checked onchange="onArchiveChange()"><label class="archive-chip" for="arch-getty">J. Paul Getty Museum</label>
             <input type="checkbox" class="archive-toggle" id="arch-britishmuseum" value="britishmuseum" checked onchange="onArchiveChange()"><label class="archive-chip" for="arch-britishmuseum">British Museum (via Getty)</label>
@@ -737,10 +704,12 @@ ${themesHtml}
           <div class="archive-group-title">Specialist Collections</div>
           <div class="archive-toggles">
             <input type="checkbox" class="archive-toggle" id="arch-digitalnz" value="digitalnz" checked onchange="onArchiveChange()"><label class="archive-chip" for="arch-digitalnz">DigitalNZ</label>
+            <input type="checkbox" class="archive-toggle" id="arch-tepapa" value="tepapa" checked onchange="onArchiveChange()"><label class="archive-chip" for="arch-tepapa">Te Papa</label>
             <input type="checkbox" class="archive-toggle" id="arch-finna" value="finna" checked onchange="onArchiveChange()"><label class="archive-chip" for="arch-finna">Finna</label>
             <input type="checkbox" class="archive-toggle" id="arch-risd" value="risd" checked onchange="onArchiveChange()"><label class="archive-chip" for="arch-risd">RISD Museum</label>
             <input type="checkbox" class="archive-toggle" id="arch-sciencehistory" value="sciencehistory" checked onchange="onArchiveChange()"><label class="archive-chip" for="arch-sciencehistory">Science History Institute</label>
             <input type="checkbox" class="archive-toggle" id="arch-polona" value="polona" checked onchange="onArchiveChange()"><label class="archive-chip" for="arch-polona">Polona</label>
+            <input type="checkbox" class="archive-toggle" id="arch-gallica" value="gallica" checked onchange="onArchiveChange()"><label class="archive-chip" for="arch-gallica">Gallica (BnF)</label>
             <input type="checkbox" class="archive-toggle" id="arch-bsb" value="bsb" checked onchange="onArchiveChange()"><label class="archive-chip" for="arch-bsb">Bayerische Staatsbibliothek</label>
             <input type="checkbox" class="archive-toggle" id="arch-historypin" value="historypin" checked onchange="onArchiveChange()"><label class="archive-chip" for="arch-historypin">Historypin</label>
           </div>
@@ -757,8 +726,7 @@ ${themesHtml}
       </select>
       <button type="button" class="daily-discovery-btn" onclick="doDiscover()">&#10022; Daily discovery</button>
     </div>
-    <button type="button" class="invoke" id="searchBtn" onclick="doSearch()">Search the Archive</button>
-    <button type="button" class="discover-stop-btn" id="discoverStopBtn" onclick="cancelDiscoverSearch()">Stop search</button>
+    <button type="button" class="invoke" id="searchBtn" onclick="toggleDiscoverSearch()">Search the Archive</button>
   </div>
 </div>
 
@@ -861,9 +829,19 @@ function descriptionForLightbox(raw){
   return s.replace(/\\n{3,}/g,'\\n\\n').trim();
 }
 function imgReferrerPolicyAttr(w,thumb){
+  var u=String(thumb||'');
+  // Wikimedia hotlinking / tracking protection can yield blank tiles unless referrer is stripped.
+  if(u.indexOf('upload.wikimedia.org')>=0 || u.indexOf('commons.wikimedia.org/wiki/Special:FilePath')>=0){
+    return ' referrerpolicy="no-referrer"';
+  }
   return ' referrerpolicy="strict-origin-when-cross-origin"';
 }
 function setLbImgReferrerPolicy(img,url){
+  var u=String(url||'');
+  if(u.indexOf('upload.wikimedia.org')>=0 || u.indexOf('commons.wikimedia.org/wiki/Special:FilePath')>=0){
+    img.referrerPolicy='no-referrer';
+    return;
+  }
   img.referrerPolicy='strict-origin-when-cross-origin';
 }
 function setLightboxMedia(w){
@@ -898,8 +876,8 @@ function setLightboxMedia(w){
   }
 }
 function setStatus(msg,loading){document.getElementById('statusTxt').textContent=msg;document.getElementById('spinner').classList.toggle('on',!!loading);}
-var ARCHIVE_KEYS=['met','chicago','cleveland','harvard','rijks','nga','nationalgallery','tate','smithsonian','mia','mfa','smk','walters','vatican','wellcome','dpla','europeana','wikimedia','flickr','archive','openverse','bhl','brooklyn','nypl','getty','britishmuseum','princeton','yale','bodleian','digitalnz','finna','risd','sciencehistory','polona','bsb','historypin'];
-var ARCHIVE_LABELS={met:'Metropolitan Museum',chicago:'Art Institute of Chicago',cleveland:'Cleveland Museum of Art',harvard:'Harvard Art Museums',rijks:'Rijksmuseum',nga:'National Gallery of Art',nationalgallery:'National Gallery, London',tate:'Tate (open data)',smithsonian:'Smithsonian Institution',mia:'Minneapolis Institute of Art',mfa:'MFA Boston',smk:'SMK Denmark',walters:'Walters Art Museum',vatican:'Vatican Museums (catalogue)',wellcome:'Wellcome Collection',dpla:'DPLA',europeana:'Europeana',wikimedia:'Wikimedia Commons',flickr:'Flickr Commons',archive:'Internet Archive',openverse:'Openverse',bhl:'BHL / Open Library',brooklyn:'Brooklyn Museum (API key)',nypl:'NYPL Digital Collections',getty:'J. Paul Getty Museum',britishmuseum:'British Museum (via Getty)',princeton:'Princeton University Art Museum',yale:'Yale Library Digital Collections',bodleian:'Digital Bodleian (Bodleian Libraries)',digitalnz:'DigitalNZ',finna:'Finna',risd:'RISD Museum',sciencehistory:'Science History Institute',polona:'Polona',bsb:'Bayerische Staatsbibliothek',historypin:'Historypin'};
+var ARCHIVE_KEYS=['met','chicago','cleveland','harvard','rijks','nga','nationalgallery','tate','smithsonian','mia','mfa','smk','walters','vatican','wellcome','dpla','europeana','wikimedia','flickr','dllm','archive','openverse','bhl','brooklyn','nypl','getty','britishmuseum','princeton','yale','bodleian','digitalnz','tepapa','finna','risd','sciencehistory','polona','gallica','bsb','historypin'];
+var ARCHIVE_LABELS={met:'Metropolitan Museum',chicago:'Art Institute of Chicago',cleveland:'Cleveland Museum of Art',harvard:'Harvard Art Museums',rijks:'Rijksmuseum',nga:'National Gallery of Art',nationalgallery:'National Gallery, London',tate:'Tate (open data)',smithsonian:'Smithsonian Institution',mia:'Minneapolis Institute of Art',mfa:'MFA Boston',smk:'SMK Denmark',walters:'Walters Art Museum',vatican:'Vatican Museums (catalogue)',wellcome:'Wellcome Collection',dpla:'DPLA',europeana:'Europeana',wikimedia:'Wikimedia Commons',flickr:'Flickr Commons',dllm:'CrossAsia DLLM (Lao Manuscripts)',archive:'Internet Archive',openverse:'Openverse',bhl:'BHL / Open Library',brooklyn:'Brooklyn Museum',nypl:'NYPL Digital Collections',getty:'J. Paul Getty Museum',britishmuseum:'British Museum (via Getty)',princeton:'Princeton University Art Museum',yale:'Yale Library Digital Collections',bodleian:'Digital Bodleian (Bodleian Libraries)',digitalnz:'DigitalNZ',tepapa:'Te Papa Tongarewa',finna:'Finna',risd:'RISD Museum',sciencehistory:'Science History Institute',polona:'Polona',gallica:'Gallica (BnF)',bsb:'Bayerische Staatsbibliothek',historypin:'Historypin'};
 function isArchiveCustomMode(){
   var m=document.querySelector('input[name="archiveMode"]:checked');
   return m&&m.value==='custom';
@@ -1042,8 +1020,8 @@ var currentResults=[];
 var lastSearchRequestedCount=24;
 /** Per /api/search/stream run — matches server/doSearch cap; larger = longer single stream + more live partials. */
 var DISCOVER_BATCH_COUNT=96;
-/** First Search only: smaller assembly target → faster first “wave” and quicker handoff to auto-pump; later loads use DISCOVER_BATCH_COUNT. */
-var DISCOVER_FIRST_BATCH_COUNT=48;
+/** First Search uses the same per-run target as load-more (was 48 for faster first paint — caused “stuck at 48” vs 888 cap). */
+var DISCOVER_FIRST_BATCH_COUNT=96;
 var DISCOVER_MAX_TOTAL_CARDS=888;
 /** Mosaic-style: after each batch completes, auto-chain the next (exclude dedup) without waiting for scroll. */
 var DISCOVER_AUTO_PUMP_MS=450;
@@ -1052,31 +1030,74 @@ var discoverLoadMoreInFlight=false;
 var discoverExhausted=false;
 var discoverAggSources={};
 var discoverSessionMs=0;
+var discoverSessionT0=null;
 var discoverSearchSeq=0;
+/** Incremented on user cancel and on each new /api/search/stream run so stale SSE handlers cannot repaint the status bar. */
+var discoverActiveStreamEpoch=0;
 var discoverScrollIo=null;
 /* Registered by runDiscoverStream so cancelDiscoverSearch can reach internal teardown logic
    (ticker interval, termTickerLines) even though they live in the function's closure. */
 var _discoverCancelHook=null;
-function setDiscoverStopVisible(visible){
-  var el=document.getElementById('discoverStopBtn');
-  if(el) el.style.display=visible?'block':'none';
+/** Matches the inner myReleaseToken for whichever stream currently owns _discoverCancelHook. */
+var _discoverReleaseToken=null;
+var _discoverSearching=false;
+var _discoverSkeletonTimer=null;
+function discoverEnsureSkeletonHeartbeat(on){
+  if(_discoverSkeletonTimer){clearInterval(_discoverSkeletonTimer);_discoverSkeletonTimer=null;}
+  if(!on) return;
+  _discoverSkeletonTimer=setInterval(function(){
+    if(_discoverSearchDone) return;
+    var grid=document.getElementById('grid');
+    if(!grid) return;
+    if(!grid.querySelector('.card-skeleton')) grid.appendChild(_makeSkeleton());
+  }, 450);
+}
+function setDiscoverSearchBtnState(searching){
+  _discoverSearching=!!searching;
+  var btn=document.getElementById('searchBtn');
+  if(!btn) return;
+  if(_discoverSearching){
+    btn.textContent='Stop search';
+    btn.classList.add('discover-stop-state');
+    discoverEnsureSkeletonHeartbeat(true);
+  }else{
+    btn.textContent='Search the Archive';
+    btn.classList.remove('discover-stop-state');
+    discoverEnsureSkeletonHeartbeat(false);
+  }
+}
+function toggleDiscoverSearch(){
+  if(_discoverSearching) return cancelDiscoverSearch();
+  return doSearch();
 }
 function cancelDiscoverSearch(){
   try{
     if(window.__discoverAbortCtl) window.__discoverAbortCtl.abort();
   }catch(e){}
+  discoverActiveStreamEpoch++;
+  // Kill any pending auto-pump load-more timers created by the last stream done handler.
+  discoverAutoPumpGen++;
+  // Also stop scroll-triggered chaining while cancelled.
+  if(discoverScrollIo){try{discoverScrollIo.disconnect();}catch(e){}discoverScrollIo=null;}
+  // Hard reset: never leave the app thinking a load-more is still in flight.
+  discoverLoadMoreInFlight=false;
   /* Run the hook first — stops the ticker interval and clears its lines so it
      can never fire again after this point, even 320 ms later. */
-  if(_discoverCancelHook){try{_discoverCancelHook();}catch(e){}_discoverCancelHook=null;}
+  if(_discoverCancelHook){try{_discoverCancelHook();}catch(e){}}
+  _discoverCancelHook=null;
+  _discoverReleaseToken=null;
   /* Stop the drip queue — kills the card-insertion timer and discards any cards
      that were already buffered but not yet inserted into the DOM. */
   _discoverDripClear();
   clearDiscoverSkeletons();
+  setDiscoverSearchBtnState(false);
+  var btn=document.getElementById('searchBtn');if(btn) btn.disabled=false;
   var m=document.getElementById('searchMeta');if(m) m.textContent='';
   var t=document.getElementById('searchTermTicker');if(t){t.textContent='';t.removeAttribute('title');}
   var c=document.getElementById('searchSourceCounts');if(c) c.textContent='';
   setLog('');
   setStatus('Search cancelled.');
+  discoverSessionT0=null;
 }
 var RECENT_IMG_FP_KEY='iconothicaRecentImgFp';
 /** Keep exclude= segment small enough for proxies + browsers (431 = request line / headers too large). */
@@ -1178,6 +1199,145 @@ function ensureDiscoverGridShell(){
   if(document.getElementById('grid'))return;
   sec.innerHTML='<div class="results-toolbar"><div class="results-header">Retrieved Artefacts</div><button class="tool-btn" onclick="exportResultsCSV()">Export CSV</button></div><div class="grid" id="grid"></div><div id="discoverScrollSentinel" class="discover-scroll-sentinel" style="height:1px;margin-top:8px" aria-hidden="true"></div><p id="discoverLoadFoot" class="discover-load-foot" style="font-size:11px;opacity:.85;margin:8px 0 0"></p>';
 }
+// ── Wikimedia CDN image throttle (client-side) ────────────────────────────────
+// upload.wikimedia.org will 429 if we burst-request thumbnails. Keep a very small
+// in-browser queue so Wikimedia images reliably "pull through" without blank tiles.
+var _wmQ=[];
+var _wmInFlight=0;
+var _wmMax=1;           // max concurrent Wikimedia <img> loads
+var _wmNextAt=0;        // next earliest start time (ms)
+var _wmBlankGif='data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=';
+
+function wmProxyUrlFor(real){
+  try{
+    if(!real) return '';
+    var u=new URL(real, location.href);
+    var p=u.pathname||'';
+    var file=null;
+    // thumb: /wikipedia/commons/thumb/<h1>/<h2>/<filename>/<N>px-<filename>
+    var m=p.match(/\\/wikipedia\\/commons\\/thumb\\/[^/]+\\/[^/]+\\/([^/]+)\\/\\d+px-[^/]+$/i);
+    if(m && m[1]) file=m[1];
+    // original: /wikipedia/commons/<h1>/<h2>/<filename>
+    if(!file){
+      var m2=p.match(/\\/wikipedia\\/commons\\/[^/]+\\/[^/]+\\/([^/]+)$/i);
+      if(m2 && m2[1]) file=m2[1];
+    }
+    if(!file) return '';
+    file=decodeURIComponent(file);
+    var special='https://commons.wikimedia.org/wiki/Special:FilePath/'+encodeURIComponent(file)+'?width=640';
+    return '/proxy?url='+encodeURIComponent(special);
+  }catch(e){
+    return '';
+  }
+}
+
+function wmEnqueue(img){
+  try{
+    if(!img || !img.getAttribute) return;
+    if(!img.getAttribute('data-wm-src')) return;
+    if(img.getAttribute('data-wm-queued')==='1') return;
+    img.setAttribute('data-wm-queued','1');
+    _wmQ.push(img);
+    wmPump();
+  }catch(e){}
+}
+function wmPump(){
+  if(_wmInFlight>=_wmMax) return;
+  var now=Date.now();
+  var wait=_wmNextAt-now;
+  if(wait>0){
+    setTimeout(wmPump, Math.min(wait+5, 800));
+    return;
+  }
+  while(_wmQ.length){
+    var img=_wmQ.shift();
+    if(!img || !img.getAttribute) continue;
+    if(!img.isConnected) continue;
+    var real=img.getAttribute('data-wm-src');
+    if(!real) continue;
+    _wmInFlight++;
+    _wmNextAt=Date.now()+280; // spacing between starts (ms)
+    // Keep retry cache-busters stable per attempt.
+    var tries=0;
+    try{tries=parseInt(img.getAttribute('data-wm-tries')||'0',10)||0;}catch(e){tries=0;}
+    try{
+      if(tries>0){
+        // Only cache-bust on retries (first attempt should be CDN-cacheable and fast).
+        var u=new URL(real, location.href);
+        u.searchParams.set('_wm', String(Date.now()));
+        img.src=u.toString();
+      }else{
+        img.src=real;
+      }
+    }catch(e2){
+      img.src=(tries>0)
+        ?(real+(real.indexOf('?')>=0?'&':'?')+'_wm='+Date.now())
+        :real;
+    }
+    return;
+  }
+}
+function wmDone(img){
+  try{
+    if(img){
+      img.removeAttribute('data-wm-src');
+      img.removeAttribute('data-wm-queued');
+      img.removeAttribute('data-wm-src2');
+      img.removeAttribute('data-wm-fb');
+    }
+  }catch(e){}
+  _wmInFlight=Math.max(0,_wmInFlight-1);
+  wmPump();
+}
+function wmFail(img, idx){
+  try{
+    if(img){
+      var tries=0;
+      try{tries=parseInt(img.getAttribute('data-wm-tries')||'0',10)||0;}catch(e){tries=0;}
+
+      // If direct CDN fails, fall back once to our proxy (Special:FilePath) which tends to
+      // succeed even when upload.wikimedia.org is rate-limiting.
+      var fb=img.getAttribute('data-wm-fb')||'0';
+      var alt=img.getAttribute('data-wm-src2')||'';
+      // IMPORTANT: fallback immediately on the first error; otherwise the grid can sit blank
+      // for 10–20s while we backoff-retry the CDN.
+      if(fb!=='1' && alt){
+        img.setAttribute('data-wm-fb','1');
+        img.setAttribute('data-wm-src', alt);
+        img.setAttribute('data-wm-queued','0');
+        _wmInFlight=Math.max(0,_wmInFlight-1);
+        setTimeout(function(){ wmEnqueue(img); }, 250);
+        return;
+      }
+
+      if(tries<5){
+        img.setAttribute('data-wm-tries', String(tries+1));
+        img.setAttribute('data-wm-queued','0');
+        // Exponential-ish backoff to wait out 429.
+        var delays=[1200, 2600, 5200, 9000, 14000];
+        var d=delays[tries]||14000;
+        _wmInFlight=Math.max(0,_wmInFlight-1);
+        setTimeout(function(){ wmEnqueue(img); }, d);
+        return;
+      }
+    }
+  }catch(e){}
+  _wmInFlight=Math.max(0,_wmInFlight-1);
+  try{
+    if(img && img.parentNode){
+      img.parentNode.innerHTML='<div class=cimg-ph cimg--tap onclick="openLightbox('+idx+')">&#9775;</div>';
+    }
+  }catch(e2){}
+  wmPump();
+}
+function wmScan(){
+  try{
+    var grid=document.getElementById('grid');
+    if(!grid) return;
+    var imgs=grid.querySelectorAll('img[data-wm-src]');
+    for(var i=0;i<imgs.length;i++) wmEnqueue(imgs[i]);
+  }catch(e){}
+}
 var _discoverDripQueue=[];
 var _discoverDripTimer=null;
 var _discoverSearchDone=false;
@@ -1208,6 +1368,7 @@ function _discoverDripNext(){
     for(var s=1;s<skels.length;s++) skels[s].remove();
     if(firstSkel){try{grid.replaceChild(card,firstSkel);}catch(e){grid.appendChild(card);}}
     else{grid.appendChild(card);}
+    wmScan();
     /* Always maintain one skeleton ahead of the last real card while search is in progress. */
     if(!_discoverSearchDone) grid.appendChild(_makeSkeleton());
   }
@@ -1252,6 +1413,26 @@ function clearDiscoverSkeletons(){
   var skels=grid.querySelectorAll('.card-skeleton');
   for(var s=0;s<skels.length;s++) skels[s].remove();
 }
+function resetDiscoverView(){
+  try{ cancelDiscoverSearch(); }catch(e){}
+  try{ _discoverDripClear(); }catch(e){}
+  try{ currentResults=[]; }catch(e){}
+  try{ discoverAggSources={}; }catch(e){}
+  try{ discoverExhausted=false; }catch(e){}
+  try{ discoverLoadMoreInFlight=false; }catch(e){}
+  try{ lastSearchRequestedCount=0; }catch(e){}
+  try{
+    var sec=document.getElementById('resultsSection');
+    if(sec) sec.innerHTML='';
+  }catch(e){}
+  try{ setLog(''); }catch(e){}
+  try{ setStatus(''); }catch(e){}
+  try{
+    var t=document.getElementById('searchTermTicker');if(t){t.textContent='';t.removeAttribute('title');}
+    var m=document.getElementById('searchMeta');if(m) m.textContent='';
+    var c=document.getElementById('searchSourceCounts');if(c) c.textContent='';
+  }catch(e){}
+}
 function updateDiscoverFooter(){
   var el=document.getElementById('discoverLoadFoot');
   if(!el)return;
@@ -1294,11 +1475,14 @@ function discoverTryLoadMore(){
 function doSearch(){ runDiscoverStream(false); }
 function runDiscoverStream(isLoadMore){
   var btn=document.getElementById('searchBtn');
+  var myReleaseToken={};
   function releaseDiscoverChrome(){
     btn.disabled=false;
     discoverLoadMoreInFlight=false;
-    setDiscoverStopVisible(false);
-    _discoverCancelHook=null;
+    if(_discoverReleaseToken===myReleaseToken){
+      _discoverCancelHook=null;
+      _discoverReleaseToken=null;
+    }
   }
   if(discoverLoadMoreInFlight&&!isLoadMore){
     try{
@@ -1311,15 +1495,21 @@ function runDiscoverStream(isLoadMore){
     if(currentResults.length>=DISCOVER_MAX_TOTAL_CARDS)return;
   }
   discoverLoadMoreInFlight=true;
-  btn.disabled=true;
+  // Keep the main Search/Stop button clickable so the user can cancel immediately.
+  btn.disabled=false;
   if(!isLoadMore){
+    setDiscoverSearchBtnState(true);
     discoverAutoPumpGen++;
     if(discoverScrollIo){try{discoverScrollIo.disconnect();}catch(e){}discoverScrollIo=null;}
     document.getElementById('resultsSection').innerHTML='';
     currentResults=[];
     discoverAggSources={};
     discoverSessionMs=0;
+    discoverSessionT0=Date.now();
     discoverExhausted=false;
+    // Always show the "next result" skeleton immediately (prevents blank screen before first SSE delta).
+    ensureDiscoverGridShell();
+    discoverEnsureSingleSkeleton();
   }
   var keys=getActive();
   if(!keys.length){setStatus('Select at least one theme.');releaseDiscoverChrome();return;}
@@ -1337,6 +1527,10 @@ function runDiscoverStream(isLoadMore){
     }
   }
   lastSearchRequestedCount=count;
+  var myStreamEpoch=++discoverActiveStreamEpoch;
+  function discoverStreamStale(){
+    return myStreamEpoch!==discoverActiveStreamEpoch;
+  }
   setStatus(searchLoadingStatus(),true);
   discoverSearchSeq++;
   var url='/api/search/stream?themes='+encodeURIComponent(keys.join(','))+'&count='+count+'&source='+encodeURIComponent(source)+'&seq='+discoverSearchSeq;
@@ -1357,6 +1551,7 @@ function runDiscoverStream(isLoadMore){
     return 'm:'+String(w.source||'')+'|'+(w.title!=null?String(w.title).slice(0,120):'')+'|'+String(slot);
   }
   function ingestDiscoverStreamDelta(delta,totalSoFarOpt){
+    if(discoverStreamStale()) return;
     if(!delta||!delta.length)return;
     var fresh=[];
     var ii;
@@ -1425,6 +1620,7 @@ function runDiscoverStream(isLoadMore){
     },TERM_TICKER_ROTATE_MS);
   }
   function pushTermTickerLine(d){
+    if(finished || !_discoverSearching || discoverStreamStale()) return;
     var src=d.source?String(d.source):'';
     var theme=(d.theme&&String(d.theme))||(d.themeKey&&String(d.themeKey))||'';
     var term=(d.term!=null&&d.term!=='')?String(d.term):'';
@@ -1439,9 +1635,12 @@ function runDiscoverStream(isLoadMore){
   }
   /* Allow cancelDiscoverSearch() — which lives outside this closure — to stop the ticker
      interval and drain its lines immediately on user-initiated stop. Cleared on search end. */
+  _discoverReleaseToken=myReleaseToken;
   _discoverCancelHook=function(){
+    finished=true;
     stopTermTickerRotate();
     termTickerLines=[];
+    var el=document.getElementById('searchTermTicker');if(el){el.textContent='';el.removeAttribute('title');}
   };
   if(!isLoadMore){
     clearSearchUi();
@@ -1471,8 +1670,17 @@ function runDiscoverStream(isLoadMore){
       el.textContent=streamPhase==='reading'?'Reading stream\\u2026':'Connecting\\u2026';
       return;
     }
-    var sec=lastElapsedMs!=null? (lastElapsedMs/1000).toFixed(1):((Date.now()-metricsT0)/1000).toFixed(1);
-    el.textContent=sec+'s \\xb7 pool '+poolMax+(streamPartialSeen?' \\xb7 streaming images':(poolMax>0?' \\xb7 filling grid from pool':' \\xb7 assembling grid'));
+    var sec;
+    if(discoverSessionT0!=null){
+      sec=((Date.now()-discoverSessionT0)/1000).toFixed(1);
+    }else if(lastElapsedMs!=null){
+      sec=(lastElapsedMs/1000).toFixed(1);
+    }else{
+      sec=((Date.now()-metricsT0)/1000).toFixed(1);
+    }
+    var nRes=(currentResults&&currentResults.length)||0;
+    var poolDisplay=Math.max(nRes, streamGridBase+poolMax);
+    el.textContent=sec+'s \\xb7 pool '+poolDisplay+(streamPartialSeen?' \\xb7 streaming images':(poolDisplay>0?' \\xb7 filling grid from pool':' \\xb7 assembling grid'));
   }
   function renderSourceCounts(){
     var el=document.getElementById('searchSourceCounts');if(!el)return;
@@ -1515,6 +1723,7 @@ function runDiscoverStream(isLoadMore){
     return d;
   }
   function handleSseObj(d){
+    if(discoverStreamStale()) return;
     if(d.kind==='tick'){
       lastElapsedMs=d.elapsedMs!=null?d.elapsedMs:lastElapsedMs;
       if(streamPhase!=='live'){ streamPhase='live'; metricsT0=metricsT0||Date.now(); }
@@ -1526,9 +1735,10 @@ function runDiscoverStream(isLoadMore){
       if(d.phase==='connect'){
         streamPhase='live';
         metricsT0=Date.now();
-        poolMax=0;lastElapsedMs=0;
+        poolMax=0;
         lastSearchDoneMeta=null;
         if(!isLoadMore){
+          lastElapsedMs=0;
           logParts={};
           searchFeedLines=[];
           stopTermTickerRotate();
@@ -1543,7 +1753,12 @@ function runDiscoverStream(isLoadMore){
           if(false) clearDebugFeed();
         }
         var st=document.getElementById('searchTermTicker');
-        if(st){ st.textContent=d.message||''; st.title=d.message||''; }
+        if(st){
+          if(!isLoadMore||(d.message&&String(d.message).trim())){
+            st.textContent=d.message||'';
+            st.title=d.message||'';
+          }
+        }
         renderSourceCounts();
         updateSearchMeta();
         return;
@@ -1717,6 +1932,9 @@ function runDiscoverStream(isLoadMore){
         }
       }catch(err){setStatus('Error loading results.');}
       releaseDiscoverChrome();
+      // If we will auto-load more, keep the button in Stop state; otherwise revert.
+      var willAutoPump = !discoverExhausted && currentResults && currentResults.length>0 && currentResults.length<DISCOVER_MAX_TOTAL_CARDS;
+      setDiscoverSearchBtnState(willAutoPump);
       ensureDiscoverScrollObserver();
       updateDiscoverFooter();
       var _apGen=discoverAutoPumpGen;
@@ -1739,13 +1957,13 @@ function runDiscoverStream(isLoadMore){
       setStatus('Search failed: '+(d.message||'Unknown error'));
       setLog('');
       releaseDiscoverChrome();
+      setDiscoverSearchBtnState(false);
     }
   }
   renderSearchLog();
   updateSearchMeta();
   abortCtl=new AbortController();
   window.__discoverAbortCtl=abortCtl;
-  setDiscoverStopVisible(true);
   var nl=String.fromCharCode(10);
   fetch(url,{signal:abortCtl.signal,credentials:'same-origin',headers:{'Accept':'text/event-stream'}}).then(function(resp){
     if(!resp.ok){
@@ -1789,7 +2007,7 @@ function runDiscoverStream(isLoadMore){
     }
     function pump(){
       reader.read().then(function(r){
-        if(finished)return;
+        if(finished||discoverStreamStale())return;
         if(r.done){
           if(sseAcc.length) flushSseEvent(sseAcc);
           if(!finished){
@@ -1815,12 +2033,13 @@ function runDiscoverStream(isLoadMore){
             sseAcc.push(line);
           }
         }
-        if(!finished) return pump();
+        if(!finished&&!discoverStreamStale()) return pump();
       }).catch(function(err){
         if(err.name==='AbortError'){
           if(!isLoadMore) clearSearchUi();
           setLog('');
           releaseDiscoverChrome();
+          setDiscoverSearchBtnState(false);
           return;
         }
         if(!finished){
@@ -1829,6 +2048,7 @@ function runDiscoverStream(isLoadMore){
           setStatus('Stream error: '+err.message);
           setLog('');
           releaseDiscoverChrome();
+          setDiscoverSearchBtnState(false);
         }
       });
     }
@@ -1838,6 +2058,7 @@ function runDiscoverStream(isLoadMore){
       if(!isLoadMore) clearSearchUi();
       setLog('');
       releaseDiscoverChrome();
+      setDiscoverSearchBtnState(false);
       return;
     }
     if(!finished){
@@ -1845,16 +2066,61 @@ function runDiscoverStream(isLoadMore){
       setStatus('Cannot reach server. Is it running?');
       setLog('');
       releaseDiscoverChrome();
+      setDiscoverSearchBtnState(false);
     }
   });
 }
 
 // ── renderCards (final results only — grid appears once when search completes) ─
+function imgErr(el, idx){
+  if(!el) return;
+  var src = el.currentSrc || el.src || '';
+  // Wikimedia is frequently 429-rate-limited; retry a few times with backoff before giving up.
+  if(src && src.indexOf('upload.wikimedia.org') !== -1){
+    var tries = 0;
+    try { tries = parseInt(el.getAttribute('data-wm-retry') || '0', 10) || 0; } catch(e) { tries = 0; }
+    if(tries < 4){
+      el.setAttribute('data-wm-retry', String(tries + 1));
+      var delays = [1200, 2600, 5200, 9000];
+      var wait = delays[tries] || 9000;
+      setTimeout(function(){
+        try{
+          var u = new URL(src, location.href);
+          u.searchParams.set('_retry', String(Date.now()));
+          el.src = u.toString();
+        }catch(e2){
+          el.src = src + (src.indexOf('?')>=0?'&':'?') + '_retry=' + Date.now();
+        }
+      }, wait);
+      return;
+    }
+  }
+  try{
+    el.parentNode.innerHTML='<div class=cimg-ph cimg--tap onclick="openLightbox('+idx+')">&#9775;</div>';
+  }catch(e3){}
+}
 function createResultCardElement(w,i,animIdx){
   var card=document.createElement('div');card.className='card';card.style.animationDelay=(Math.min(animIdx!=null?animIdx:i,8)*0.05)+'s';
   var thumb=w.thumbnailUrl||w.downloadUrl||'';var saved=isInCollection(w);
+  var srcLower=String(w.source||'').toLowerCase();
+  // For Wikimedia, MFA Boston, Polona, and Gallica, force the card to use the same URL
+  // as the detailed view (downloadUrl) so grid and lightbox cannot diverge.
+  if(srcLower.indexOf('wikimedia commons')!==-1||
+     srcLower.indexOf('museum of fine arts, boston')!==-1||
+     srcLower.indexOf('polona (national library of poland)')!==-1||
+     srcLower.indexOf('gallica (bnf)')!==-1){
+    if(w.downloadUrl) thumb=w.downloadUrl;
+  }
+  // Treat Wikimedia-backed sources as Wikimedia even when URLs are proxied.
+  var isWm = srcLower.indexOf('wikimedia commons')!==-1||
+             srcLower.indexOf('museum of fine arts, boston')!==-1||
+             srcLower.indexOf('polona (national library of poland)')!==-1||
+             srcLower.indexOf('gallica (bnf)')!==-1;
+  var wmAlt = isWm ? wmProxyUrlFor(thumb) : '';
   var imgHtml=(thumb&&(/^https?:\\/\\//.test(thumb)||/^\\//.test(thumb)))
-    ?'<div class="cimg"><img src="'+esc(thumb)+'" decoding="async"'+(i<12?' fetchpriority="high"':'')+imgReferrerPolicyAttr(w,thumb)+' onerror="this.parentNode.innerHTML=\\'<div class=cimg-ph cimg--tap onclick=&quot;openLightbox('+i+')&quot;>&#9775;</div>\\'" onclick="openLightbox('+i+')"></div>'
+    ?(isWm
+      ?'<div class="cimg"><img src="'+_wmBlankGif+'" data-wm-src="'+esc(thumb)+'"'+(wmAlt?' data-wm-src2="'+esc(wmAlt)+'"':'')+' decoding="async"'+(i<12?' fetchpriority="high"':'')+imgReferrerPolicyAttr(w,thumb)+' onload="wmDone(this)" onerror="wmFail(this,'+i+')" onclick="openLightbox('+i+')"></div>'
+      :'<div class="cimg"><img src="'+esc(thumb)+'" decoding="async"'+(i<12?' fetchpriority="high"':'')+imgReferrerPolicyAttr(w,thumb)+' onerror="imgErr(this,'+i+')" onclick="openLightbox('+i+')"></div>')
     :'<div class="cimg cimg--tap" onclick="openLightbox('+i+')"><div class="cimg-ph">&#9775;</div></div>';
   var thLbl=w._themeLabel?' <span class="ctheme">\\u2014 '+esc(w._themeLabel)+'</span>':'';
   var dlBtn=w.downloadUrl?'<a class="bdl" href="'+esc(w.downloadUrl)+'" target="_blank" rel="noopener">Download</a>':'';
@@ -1870,6 +2136,7 @@ function renderCards(works){
   _discoverDripClear();
   if(grid) grid.innerHTML='';
   appendDiscoverCards(works,0,true);
+  wmScan();
   updateDiscoverFooter();
   ensureDiscoverScrollObserver();
 }
@@ -1880,7 +2147,9 @@ function openLightboxFromWork(w){
   if(!w)return;
   lbWork=w;
   setLightboxMedia(w);
-  document.getElementById('lbSrc').textContent=(w.source||'')+(w._themeLabel?' \\u2014 '+w._themeLabel:'');
+  var vm=document.getElementById('viewMosaic');
+  var omitThemeInLb=vm&&!vm.hidden;
+  document.getElementById('lbSrc').textContent=(w.source||'')+(w._themeLabel&&!omitThemeInLb?' \\u2014 '+w._themeLabel:'');
   document.getElementById('lbTitle').textContent=w.title||'Untitled';
   document.getElementById('lbArtist').textContent=(w.artist||'')+(w.date?' \\xb7 '+w.date:'');
   document.getElementById('lbDesc').textContent=descriptionForLightbox(w.description||'');
@@ -2188,6 +2457,14 @@ function showAppView(mode){
   var nd=document.getElementById('navDiscover');
   var nm=document.getElementById('navMosaic');
   if(!vd||!vm)return false;
+  // Switching internal tabs must leave no background activity running.
+  try{ resetDiscoverView(); }catch(e){}
+  try{
+    mosaicRunning=false;
+    mosaicPumpGen++;
+    var mg=document.getElementById('mosaicGrid'); if(mg) mg.innerHTML='';
+    var me=document.getElementById('mosaicError'); if(me){me.hidden=true; me.textContent='';}
+  }catch(e){}
   if(mode==='mosaic'){
     vd.hidden=true;vm.hidden=false;
     if(nd)nd.classList.remove('site-nav-active');
@@ -2221,7 +2498,22 @@ function showAppView(mode){
 window.addEventListener('pagehide',function(){
   var vm=document.getElementById('viewMosaic');
   if(vm&&!vm.hidden){ mosaicFlushLeavingMosaic(); }
+  // Leaving the page (e.g. navigating to Shop): abort any in-flight work.
+  try{ if(typeof cancelDiscoverSearch==='function') cancelDiscoverSearch(); }catch(e){}
+  try{ mosaicRunning=false; mosaicPumpGen++; }catch(e){}
 });
+// Deep-link support so Shop can link directly to Mosaic.
+(function(){
+  try{
+    var qs=new URLSearchParams(location.search||'');
+    var v=qs.get('view');
+    if(v==='mosaic') showAppView('mosaic');
+  }catch(e){}
+})();
+// Do not use visibilitychange to cancel Discover or Mosaic: switching *browser* tabs sets
+// document.hidden and would abort searches even though the user is still on Iconotheca.
+// In-app view switches use showAppView() (resetDiscoverView → cancelDiscoverSearch); full
+// navigation away uses pagehide above.
 function mosaicUpdatePauseBtn(){
   var b=document.getElementById('mosaicBtnPause');
   if(b)b.textContent=mosaicRunning?'Pause':'Resume';
@@ -2364,6 +2656,15 @@ function mosaicAppendWork(w){
   var grid=document.getElementById('mosaicGrid');
   if(!grid||!w)return false;
   var u=(w.thumbnailUrl||w.downloadUrl)||'';
+  var srcLower=w&&w.source?String(w.source).toLowerCase():'';
+  // For Wikimedia, MFA Boston, Polona, and Gallica, use the same URL as detail view
+  // (downloadUrl) so Mosaic tiles match the lightbox behaviour exactly.
+  if(srcLower.indexOf('wikimedia commons')!==-1||
+     srcLower.indexOf('museum of fine arts, boston')!==-1||
+     srcLower.indexOf('polona (national library of poland)')!==-1||
+     srcLower.indexOf('gallica (bnf)')!==-1){
+    if(w.downloadUrl) u=w.downloadUrl;
+  }
   if(!u)return false;
   if(mosaicIsDuplicateWork(w)) return false;
   mosaicWorks.push(w);

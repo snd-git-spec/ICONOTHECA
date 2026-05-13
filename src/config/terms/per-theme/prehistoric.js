@@ -1,7 +1,6 @@
 'use strict';
 /**
  * Search terms — theme key: prehistoric
- * Label: Prehistoric & Cave Art
  * Edit this file, then: node build-themes.js
  */
 module.exports = [
@@ -124,89 +123,6 @@ module.exports = [
   "lascaux cave",
   "megalith stone circle",
   "prehistoric figure",
-  "prehistoric historical illustration",
-  "historical illustration prehistoric",
-  "prehistoric museum collection object",
-  "museum collection object prehistoric",
-  "prehistoric archaeological find",
-  "archaeological find prehistoric",
-  "prehistoric manuscript illumination",
-  "manuscript illumination prehistoric",
-  "prehistoric printed book illustration",
-  "printed book illustration prehistoric",
-  "prehistoric albumen photograph",
-  "albumen photograph prehistoric",
-  "prehistoric woodcut illustration",
-  "woodcut illustration prehistoric",
-  "prehistoric engraved plate",
-  "engraved plate prehistoric",
-  "prehistoric etching print",
-  "etching print prehistoric",
-  "prehistoric lithograph print",
-  "lithograph print prehistoric",
-  "prehistoric watercolour study",
-  "watercolour study prehistoric",
-  "prehistoric oil painting portrait",
-  "oil painting portrait prehistoric",
-  "prehistoric sculpture fragment",
-  "sculpture fragment prehistoric",
-  "prehistoric ceramic vessel",
-  "ceramic vessel prehistoric",
-  "prehistoric textile fragment",
-  "textile fragment prehistoric",
-  "prehistoric metalwork object",
-  "metalwork object prehistoric",
-  "prehistoric ivory carving",
-  "ivory carving prehistoric",
-  "prehistoric stone relief",
-  "stone relief prehistoric",
-  "prehistoric wall painting fragment",
-  "wall painting fragment prehistoric",
-  "prehistoric tomb painting",
-  "tomb painting prehistoric",
-  "prehistoric coin type",
-  "coin type prehistoric",
-  "prehistoric seal impression",
-  "seal impression prehistoric",
-  "prehistoric cartographic sheet",
-  "cartographic sheet prehistoric",
-  "prehistoric architectural drawing",
-  "architectural drawing prehistoric",
-  "prehistoric design drawing",
-  "design drawing prehistoric",
-  "prehistoric ornamental border",
-  "ornamental border prehistoric",
-  "prehistoric initial letter",
-  "initial letter prehistoric",
-  "prehistoric marginal miniature",
-  "marginal miniature prehistoric",
-  "prehistoric devotional image",
-  "devotional image prehistoric",
-  "prehistoric liturgical object",
-  "liturgical object prehistoric",
-  "prehistoric ritual implement",
-  "ritual implement prehistoric",
-  "prehistoric funerary monument",
-  "funerary monument prehistoric",
-  "prehistoric epigraphic inscription",
-  "epigraphic inscription prehistoric",
-  "prehistoric papyrus fragment",
-  "papyrus fragment prehistoric",
-  "prehistoric scroll painting",
-  "scroll painting prehistoric",
-  "prehistoric album leaf",
-  "album leaf prehistoric",
-  "prehistoric collector print",
-  "collector print prehistoric",
-  "prehistoric exhibition photograph",
-  "exhibition photograph prehistoric",
-  "prehistoric archive photograph",
-  "archive photograph prehistoric",
-  "prehistoric document facsimile",
-  "document facsimile prehistoric",
-  "prehistoric facsimile edition",
-
-  // === EUROPEAN CAVE SITES (specific subjects) ===
   "Lascaux great black bull",
   "Lascaux shaft scene bird-man",
   "Lascaux Chinese horse",
@@ -242,8 +158,6 @@ module.exports = [
   "Foz Côa palaeolithic engraving",
   "Kapova cave mammoth painting",
   "Shulgan-Tash cave painting",
-
-  // === VENUS FIGURINES (specific) ===
   "Venus of Willendorf limestone figurine",
   "Venus of Dolní Věstonice ceramic figurine",
   "Venus of Laussel bas relief horn",
@@ -256,8 +170,6 @@ module.exports = [
   "Venus of Moravany",
   "Venus of Grimaldi figurine",
   "Venus of Renancourt",
-
-  // === PORTABLE PALAEOLITHIC ART ===
   "Lion man mammoth ivory sculpture",
   "Löwenmensch figurine",
   "Swabian Jura ivory carving",
@@ -275,8 +187,6 @@ module.exports = [
   "Mal'ta bird figurine ivory",
   "Mezin mammoth bone bracelet geometric",
   "Mezherich mammoth bone house",
-
-  // === PALAEOLITHIC CAVE RELIEFS & ENGRAVINGS ===
   "Cap Blanc frieze horse relief",
   "Roc-aux-Sorciers horse relief",
   "Chaire-à-Calvin horse relief",
@@ -285,16 +195,12 @@ module.exports = [
   "Pair-non-Pair cave engraving",
   "Grotte de la Mouthe bison engraving",
   "La Roche-Cotard Neanderthal mask",
-
-  // === MESOLITHIC ART ===
   "Levantine rock art Spain",
   "Cogul rock painting dance scene",
   "Valltorta gorge rock art archer",
   "Araña cave archer painting",
   "Mesolithic Star Carr pendant",
   "Lepenski Vir fish sculpture stone",
-
-  // === NEOLITHIC ART (EUROPE) ===
   "Newgrange entrance stone spiral",
   "Knowth kerbstone carving basin stone",
   "Gavrinis passage grave carving",
@@ -307,8 +213,6 @@ module.exports = [
   "Göbekli Tepe carved pillar",
   "Göbekli Tepe T-shaped pillar relief",
   "Göbekli Tepe animal relief",
-
-  // === SCANDINAVIAN ROCK ART (specific sites) ===
   "Nämforsen rock art petroglyph",
   "Vingen rock art Norway",
   "Rock art of Alta neolithic Norway",
@@ -318,8 +222,6 @@ module.exports = [
   "Onega petroglyph White Sea",
   "Zalavruga rock art",
   "Kanozero petroglyph",
-
-  // === AFRICAN ROCK ART ===
   "Tassili n'Ajjer rock painting",
   "Tassili round head painting",
   "Tassili cattle painting",
@@ -343,20 +245,14 @@ module.exports = [
   "Tsodilo Hills rock art Botswana",
   "Kondoa Irangi rock art Tanzania",
   "Wonderwerk Cave rock art",
-
-  // === OCEANIC & AUSTRALIAN (specific) ===
   "Kakadu rock art ubirr",
   "Nourlangie rock art Kakadu",
   "Quinkan rock art Queensland",
   "Murujuga Burrup Peninsula petroglyph",
   "Mimi figures Arnhem Land rock art",
-
-  // === AMERICAS (specific) ===
   "Pecos River style rock art Texas",
   "Coso Range petroglyph bighorn",
   "Horseshoe Canyon Utah rock art",
-
-  // === MEGALITHIC & BRONZE AGE OUTSIDE EUROPE ===
   "Mongolian deer stone petroglyph",
   "Khoid Tsenkher cave painting Mongolia",
   "Korean dolmen Gochang rock art",

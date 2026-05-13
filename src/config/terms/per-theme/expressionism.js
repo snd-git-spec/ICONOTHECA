@@ -1,7 +1,6 @@
 'use strict';
 /**
  * Search terms — theme key: expressionism
- * Label: Expressionist Art
  * Edit this file, then: node build-themes.js
  */
 module.exports = [
@@ -179,30 +178,5 @@ module.exports = [
   "kirchner street",
   "nolde religious",
   "expressionism",
-  "expressionist art",
-  "expressionism historical illustration",
-  "historical illustration expressionism",
-  "expressionism museum collection object",
-  "museum collection object expressionism",
-  "expressionism archaeological find",
-  "archaeological find expressionism",
-  "expressionism manuscript illumination",
-  "manuscript illumination expressionism",
-  "expressionism printed book illustration",
-  "printed book illustration expressionism",
-  "expressionism albumen photograph",
-  "albumen photograph expressionism",
-  "expressionism woodcut illustration",
-  "woodcut illustration expressionism",
-  "expressionism engraved plate",
-  "engraved plate expressionism",
-  "expressionism etching print",
-  "etching print expressionism",
-  "expressionism lithograph print",
-  "lithograph print expressionism",
-  "expressionism watercolour study",
-  "watercolour study expressionism",
-  "expressionism oil painting portrait",
-  "oil painting portrait expressionism",
-  "expressionism sculpture fragment"
+  "expressionist art"
 ];

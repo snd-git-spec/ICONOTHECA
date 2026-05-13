@@ -1,7 +1,6 @@
 'use strict';
 /**
  * Search terms — theme key: apocalypse
- * Label: Apocalypse & Prophecy
  * Edit this file, then: node build-themes.js
  */
 module.exports = [
@@ -181,28 +180,5 @@ module.exports = [
   "millennial prophecy",
   "dies irae",
   "second coming christ",
-  "seven seals",
-  "apocalypse historical illustration",
-  "historical illustration apocalypse",
-  "apocalypse museum collection object",
-  "museum collection object apocalypse",
-  "apocalypse archaeological find",
-  "archaeological find apocalypse",
-  "apocalypse manuscript illumination",
-  "manuscript illumination apocalypse",
-  "apocalypse printed book illustration",
-  "printed book illustration apocalypse",
-  "apocalypse albumen photograph",
-  "albumen photograph apocalypse",
-  "apocalypse woodcut illustration",
-  "woodcut illustration apocalypse",
-  "apocalypse engraved plate",
-  "engraved plate apocalypse",
-  "apocalypse etching print",
-  "etching print apocalypse",
-  "apocalypse lithograph print",
-  "lithograph print apocalypse",
-  "apocalypse watercolour study",
-  "watercolour study apocalypse",
-  "apocalypse oil painting portrait"
+  "seven seals"
 ];

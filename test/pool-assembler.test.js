@@ -227,7 +227,7 @@ test('sectionQuick N=15: one-source pool does not satisfy multi-archive grid aft
   }));
   var out = a.assembleResults(48);
   assert.strictEqual(out.length, 48);
-  assert.strictEqual(a.minDistinctSourcesForGrid(), 7);
+  assert.strictEqual(a.minDistinctSourcesForGrid(), 6);
   assert.strictEqual(a.resultsSatisfied(out), false);
 });
 

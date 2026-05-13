@@ -17,6 +17,7 @@ class PoolAssembler {
    *   singleArchive: boolean,
    *   bulkRecallMode: boolean,
    *   microFocus: boolean,
+   *   ultraFocus: boolean,
    *   fewThemes: boolean,
    *   sectionQuick: boolean,
    *   fewMultiWide: boolean,
@@ -35,6 +36,7 @@ class PoolAssembler {
     this.singleArchive = cfg.singleArchive;
     this.bulkRecallMode = cfg.bulkRecallMode;
     this.microFocus = cfg.microFocus;
+    this.ultraFocus = !!cfg.ultraFocus;
     this.fewThemes = cfg.fewThemes;
     this.sectionQuick = cfg.sectionQuick;
     this.fewMultiWide = !!cfg.fewMultiWide;
@@ -93,18 +95,39 @@ class PoolAssembler {
     } else if (N >= 10) {
       need = Math.max(need, Math.min(q, Math.max(5, Math.ceil(N / 6))));
     }
-    // Section row picks (9–56 themes × all archives): sqrt-only floor allows need≈5 with 24 APIs — grid looks
-    // “diverse enough” legally while one aggregator hogs slots; require more museums when q is large.
-    // Cap the ceil(N/2.5) bump for mid-N (e.g. N=23 → 10) so we do not require 10 museums when ~8 is achievable.
+    // 3–8 themes × all archives: sqrt(q) still yields need≈5–6 — cap so we aim for 3–5 museums, not six.
+    if (!this.singleArchive && this.fewMultiWide && this.N >= 3 && this.N <= 8) {
+      var capFm = this.N <= 4 ? 4 : this.N <= 6 ? 5 : 5;
+      need = Math.min(need, Math.max(3, capFm));
+    }
+    // Section row picks (9–56 themes × all archives): push diversity without pinning need to 7+ for modest N.
+    // `Math.max(7, bump)` made minDistinct=7 for N≈10–14 (bump≈4–6) — grids could not “satisfy” for 60s+
+    // while the pool already had 5–6 sources contributing rows.
     if (this.sectionQuick && !this.bulkRecallMode && !this.singleArchive && q >= 10) {
       var bump = Math.ceil(N / 2.5);
       if (N <= 32) bump = Math.min(bump, 8);
-      need = Math.max(need, Math.min(q, Math.max(7, bump)));
+      var diversityFloor = N <= 14 ? 4 : N <= 22 ? 5 : N <= 32 ? 6 : 7;
+      need = Math.max(need, Math.min(q, Math.max(diversityFloor, Math.min(bump, 8))));
+    }
+    // Single theme × all archives: sqrt(q) still wants ~5 museums; V&A+Commons+one more often fill the grid first.
+    // While totalBuckets < count, line below used to return theoretical=5 — "satisfied" stayed false for 60s+ until
+    // a 5th archive responded. Cap the ask and relax toward `have` early so the run can complete and stream rows.
+    if (!this.singleArchive && this.ultraFocus && this.N === 1 && q >= 6) {
+      need = Math.min(need, 4);
     }
     var theoretical = Math.min(q, need);
     var have = this.distinctSourcesInBuckets();
     if (have <= 0) return theoretical;
     var elapsed = Date.now() - this.searchT0;
+    if (!this.singleArchive && this.ultraFocus && this.N === 1 && q >= 6) {
+      theoretical = Math.min(theoretical, 4);
+      if (elapsed > 6000 && have >= 1) {
+        theoretical = Math.min(theoretical, Math.max(3, Math.min(have, 4)));
+      }
+      if (elapsed > 14000 && have >= 2) {
+        theoretical = Math.min(theoretical, have);
+      }
+    }
     // 3–8 themes × all archives: sqrt(q) can require 4+ museums while only 1–2 APIs ever return rows. While
     // totalBuckets < count we used to return full `theoretical` here — assembly could not satisfy until 70s+ relax
     // even with AIC+Wellcome already in the pool (user saw ~87s for 2 sources). Cap need to `have` after short waits.
@@ -173,14 +196,26 @@ class PoolAssembler {
     var distinct = this.distinctRecordSourcesInAssembly(out);
     var elapsed = Date.now() - this.searchT0;
     if (!singleArchive) {
-      if (this.sectionQuick && sourcesToQuery.length >= 6 && elapsed < 45000 && distinct < 3) return false;
+      // Early run: avoid a Commons+one-museum grid — when the pool already has 4+ bucket sources, do not
+      // call the grid “satisfied” with only 3 in assembly before ~28s (forces interleaving). If the pool only
+      // has 3 producers, minDistinct + caps already govern — do not add an impossible fourth.
+      if (
+        this.sectionQuick &&
+        sourcesToQuery.length >= 6 &&
+        elapsed < 28000 &&
+        distinct < 4 &&
+        this.distinctSourcesInBuckets() >= 4
+      ) {
+        return false;
+      }
+      if (this.sectionQuick && sourcesToQuery.length >= 6 && elapsed < 22000 && distinct < 3) return false;
       var minDistinct = this.minDistinctSourcesForGrid();
       if (distinct < minDistinct) {
         // Count must win near the wall when the pool is already rich enough to fill the grid and
         // the run is only missing one marginal source in assembly.
         var nearWallRelax =
           this.sectionQuick &&
-          elapsed > 45000 &&
+          elapsed > 30000 &&
           this.totalBuckets() >= count &&
           distinct >= Math.max(3, minDistinct - 1);
         if (!nearWallRelax) return false;
@@ -253,7 +288,21 @@ class PoolAssembler {
      * but via museum API rather than aggregator category merge.
      */
     function highVolumeMuseumSource(s) {
-      return /art institute of chicago|metropolitan museum/i.test(String(s));
+      return /art institute of chicago|metropolitan museum|te papa tongarewa/i.test(String(s));
+    }
+    /**
+     * When 6+ record sources have pool rows, Met/AIC/Te Papa still respond to almost every query and can
+     * take half the mosaic unless assembly caps them — even beside good perSourceCap math for sparse pools.
+     */
+    function mosaicHighVolumeAssemblyCeiling(s) {
+      var sk = srcKeys.length;
+      if (sk < 6) return Infinity;
+      if (!highVolumeMuseumSource(s)) return Infinity;
+      var fair = Math.max(4, Math.min(Math.ceil(n * 0.15), Math.floor(n / Math.min(sk, 12))));
+      if (/te papa tongarewa/i.test(String(s))) {
+        fair = Math.min(fair, Math.max(3, Math.ceil(n * 0.10)));
+      }
+      return fair;
     }
     /**
      * When many sources are in the catalog (30+), limit high-volume museums proportionally to their
@@ -297,31 +346,31 @@ class PoolAssembler {
       n >= 48 &&
       self.pool.totalBuckets() < Math.ceil(n * 0.2);
     function aggSlotCapBase() {
-      var c = Math.max(5, Math.ceil(n * 0.22));
+      var c = Math.max(4, Math.ceil(n * 0.14));
       if (fewMwThinPool) {
-        c = Math.min(Math.ceil(n * 0.35), Math.ceil(c * 1.45));
+        c = Math.min(Math.ceil(n * 0.26), Math.ceil(c * 1.25));
       }
       // Two rich themes × all archives: keyword + category Commons can flood the pool while other museums stay dry —
       // keep a stricter ceiling so assembly leaves room for other record sources and forces more interleaving.
       if (self.microFocus && !self.singleArchive && self.N <= 2) {
-        c = Math.min(c, Math.max(6, Math.ceil(n * 0.2)));
+        c = Math.min(c, Math.max(5, Math.ceil(n * 0.14)));
       }
       // 9–56 theme section picks: many parallel Commons category merges — cap how many grid slots Commons can take.
       if (self.sectionQuick && !self.singleArchive && self.N >= 9) {
-        c = Math.min(c, Math.max(7, Math.ceil(n * 0.17)));
+        c = Math.min(c, Math.max(4, Math.ceil(n * 0.1)));
       }
       return c;
     }
     function aggSlotCapRelaxed() {
-      var c = Math.max(5, Math.ceil(n * 0.26));
+      var c = Math.max(4, Math.ceil(n * 0.17));
       if (fewMwThinPool) {
-        c = Math.min(Math.ceil(n * 0.38), Math.ceil(c * 1.4));
+        c = Math.min(Math.ceil(n * 0.28), Math.ceil(c * 1.22));
       }
       if (self.microFocus && !self.singleArchive && self.N <= 2) {
-        c = Math.min(c, Math.max(8, Math.ceil(n * 0.24)));
+        c = Math.min(c, Math.max(6, Math.ceil(n * 0.18)));
       }
       if (self.sectionQuick && !self.singleArchive && self.N >= 9) {
-        c = Math.min(c, Math.max(9, Math.ceil(n * 0.22)));
+        c = Math.min(c, Math.max(6, Math.ceil(n * 0.13)));
       }
       return c;
     }
@@ -348,7 +397,7 @@ class PoolAssembler {
       }
       return total;
     }
-    function perSourceCap(s) {
+    function perSourceCapRaw(s) {
       if (srcKeys.length <= 1) return n;
       if (!singleArchive && srcKeys.length > 1) {
         // When only a handful of sources actually have rows, do not let source balancing block the
@@ -358,7 +407,7 @@ class PoolAssembler {
         // Cap (~35% of grid) keeps a spread while still allowing a full grid when other buckets are tiny.
         if (srcKeys.length <= 3) {
           if (aggHighRecallSource(s)) {
-            var hiFew = Math.min(n, Math.max(aggSlotCapRelaxed(), Math.ceil(n * 0.35)));
+            var hiFew = Math.min(n, Math.max(aggSlotCapRelaxed(), Math.ceil(n * 0.18)));
             return hiFew;
           }
           // High-volume open-access museums (AIC, Met) also need a cap in the sparse-source case —
@@ -370,7 +419,7 @@ class PoolAssembler {
         }
         if (srcKeys.length === 4) {
           if (aggHighRecallSource(s)) {
-            return Math.min(Math.max(Math.ceil(n * 0.75), 6), Math.max(aggSlotCapRelaxed(), Math.ceil(n * 0.38)));
+            return Math.min(n, Math.max(aggSlotCapRelaxed(), Math.ceil(n * 0.2)));
           }
           // 4 sources: non-aggregator cap was ceil(n*0.75) = 18/24 — far too generous for broad museums.
           if (highVolumeMuseumSource(s)) {
@@ -385,7 +434,7 @@ class PoolAssembler {
         // keep them proportionally capped so other sources that arrive seconds later get fair slots.
         if (srcKeys.length <= distWant + 1) {
           if (aggHighRecallSource(s)) {
-            return Math.min(n, Math.max(aggSlotCapRelaxed(), Math.ceil(n * 0.4)));
+            return Math.min(n, Math.max(aggSlotCapRelaxed(), Math.ceil(n * 0.2)));
           }
           if (highVolumeMuseumSource(s)) {
             return Math.min(n, hvMuseumProportionalCap(Math.max(3, Math.ceil(n * 0.14))));
@@ -398,7 +447,7 @@ class PoolAssembler {
         // High-volume museums: proportional cap prevents MET/AIC from grabbing most slots via thin-pool relaxation.
         if (cappedSupply(function(key) { return baseCapForSource(key, denom); }) < n) {
           if (aggHighRecallSource(s)) {
-            return Math.min(n, Math.max(aggSlotCapRelaxed(), Math.ceil(n * 0.48)));
+            return Math.min(n, Math.max(aggSlotCapRelaxed(), Math.ceil(n * 0.22)));
           }
           if (highVolumeMuseumSource(s)) {
             return Math.min(n, hvMuseumProportionalCap(Math.max(3, Math.ceil(n * 0.14))));
@@ -410,6 +459,9 @@ class PoolAssembler {
       var frac = (microFocus && N === 2) ? 0.45 : microFocus ? 0.92 : ((fewThemes || sectionQuick) && N > 1 ? 0.42 : 0.6);
       if (s === 'Europeana') return Math.max(Math.ceil(n * (microFocus ? 0.45 : 0.35)), 4);
       return Math.max(Math.ceil(n * frac), 6);
+    }
+    function perSourceCap(s) {
+      return Math.min(perSourceCapRaw(s), mosaicHighVolumeAssemblyCeiling(s));
     }
     var cnt = {};
     if (bulkRecallMode && !singleArchive && N >= 10) {
@@ -498,7 +550,8 @@ class PoolAssembler {
     if (out.length < n) {
       var _fillGuard2 = 0;
       function perSourceCapRelaxed(s) {
-        var base = perSourceCap(s);
+        var base = perSourceCapRaw(s);
+        base = Math.min(base, mosaicHighVolumeAssemblyCeiling(s));
         if (srcKeys.length <= 1) return n;
         if (!singleArchive && srcKeys.length > 1) {
           if (srcKeys.length <= 3) {
@@ -569,25 +622,48 @@ class PoolAssembler {
       }
     }
     if (out.length < n) {
-      // Final count-priority sweep: if the pool has enough unique URLs, never strand the grid short
-      // just because round-robin source balancing exhausted itself awkwardly.
-      for (var _lsi = srcKeys.length - 1; _lsi >= 0 && out.length < n; _lsi--) {
-        var _ls = srcKeys[_lsi];
-        var _lb = buckets[_ls];
-        for (var _lbi = 0; _lbi < _lb.length && out.length < n; _lbi++) {
+      // Final count-priority sweep: fill the grid without stranding short when caps blocked earlier passes.
+      // IMPORTANT: do not walk one huge bucket linearly (API order → long streaks, e.g. CMA Shawabty runs);
+      // round-robin across sources so late-fill rows stay mixed like the main assembly loops.
+      var _frPtr = {};
+      srcKeys.forEach(function(_fs0) {
+        _frPtr[_fs0] = 0;
+      });
+      var _frGuard = 0;
+      var _frMax = n * (srcKeys.length + 4) * 6;
+      while (out.length < n && _frGuard < _frMax) {
+        _frGuard++;
+        var _frProg = false;
+        for (var _fri = 0; _fri < srcKeys.length && out.length < n; _fri++) {
+          var _fs = srcKeys[_fri];
+          var _farr = buckets[_fs];
           // Early passes cap aggregators for diversity; only stop here when the grid is almost full —
           // otherwise we strand short (e.g. 36/48) while hundreds of unique Commons rows remain.
-          if (aggHighRecallSource(_ls) && (cnt[_ls] || 0) >= aggSlotCapBase() && out.length >= Math.floor(n * 0.88)) break;
-          // Same for broad open-access museums — let them finish the grid but brake early to leave
-          // room for any remaining smaller sources that the forward sweep sorted after them.
-          if (highVolumeMuseumSource(_ls) && (cnt[_ls] || 0) >= hvMuseumProportionalCap(Math.max(4, Math.ceil(n * 0.18))) && out.length >= Math.floor(n * 0.75)) break;
-          var _lw = _lb[_lbi];
-          var _lk = fk(_lw);
-          if (seenF[_lk]) continue;
-          seenF[_lk] = true;
-          out.push(_lw);
-          cnt[_ls] = (cnt[_ls] || 0) + 1;
+          if (aggHighRecallSource(_fs) && (cnt[_fs] || 0) >= aggSlotCapBase() && out.length >= Math.floor(n * 0.88)) {
+            continue;
+          }
+          var _hvMosaicCeil = mosaicHighVolumeAssemblyCeiling(_fs);
+          var _hvStop = _hvMosaicCeil < Infinity
+            ? _hvMosaicCeil
+            : hvMuseumProportionalCap(Math.max(4, Math.ceil(n * 0.18)));
+          if (highVolumeMuseumSource(_fs) && (cnt[_fs] || 0) >= _hvStop && out.length >= Math.floor(n * 0.65)) {
+            continue;
+          }
+          var _fpi = _frPtr[_fs];
+          while (_fpi < _farr.length) {
+            var _fw = _farr[_fpi++];
+            _frPtr[_fs] = _fpi;
+            var _fk = fk(_fw);
+            if (seenF[_fk]) continue;
+            if (!reserveAggTitleSlot(_fw, _fs)) continue;
+            seenF[_fk] = true;
+            out.push(_fw);
+            cnt[_fs] = (cnt[_fs] || 0) + 1;
+            _frProg = true;
+            break;
+          }
         }
+        if (!_frProg) break;
       }
     }
     if (singleArchive && srcKeys.length === 1) {

@@ -1,7 +1,6 @@
 'use strict';
 /**
  * Search terms — theme key: emblem
- * Label: Emblem Books & Devices
  * Edit this file, then: node build-themes.js
  */
 module.exports = [
@@ -177,32 +176,5 @@ module.exports = [
   "ripa iconologia allegory",
   "paradin devises heroical",
   "emblem book renaissance baroque",
-  "emblematic illustration text",
-  "emblem historical illustration",
-  "historical illustration emblem",
-  "emblem museum collection object",
-  "museum collection object emblem",
-  "emblem archaeological find",
-  "archaeological find emblem",
-  "emblem manuscript illumination",
-  "manuscript illumination emblem",
-  "emblem printed book illustration",
-  "printed book illustration emblem",
-  "emblem albumen photograph",
-  "albumen photograph emblem",
-  "emblem woodcut illustration",
-  "woodcut illustration emblem",
-  "emblem engraved plate",
-  "engraved plate emblem",
-  "emblem etching print",
-  "etching print emblem",
-  "emblem lithograph print",
-  "lithograph print emblem",
-  "emblem watercolour study",
-  "watercolour study emblem",
-  "emblem oil painting portrait",
-  "oil painting portrait emblem",
-  "emblem sculpture fragment",
-  "sculpture fragment emblem",
-  "emblem ceramic vessel"
+  "emblematic illustration text"
 ];

@@ -170,6 +170,12 @@ module.exports = [
   "Tuvaluan dance object",
   "Tokelau figure carved",
 
+  // ── Wallis & Futuna / Rotuma ─────────────────────────────────────────────
+  "Wallis Futuna tapa barkcloth",
+  "Futuna carving Polynesian",
+  "Uvea Wallis traditional art",
+  "Rotuma carving Polynesian",
+
   // ── Kiribati / Gilbert Islands ────────────────────────────────────────────
   "Kiribati shark tooth armour",
   "Gilbertese body armour coconut fibre",

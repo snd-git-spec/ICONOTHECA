@@ -1,7 +1,6 @@
 'use strict';
 /**
  * Search terms — theme key: central_african
- * Label: Central & Southern African
  * Edit this file, then: node build-themes.js
  */
 module.exports = [
@@ -185,24 +184,5 @@ module.exports = [
   "kongo cross",
   "kongo four moments",
   "central african",
-  "central southern african",
-  "central african historical illustration",
-  "historical illustration central african",
-  "central african museum collection object",
-  "museum collection object central african",
-  "central african archaeological find",
-  "archaeological find central african",
-  "central african manuscript illumination",
-  "manuscript illumination central african",
-  "central african printed book illustration",
-  "printed book illustration central african",
-  "central african albumen photograph",
-  "albumen photograph central african",
-  "central african woodcut illustration",
-  "woodcut illustration central african",
-  "central african engraved plate",
-  "engraved plate central african",
-  "central african etching print",
-  "etching print central african",
-  "central african lithograph print"
+  "central southern african"
 ];

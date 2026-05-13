@@ -1,7 +1,6 @@
 'use strict';
 /**
  * Search terms — theme key: central_asian
- * Label: Central Asian & Gandharan
  * Edit this file, then: node build-themes.js
  */
 module.exports = [
@@ -163,46 +162,5 @@ module.exports = [
   "amudarya treasure",
   "oxus gold",
   "central asian",
-  "central asian gandharan",
-  "central asian historical illustration",
-  "historical illustration central asian",
-  "central asian museum collection object",
-  "museum collection object central asian",
-  "central asian archaeological find",
-  "archaeological find central asian",
-  "central asian manuscript illumination",
-  "manuscript illumination central asian",
-  "central asian printed book illustration",
-  "printed book illustration central asian",
-  "central asian albumen photograph",
-  "albumen photograph central asian",
-  "central asian woodcut illustration",
-  "woodcut illustration central asian",
-  "central asian engraved plate",
-  "engraved plate central asian",
-  "central asian etching print",
-  "etching print central asian",
-  "central asian lithograph print",
-  "lithograph print central asian",
-  "central asian watercolour study",
-  "watercolour study central asian",
-  "central asian oil painting portrait",
-  "oil painting portrait central asian",
-  "central asian sculpture fragment",
-  "sculpture fragment central asian",
-  "central asian ceramic vessel",
-  "ceramic vessel central asian",
-  "central asian textile fragment",
-  "textile fragment central asian",
-  "central asian metalwork object",
-  "metalwork object central asian",
-  "central asian ivory carving",
-  "ivory carving central asian",
-  "central asian stone relief",
-  "stone relief central asian",
-  "central asian wall painting fragment",
-  "wall painting fragment central asian",
-  "central asian tomb painting",
-  "tomb painting central asian",
-  "central asian coin type"
+  "central asian gandharan"
 ];

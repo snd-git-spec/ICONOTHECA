@@ -1,7 +1,6 @@
 'use strict';
 /**
  * Search terms — theme key: symbolism
- * Label: Symbolism & Pre-Raphaelite
  * Edit this file, then: node build-themes.js
  */
 module.exports = [
@@ -362,16 +361,11 @@ module.exports = [
   "zrzavy vltava",
   "toyen czech surrealist painter",
   "toyen voice forest",
-  "symbolism art",
   "mystical symbolism",
   "gustave moreau",
   "odilon redon",
   "symbolist",
   "jan toorop",
-
-  // === ICONOGRAPHIC ALLEGORY TERMS ===
-  // The biggest gap in the original file — these are the core museum subject tags
-  // for symbolic content across all periods and traditions.
   "allegory painting",
   "vanitas symbolism",
   "vanitas still life",
@@ -410,8 +404,6 @@ module.exports = [
   "five senses allegory",
   "four elements allegory",
   "four temperaments art",
-
-  // === SPECIFIC SYMBOLIC SUBJECTS — ANIMALS ===
   "lamb of god painting",
   "pelican in her piety",
   "unicorn tapestry",
@@ -425,8 +417,6 @@ module.exports = [
   "ox saint luke evangelist",
   "lion saint mark evangelist",
   "fish ichthys christian symbol",
-
-  // === SPECIFIC SYMBOLIC SUBJECTS — OBJECTS ===
   "skull vanitas painting",
   "hourglass memento mori",
   "mirror truth allegory",
@@ -439,8 +429,6 @@ module.exports = [
   "sword justice symbol",
   "lamp wisdom emblem",
   "crown sovereignty painting",
-
-  // === SPECIFIC SYMBOLIC SUBJECTS — PLANTS ===
   "lily purity virgin mary",
   "rose virgin mary symbol",
   "laurel wreath victory art",
@@ -450,8 +438,6 @@ module.exports = [
   "pomegranate resurrection",
   "apple original sin painting",
   "lotus rebirth symbol",
-
-  // === MANUSCRIPT ICONOGRAPHY ===
   "illuminated manuscript symbolism",
   "book of hours iconography",
   "bestiary manuscript",
@@ -462,16 +448,12 @@ module.exports = [
   "manuscript marginalia symbolism",
   "manuscript historiated initial",
   "manuscript calendar illumination",
-
-  // === ESOTERIC SYMBOLISM (NOT IN OTHER THEMES) ===
   "rosicrucian symbolism art",
   "theosophy art symbolism",
   "hermetic symbolism painting",
   "fairy photography tableau",
   "spirit photograph tableau vivant",
   "pictorialism symbolist photography",
-
-  // === SYMBOLIC LITERARY SUBJECTS ===
   "femme fatale painting",
   "fatal woman symbolism",
   "sphinx symbolism painting",
@@ -484,8 +466,6 @@ module.exports = [
   "daedalus icarus painting",
   "choice of hercules painting",
   "judgement of paris painting",
-
-  // === NET-NEW SYMBOLIST ARTISTS ===
   "mikalojus ciurlionis symbolist",
   "ciurlionis sonata painting",
   "tivadar csontvary kosztka",

@@ -222,9 +222,30 @@ class TermSampler {
       var extOnly = ext.length
         ? ext.filter(function(t) { return !anchSet[String(t).toLowerCase()]; })
         : [];
+      // Some mega-merged themes can accumulate large amounts of low-signal "template" terms from
+      // child themes (e.g. "Cultural education", "Gallery presentation") which waste early search budget.
+      // For these, keep the bulk systematic walk anchor-only; the expanded pool is still reachable via
+      // random picks later (randTerm/_pickRandomFromExpanded) if needed.
+      // Anchor-only bulk for themes whose expanded pools contain many ultra-niche taxonomy terms
+      // that produce long streaks of empty responses in multi-archive searches.
+      var anchorOnlyBulk = (
+        k === 'southeast_asian' ||
+        k === 'divination' ||
+        k === 'witchcraft' ||
+        k === 'demonology' ||
+        k === 'ceremonial' ||
+        k === 'hermetic' ||
+        k === 'rosicrucian' ||
+        k === 'theosophy' ||
+        k === 'gnostic' ||
+        k === 'freemasonry' ||
+        k === 'enochian' ||
+        k === 'natural_magic' ||
+        k === 'kabbalah'
+      );
       if (anch.length || extOnly.length) {
         terms = terms.concat(
-          orderAnchorsThenExtByWordCount(anch, extOnly, function(arr) { self._shuffle(arr); })
+          orderAnchorsThenExtByWordCount(anch, anchorOnlyBulk ? [] : extOnly, function(arr) { self._shuffle(arr); })
         );
       }
       if (!terms.length) terms.push(k);

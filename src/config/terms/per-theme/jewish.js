@@ -1,7 +1,6 @@
 'use strict';
 /**
  * Search terms — theme key: jewish
- * Label: Jewish & Hebrew Manuscripts
  * Edit this file, then: node build-themes.js
  */
 module.exports = [
@@ -53,7 +52,6 @@ module.exports = [
   "menorah illustrated",
   "chanukah lamp",
   "passover seder",
-  "biblical narrative jewish",
   "midrash illustrated",
   "moses hebrew",
   "exodus illustrated",
@@ -187,22 +185,5 @@ module.exports = [
   "judean desert scroll",
   "dead sea scroll fragment",
   "jewish",
-  "jewish hebrew manuscripts",
-  "jewish historical illustration",
-  "historical illustration jewish",
-  "jewish museum collection object",
-  "museum collection object jewish",
-  "jewish archaeological find",
-  "archaeological find jewish",
-  "jewish manuscript illumination",
-  "manuscript illumination jewish",
-  "jewish printed book illustration",
-  "printed book illustration jewish",
-  "jewish albumen photograph",
-  "albumen photograph jewish",
-  "jewish woodcut illustration",
-  "woodcut illustration jewish",
-  "jewish engraved plate",
-  "engraved plate jewish",
-  "jewish etching print"
+  "jewish hebrew manuscripts"
 ];

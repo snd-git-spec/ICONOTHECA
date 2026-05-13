@@ -27,6 +27,9 @@ const {
   byzantineOrthodoxNoiseReject,
   impressionismNoiseReject,
   spanishGoldenAgeNoiseReject,
+  surrealismNoiseReject,
+  bestiariesHerbalsNoiseReject,
+  monstersNoiseReject,
   antiqueMapsNoiseReject,
   northAmericanIndigenousNoiseReject,
   waterMaritimeNoiseReject,
@@ -35,11 +38,19 @@ const {
   musicalInstrumentsNoiseReject,
   animalsInArtNoiseReject,
   bauhausNoiseReject,
+  northAmericanFolkMagicNoiseReject,
+  himalayanNoiseReject,
+  southeastAsianArtNoiseReject,
   koreanArtNoiseReject,
   mughalArtNoiseReject,
   centralAsianNoiseReject,
+  eurasianSteppeNoiseReject,
   japaneseArtNoiseReject,
   shintoNoiseReject,
+  chineseSacredTaoistNoiseReject,
+  artsCraftsNoiseReject,
+  anatomyNoiseReject,
+  pacificOceaniaGeographyNoiseReject,
 } = require('./noise-guards');
 const noiseGuardStats = require('./noise-guard-stats');
 
@@ -79,6 +90,16 @@ var _anchorCache    = {};
 
 function esc(s) { return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
 
+// Split-word leaks from NATURAL & SCIENTIFIC THEME_ANCHORS ("plant engraving" → "engraving", etc.).
+var LEAKY_BOTANICAL_ANCHOR = new Set(['illustrated', 'engraving', 'woodcut', 'print', 'anatomy']);
+var LEAKY_ZOOLOGICAL_ANCHOR = new Set(['illustrated', 'engraving', 'woodcut', 'print', 'natural', 'history', 'animal', 'book']);
+var LEAKY_ANATOMY_ANCHOR = new Set(['engraving', 'medical', 'diagram']);
+
+// Single-token anatomy MUST_MATCH terms that substring-match unrelated copy ("muscle" in "muscular", etc.).
+var ANATOMY_MUST_WORD_BOUNDARY = new Set([
+  'muscle', 'surgical', 'circulatory', 'skull', 'embryo', 'obstetric', 'dissect',
+]);
+
 function getMustMatchRe(themeKey) {
   if (_mustMatchCache[themeKey] !== undefined) return _mustMatchCache[themeKey];
   var kws = MUST_MATCH[themeKey];
@@ -89,6 +110,9 @@ function getMustMatchRe(themeKey) {
   // Gnostic: substring leaks — agnostic→gnostic, diagnosis→gnosis, dimorphic→orphic, cathartic→cathar, etc.
   var parts = kws.map(function(kw) {
     if (themeKey === 'gnostic' && String(kw).indexOf(' ') === -1) {
+      return '\\b' + esc(kw) + '\\b';
+    }
+    if (themeKey === 'anatomy' && String(kw).indexOf(' ') === -1 && ANATOMY_MUST_WORD_BOUNDARY.has(String(kw))) {
       return '\\b' + esc(kw) + '\\b';
     }
     return esc(kw);
@@ -185,7 +209,11 @@ function getAnchorRe(themeKey) {
   var words = [];
   anchors.forEach(function(a) {
     a.toLowerCase().split(/\s+/).forEach(function(w) {
-      if (w.length >= 5 && !ANCHOR_GENERIC.has(w)) words.push(esc(w));
+      if (w.length < 5 || ANCHOR_GENERIC.has(w)) return;
+      if (themeKey === 'botanical' && LEAKY_BOTANICAL_ANCHOR.has(w)) return;
+      if (themeKey === 'zoological' && LEAKY_ZOOLOGICAL_ANCHOR.has(w)) return;
+      if (themeKey === 'anatomy' && LEAKY_ANATOMY_ANCHOR.has(w)) return;
+      words.push(esc(w));
     });
   });
   // Astrology anchors include short stems (wheel, sphere, chart, hours, birth, signs) that
@@ -213,7 +241,7 @@ function isRelevant(w, themeKey) {
   var re = getMustMatchRe(themeKey);
   if (!re) return true; // no filter → accept all
 
-  var text = ((w.title||'')+' '+(w.description||'')+' '+(w.artist||'')+' '+(w.medium||''))
+  var text = ((w.title||'')+' '+(w.description||'')+' '+(w.artist||'')+' '+(w.medium||'')+' '+(w.date||''))
                .replace(/<[^>]*>/g,'');
 
   function occultClusterNoiseDrop(txt) {
@@ -223,6 +251,9 @@ function isRelevant(w, themeKey) {
   }
 
   if (universalWeakMetadataReject(text, themeKey)) return false;
+  if (invokeNoiseGuard('pacificOceaniaGeographyNoiseReject', function(tx) {
+    return pacificOceaniaGeographyNoiseReject(tx, themeKey);
+  }, text)) return false;
 
   if (re.test(text)) {
     if (themeKey === 'astrology' && invokeNoiseGuard('astrologyNoiseReject', astrologyNoiseReject, text)) return false;
@@ -232,6 +263,9 @@ function isRelevant(w, themeKey) {
     if (themeKey === 'grimoires' && invokeNoiseGuard('grimoiresNoiseReject', grimoiresNoiseReject, text)) return false;
     if (themeKey === 'hermetic' && invokeNoiseGuard('hermeticNoiseReject', hermeticNoiseReject, text)) return false;
     if (themeKey === 'alchemy' && invokeNoiseGuard('alchemyNoiseReject', alchemyNoiseReject, text)) return false;
+    if (themeKey === 'surrealism_expanded' && invokeNoiseGuard('surrealismNoiseReject', surrealismNoiseReject, text)) return false;
+    if (themeKey === 'bestiaries' && invokeNoiseGuard('bestiariesHerbalsNoiseReject', bestiariesHerbalsNoiseReject, text)) return false;
+    if (themeKey === 'monsters' && invokeNoiseGuard('monstersNoiseReject', monstersNoiseReject, text)) return false;
     if (themeKey === 'ancient_egypt' && invokeNoiseGuard('ancientEgyptNoiseReject', ancientEgyptNoiseReject, text)) return false;
     if (themeKey === 'ancient_greek' && invokeNoiseGuard('ancientGreekNoiseReject', ancientGreekNoiseReject, text)) return false;
     if (themeKey === 'ancient_roman' && invokeNoiseGuard('ancientRomanNoiseReject', ancientRomanNoiseReject, text)) return false;
@@ -254,11 +288,18 @@ function isRelevant(w, themeKey) {
     if (themeKey === 'games_sports' && invokeNoiseGuard('gamesSportsNoiseReject', gamesSportsNoiseReject, text)) return false;
     if (themeKey === 'animals_in_art' && invokeNoiseGuard('animalsInArtNoiseReject', animalsInArtNoiseReject, text)) return false;
     if (themeKey === 'bauhaus' && invokeNoiseGuard('bauhausNoiseReject', bauhausNoiseReject, text)) return false;
+    if (themeKey === 'anatomy' && invokeNoiseGuard('anatomyNoiseReject', anatomyNoiseReject, text)) return false;
+    if (themeKey === 'arts_crafts' && invokeNoiseGuard('artsCraftsNoiseReject', artsCraftsNoiseReject, text)) return false;
+    if (themeKey === 'north_american_folk_magic' && invokeNoiseGuard('northAmericanFolkMagicNoiseReject', northAmericanFolkMagicNoiseReject, text)) return false;
+    if (themeKey === 'himalayan' && invokeNoiseGuard('himalayanNoiseReject', himalayanNoiseReject, text)) return false;
+    if (themeKey === 'southeast_asian' && invokeNoiseGuard('southeastAsianArtNoiseReject', southeastAsianArtNoiseReject, text)) return false;
     if (themeKey === 'korean' && invokeNoiseGuard('koreanArtNoiseReject', koreanArtNoiseReject, text)) return false;
     if (themeKey === 'mughal' && invokeNoiseGuard('mughalArtNoiseReject', mughalArtNoiseReject, text)) return false;
     if (themeKey === 'central_asian' && invokeNoiseGuard('centralAsianNoiseReject', centralAsianNoiseReject, text)) return false;
+    if (themeKey === 'eurasian_steppe' && invokeNoiseGuard('eurasianSteppeNoiseReject', eurasianSteppeNoiseReject, text)) return false;
     if (themeKey === 'japanese' && invokeNoiseGuard('japaneseArtNoiseReject', japaneseArtNoiseReject, text)) return false;
     if (themeKey === 'shinto' && invokeNoiseGuard('shintoNoiseReject', shintoNoiseReject, text)) return false;
+    if (themeKey === 'chinese' && invokeNoiseGuard('chineseSacredTaoistNoiseReject', chineseSacredTaoistNoiseReject, text)) return false;
     if (occultClusterNoiseDrop(text)) return false;
     return true;
   }
@@ -409,6 +450,9 @@ function isRelevant(w, themeKey) {
         if (themeKey === 'grimoires' && invokeNoiseGuard('grimoiresNoiseReject', grimoiresNoiseReject, text)) return false;
         if (themeKey === 'hermetic' && invokeNoiseGuard('hermeticNoiseReject', hermeticNoiseReject, text)) return false;
         if (themeKey === 'alchemy' && invokeNoiseGuard('alchemyNoiseReject', alchemyNoiseReject, text)) return false;
+        if (themeKey === 'surrealism_expanded' && invokeNoiseGuard('surrealismNoiseReject', surrealismNoiseReject, text)) return false;
+        if (themeKey === 'bestiaries' && invokeNoiseGuard('bestiariesHerbalsNoiseReject', bestiariesHerbalsNoiseReject, text)) return false;
+        if (themeKey === 'monsters' && invokeNoiseGuard('monstersNoiseReject', monstersNoiseReject, text)) return false;
         if (themeKey === 'ancient_egypt' && invokeNoiseGuard('ancientEgyptNoiseReject', ancientEgyptNoiseReject, text)) return false;
         if (themeKey === 'ancient_greek' && invokeNoiseGuard('ancientGreekNoiseReject', ancientGreekNoiseReject, text)) return false;
         if (themeKey === 'ancient_roman' && invokeNoiseGuard('ancientRomanNoiseReject', ancientRomanNoiseReject, text)) return false;
@@ -431,11 +475,18 @@ function isRelevant(w, themeKey) {
     if (themeKey === 'games_sports' && invokeNoiseGuard('gamesSportsNoiseReject', gamesSportsNoiseReject, text)) return false;
     if (themeKey === 'animals_in_art' && invokeNoiseGuard('animalsInArtNoiseReject', animalsInArtNoiseReject, text)) return false;
         if (themeKey === 'bauhaus' && invokeNoiseGuard('bauhausNoiseReject', bauhausNoiseReject, text)) return false;
+        if (themeKey === 'anatomy' && invokeNoiseGuard('anatomyNoiseReject', anatomyNoiseReject, text)) return false;
+        if (themeKey === 'arts_crafts' && invokeNoiseGuard('artsCraftsNoiseReject', artsCraftsNoiseReject, text)) return false;
+        if (themeKey === 'north_american_folk_magic' && invokeNoiseGuard('northAmericanFolkMagicNoiseReject', northAmericanFolkMagicNoiseReject, text)) return false;
+        if (themeKey === 'himalayan' && invokeNoiseGuard('himalayanNoiseReject', himalayanNoiseReject, text)) return false;
+        if (themeKey === 'southeast_asian' && invokeNoiseGuard('southeastAsianArtNoiseReject', southeastAsianArtNoiseReject, text)) return false;
         if (themeKey === 'korean' && invokeNoiseGuard('koreanArtNoiseReject', koreanArtNoiseReject, text)) return false;
         if (themeKey === 'mughal' && invokeNoiseGuard('mughalArtNoiseReject', mughalArtNoiseReject, text)) return false;
         if (themeKey === 'central_asian' && invokeNoiseGuard('centralAsianNoiseReject', centralAsianNoiseReject, text)) return false;
+        if (themeKey === 'eurasian_steppe' && invokeNoiseGuard('eurasianSteppeNoiseReject', eurasianSteppeNoiseReject, text)) return false;
         if (themeKey === 'japanese' && invokeNoiseGuard('japaneseArtNoiseReject', japaneseArtNoiseReject, text)) return false;
         if (themeKey === 'shinto' && invokeNoiseGuard('shintoNoiseReject', shintoNoiseReject, text)) return false;
+        if (themeKey === 'chinese' && invokeNoiseGuard('chineseSacredTaoistNoiseReject', chineseSacredTaoistNoiseReject, text)) return false;
         if (occultClusterNoiseDrop(text)) return false;
         // Pacific/Oceanic noise guard: reject rows whose term-word hit is an ambiguous
         // geographic token that also refers to unrelated industrial or colonial contexts.
@@ -459,6 +510,9 @@ function isRelevant(w, themeKey) {
     if (themeKey === 'grimoires' && invokeNoiseGuard('grimoiresNoiseReject', grimoiresNoiseReject, text)) return false;
     if (themeKey === 'hermetic' && invokeNoiseGuard('hermeticNoiseReject', hermeticNoiseReject, text)) return false;
     if (themeKey === 'alchemy' && invokeNoiseGuard('alchemyNoiseReject', alchemyNoiseReject, text)) return false;
+    if (themeKey === 'surrealism_expanded' && invokeNoiseGuard('surrealismNoiseReject', surrealismNoiseReject, text)) return false;
+    if (themeKey === 'bestiaries' && invokeNoiseGuard('bestiariesHerbalsNoiseReject', bestiariesHerbalsNoiseReject, text)) return false;
+    if (themeKey === 'monsters' && invokeNoiseGuard('monstersNoiseReject', monstersNoiseReject, text)) return false;
     if (themeKey === 'ancient_egypt' && invokeNoiseGuard('ancientEgyptNoiseReject', ancientEgyptNoiseReject, text)) return false;
     if (themeKey === 'ancient_greek' && invokeNoiseGuard('ancientGreekNoiseReject', ancientGreekNoiseReject, text)) return false;
     if (themeKey === 'ancient_roman' && invokeNoiseGuard('ancientRomanNoiseReject', ancientRomanNoiseReject, text)) return false;
@@ -481,11 +535,18 @@ function isRelevant(w, themeKey) {
     if (themeKey === 'games_sports' && invokeNoiseGuard('gamesSportsNoiseReject', gamesSportsNoiseReject, text)) return false;
     if (themeKey === 'animals_in_art' && invokeNoiseGuard('animalsInArtNoiseReject', animalsInArtNoiseReject, text)) return false;
     if (themeKey === 'bauhaus' && invokeNoiseGuard('bauhausNoiseReject', bauhausNoiseReject, text)) return false;
+    if (themeKey === 'anatomy' && invokeNoiseGuard('anatomyNoiseReject', anatomyNoiseReject, text)) return false;
+    if (themeKey === 'arts_crafts' && invokeNoiseGuard('artsCraftsNoiseReject', artsCraftsNoiseReject, text)) return false;
+    if (themeKey === 'north_american_folk_magic' && invokeNoiseGuard('northAmericanFolkMagicNoiseReject', northAmericanFolkMagicNoiseReject, text)) return false;
+    if (themeKey === 'himalayan' && invokeNoiseGuard('himalayanNoiseReject', himalayanNoiseReject, text)) return false;
+    if (themeKey === 'southeast_asian' && invokeNoiseGuard('southeastAsianArtNoiseReject', southeastAsianArtNoiseReject, text)) return false;
     if (themeKey === 'korean' && invokeNoiseGuard('koreanArtNoiseReject', koreanArtNoiseReject, text)) return false;
     if (themeKey === 'mughal' && invokeNoiseGuard('mughalArtNoiseReject', mughalArtNoiseReject, text)) return false;
     if (themeKey === 'central_asian' && invokeNoiseGuard('centralAsianNoiseReject', centralAsianNoiseReject, text)) return false;
+    if (themeKey === 'eurasian_steppe' && invokeNoiseGuard('eurasianSteppeNoiseReject', eurasianSteppeNoiseReject, text)) return false;
     if (themeKey === 'japanese' && invokeNoiseGuard('japaneseArtNoiseReject', japaneseArtNoiseReject, text)) return false;
     if (themeKey === 'shinto' && invokeNoiseGuard('shintoNoiseReject', shintoNoiseReject, text)) return false;
+    if (themeKey === 'chinese' && invokeNoiseGuard('chineseSacredTaoistNoiseReject', chineseSacredTaoistNoiseReject, text)) return false;
     if (occultClusterNoiseDrop(text)) return false;
     return true;
   }
@@ -554,11 +615,20 @@ module.exports = {
   faerieArtNoiseReject,
   calimaNoiseReject,
   alchemyNoiseReject,
+  surrealismNoiseReject,
+  bestiariesHerbalsNoiseReject,
+  monstersNoiseReject,
   engravingNoiseReject,
   northAmericanIndigenousNoiseReject,
   koreanArtNoiseReject,
   mughalArtNoiseReject,
   centralAsianNoiseReject,
+  eurasianSteppeNoiseReject,
   japaneseArtNoiseReject,
   shintoNoiseReject,
+  chineseSacredTaoistNoiseReject,
+  northAmericanFolkMagicNoiseReject,
+  himalayanNoiseReject,
+  southeastAsianArtNoiseReject,
+  pacificOceaniaGeographyNoiseReject,
 };

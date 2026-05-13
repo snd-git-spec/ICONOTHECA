@@ -17,5 +17,8 @@ module.exports = [
   "yap ethnographic photograph",
   "yapese stone disk",
   "yap micronesia culture",
-  "yapese navigation canoe"
+  "yapese navigation canoe",
+  "colonia yap historic photograph",
+  "yap outer islands canoe carving",
+  "yap rai quarry palau limestone",
 ];

@@ -1,7 +1,6 @@
 'use strict';
 /**
  * Search terms — theme key: mesoamerican
- * Label: Mesoamerican Civilisations
  * Edit this file, then: node build-themes.js
  */
 module.exports = [
@@ -182,27 +181,5 @@ module.exports = [
   "guerrero mask jade",
   "preclassic figurine female",
   "mesoamerican",
-  "mesoamerican civilisations",
-  "mesoamerican historical illustration",
-  "historical illustration mesoamerican",
-  "mesoamerican museum collection object",
-  "museum collection object mesoamerican",
-  "mesoamerican archaeological find",
-  "archaeological find mesoamerican",
-  "mesoamerican manuscript illumination",
-  "manuscript illumination mesoamerican",
-  "mesoamerican printed book illustration",
-  "printed book illustration mesoamerican",
-  "mesoamerican albumen photograph",
-  "albumen photograph mesoamerican",
-  "mesoamerican woodcut illustration",
-  "woodcut illustration mesoamerican",
-  "mesoamerican engraved plate",
-  "engraved plate mesoamerican",
-  "mesoamerican etching print",
-  "etching print mesoamerican",
-  "mesoamerican lithograph print",
-  "lithograph print mesoamerican",
-  "mesoamerican watercolour study",
-  "watercolour study mesoamerican"
+  "mesoamerican civilisations"
 ];

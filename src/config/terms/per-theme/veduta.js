@@ -1,11 +1,9 @@
 'use strict';
 /**
  * Search terms — theme key: veduta
- * Label: Veduta & Topographical Views
  * Edit this file, then: node build-themes.js
  */
 module.exports = [
-  // === CORE TERMS ===
   "veduta city view engraving",
   "topographical view print",
   "panoramic city view",
@@ -17,8 +15,6 @@ module.exports = [
   "civic view print",
   "architectural fantasy capriccio",
   "capriccio architectural",
-
-  // === VENICE — ITALIAN VEDUTISTI ===
   "Canaletto Venice veduta",
   "Canaletto Grand Canal",
   "Canaletto Piazza San Marco",
@@ -43,8 +39,6 @@ module.exports = [
   "Carlevarijs Piazza San Marco",
   "Marco Ricci capriccio",
   "ruin capriccio painting",
-
-  // === PIRANESI ===
   "Giovanni Battista Piranesi",
   "Piranesi Vedute di Roma",
   "Piranesi Le Antichità Romane",
@@ -55,8 +49,6 @@ module.exports = [
   "Piranesi etching Rome",
   "Piranesi Colosseum",
   "Piranesi Pantheon",
-
-  // === ROME & ITALY — VIEWS ===
   "Rome topographical view",
   "Rome veduta engraving",
   "Grand Tour view Italy",
@@ -73,8 +65,6 @@ module.exports = [
   "Lievin Cruyl Rome view",
   "Gaspar van Wittel view",
   "Vanvitelli Rome veduta",
-
-  // === PARIS & FRANCE ===
   "Paris view engraving",
   "Paris panorama print",
   "Paris city view lithograph",
@@ -86,8 +76,6 @@ module.exports = [
   "Samuel Prout street scene",
   "Charles Meryon Paris etching",
   "Meryon Pont au Change",
-
-  // === LONDON ===
   "London panorama historic",
   "London Thames view",
   "London Bridge historic engraving",
@@ -105,8 +93,6 @@ module.exports = [
   "Hollar Southwark panorama",
   "Hollar Long View London",
   "Robert Havell aquatint London",
-
-  // === BRITISH TOPOGRAPHY ===
   "Paul Sandby aquatint Wales",
   "Sandby tour Wales",
   "William Daniell aquatint",
@@ -124,8 +110,6 @@ module.exports = [
   "Turner picturesque views",
   "Turner Southern Coast",
   "Turner England Wales",
-
-  // === DUTCH CITY VIEWS ===
   "Jan van der Heyden Amsterdam",
   "Van der Heyden city view",
   "Gerrit Berckheyde Amsterdam",
@@ -138,8 +122,6 @@ module.exports = [
   "Amsterdam city view engraving",
   "Claes Janszoon Visscher",
   "Visscher Amsterdam panorama",
-
-  // === GERMAN & CENTRAL EUROPEAN VIEWS ===
   "Matthäus Merian topographia",
   "Merian Topographia Germaniae",
   "Merian city views engraving",
@@ -148,16 +130,12 @@ module.exports = [
   "Nuremberg Chronicle cityscape",
   "Vienna panorama engraving",
   "Prague view engraving",
-
-  // === OTTOMAN & EASTERN VIEWS ===
   "Constantinople view engraving",
   "Constantinople panorama",
   "Bosphorus view engraving",
   "Jerusalem view engraving",
   "Cairo view engraving",
   "Melchior Lorck Constantinople",
-
-  // === AMERICAS & EXPLORATION ===
   "New York city view historic",
   "Manhattan view engraving",
   "New Amsterdam view",
@@ -166,15 +144,10 @@ module.exports = [
   "Rio de Janeiro view",
   "Mexico City view colonial",
   "colonial city view America",
-
-  // === BRAUN HOGENBERG SERIES ===
   "Braun Hogenberg Civitates Orbis Terrarum",
   "Civitates Orbis Terrarum city view",
   "Hogenberg city view engraving",
-
-  // === PRINT MEDIA & TECHNIQUES ===
   "aquatint city view",
-  "aquatint landscape veduta",
   "mezzotint city view",
   "lithograph city view",
   "chromolithograph city view",
@@ -190,28 +163,22 @@ module.exports = [
   "architectural drawing elevation",
   "perspective view architectural",
   "interior view architectural",
-
-  // === PICTURESQUE & SUBLIME ===
   "picturesque view landscape",
   "sublime landscape view",
   "picturesque tour",
   "picturesque ruins engraving",
   "William Gilpin picturesque",
   "Thomas Rowlandson tour",
-
-  // === GENRE — STREET SCENES & MARKETS ===
   "street scene historic painting",
   "market square historic",
   "harbour view painting",
   "port view engraving",
   "riverside view painting",
-
-  // === FORTIFICATIONS & MILITARY TOPOGRAPHY ===
   "fortification plan historical",
   "star fort plan engraving",
   "vauban fortification view",
   "bastioned trace plan",
   "military survey view",
   "town plan historic",
-  "floor plan fortification",
+  "floor plan fortification"
 ];

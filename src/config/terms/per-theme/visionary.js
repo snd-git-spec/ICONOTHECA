@@ -1,7 +1,6 @@
 'use strict';
 /**
  * Search terms — theme key: visionary
- * Label: Visionary & Surrealist
  * Edit this file, then: node build-themes.js
  */
 module.exports = [
@@ -416,7 +415,6 @@ module.exports = [
   "nuncques blind house",
   "emile fabry symbolist",
   "fabry venus anadyomene",
-  "visionary art",
   "william blake",
   "prophetic vision",
   "apocalyptic vision",

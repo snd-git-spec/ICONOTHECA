@@ -13,7 +13,7 @@ const DATA = path.join(__dirname, 'data', 'curated-batch1.json');
 const PER_THEME = path.join(ROOT, 'src', 'config', 'terms', 'per-theme');
 
 const LABELS = {
-  slavic: 'Slavic Pre-Christian',
+  slavic: 'Slavic Antiquity · Myth & Early Art',
   slavic_mythology: 'Slavic & Folklore Mythology',
   norse_mythology: 'Norse & Germanic Mythology',
   persian: 'Persian & Zoroastrian',

@@ -2,6 +2,7 @@
 
 const { THEMES } = require('../../config/themes');
 const { withConcurrency } = require('../orchestration/concurrency');
+const { isCommonsBackedOnlyArchive } = require('../orchestration/commons-only-archive');
 
 /**
  * LR_ROUNDS_USE escalating last-resort rounds (pool target maxTotal).
@@ -73,7 +74,8 @@ async function runLastResortRounds(ctx) {
     // sectionQuick + fewMultiWide: same relaxed paths as P1/P2 — strict LR starved pools on 3–8 theme picks.
     var skipRel = (!singleArchive && (sectionQuick || fewMultiWide))
       || (!singleArchive && !sectionQuick && !fewThemes && N > 1) || (ultraFocus && N > 1)
-      || (microFocus && !ultraFocus && lr >= 1) || (lr >= 2) || (N > 16 && !sectionQuick);
+      || (microFocus && !ultraFocus && lr >= 1) || (lr >= 2) || (N > 16 && !sectionQuick)
+      || isCommonsBackedOnlyArchive(singleArchive, sourcesToQuery);
     var lrMult = (fewThemes || sectionQuick) ? (lr === 0 ? 4 : lr === 1 ? 6 : 8) : lr === 0 ? 2 : lr === 1 ? 3 : 5;
     var lrN = Math.min(480, fetchN * lrMult);
     if (bulkRecallMode && !singleArchive) lrN = Math.min(lrN, 72 + count);
@@ -155,11 +157,16 @@ async function runLastResortRounds(ctx) {
       var lrChunkSz = multiWideChunk ? 44
         : ((!singleArchive && ultraFocus) ? 44
         : (chunkSzMicroMulti || 18));
-      if (lrTasks.length > lrChunkSz) {
+      var _slr = peekAssemblyState();
+      var _shortLr = !_slr.sat;
+      var lrWideStream = !singleArchive && (sectionQuick || fewMultiWide);
+      if (lrWideStream) {
+        if (allowMoreApiWork() || (_shortLr && Date.now() < Math.min(wallBudget.allowWorkAbsoluteEnd, wallBudget.uxHardEnd))) {
+          await withConcurrency(lrTasks, CONCURRENCY, shouldAbortTasks);
+        }
+      } else if (lrTasks.length > lrChunkSz) {
         if (await runTasksChunked(lrTasks, CONCURRENCY, lrChunkSz)) return true;
       } else {
-        var _slr = peekAssemblyState();
-        var _shortLr = !_slr.sat;
         if (allowMoreApiWork() || (_shortLr && Date.now() < Math.min(wallBudget.allowWorkAbsoluteEnd, wallBudget.uxHardEnd))) {
           await withConcurrency(lrTasks, CONCURRENCY, shouldAbortTasks);
         }

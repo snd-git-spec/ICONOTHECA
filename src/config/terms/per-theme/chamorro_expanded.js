@@ -16,5 +16,10 @@ module.exports = [
   "chamorro weaving guam",
   "chamorro haligi pillar",
   "mariana islands ethnographic photograph",
-  "chamorro ancient guam"
+  "chamorro ancient guam",
+  "tinian rota latte quarry",
+  "ritidian guam latte archaeological",
+  "chamorro slingstone",
+  "guam hagatna chamorro historic photograph",
+  "mariana islands spanish colonial micronesia",
 ];

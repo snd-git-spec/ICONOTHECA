@@ -1,7 +1,6 @@
 'use strict';
 /**
  * Search terms — theme key: andean
- * Label: Andean Civilisations
  * Edit this file, then: node build-themes.js
  */
 module.exports = [
@@ -178,31 +177,5 @@ module.exports = [
   "inca huaca sacred",
   "sacred landscape inca",
   "andean",
-  "andean civilisations",
-  "andean historical illustration",
-  "historical illustration andean",
-  "andean museum collection object",
-  "museum collection object andean",
-  "andean archaeological find",
-  "archaeological find andean",
-  "andean manuscript illumination",
-  "manuscript illumination andean",
-  "andean printed book illustration",
-  "printed book illustration andean",
-  "andean albumen photograph",
-  "albumen photograph andean",
-  "andean woodcut illustration",
-  "woodcut illustration andean",
-  "andean engraved plate",
-  "engraved plate andean",
-  "andean etching print",
-  "etching print andean",
-  "andean lithograph print",
-  "lithograph print andean",
-  "andean watercolour study",
-  "watercolour study andean",
-  "andean oil painting portrait",
-  "oil painting portrait andean",
-  "andean sculpture fragment",
-  "sculpture fragment andean"
+  "andean civilisations"
 ];

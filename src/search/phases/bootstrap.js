@@ -1,6 +1,8 @@
 'use strict';
 
 const { withConcurrency } = require('../orchestration/concurrency');
+const { sectionHasPacificOceaniaThemes } = require('../orchestration/source-selector');
+const tepapaThemeEntry = require('../../config/tepapa-theme-entry-points');
 
 /**
  * One curated query per (source index × theme) before lattice/vocab/P1.
@@ -33,6 +35,11 @@ async function runBulkMandatoryBootstrapPass(ctx) {
   var BOOTSTRAP_EARLY_AVOID = {
     fetchBHL: true,
     fetchWellcome: true,
+    // Heavy IIIF / slow JSON chains — starve first paint if they win early rotation slots.
+    fetchGetty: true,
+    fetchYale: true,
+    fetchBritishMuseumGetty: true,
+    fetchHistorypin: true,
   };
 
   if (singleArchive || stopEarly) return false;
@@ -47,9 +54,33 @@ async function runBulkMandatoryBootstrapPass(ctx) {
   var maxLenB = sourcesToQuery.length;
   var bootKeyOrder = keys.slice();
   shuffle(bootKeyOrder);
-  // SectionQuick/fewMultiWide were starved by "one hit per archive index" (e.g. 17 themes → only 14 tasks).
-  // For wide interactive searches, seed each theme with a couple of fast/proven sources immediately.
+  // SectionQuick/fewMultiWide: anchors first, **interleaved per theme** (see anchor loop below).
   if (sectionQuick || fewMultiWide) {
+    var anchorByName = Object.create(null);
+    for (var ax = 0; ax < sourcesToQuery.length; ax++) {
+      var sfx = sourcesToQuery[ax];
+      if (sfx && sfx.name) anchorByName[sfx.name] = sfx;
+    }
+    // Order matters: Commons uses a global 3–4 wide queue — old order was **all themes × Wikimedia first**,
+    // so N wiki tasks serialized through tiny parallelism and first pool rows waited ~30s. Interleave **per theme**:
+    // each theme hits Flickr/Europeana/Met alongside one Commons slot so fast APIs fill the pool immediately.
+    // Put Flickr + Europeana before Wikimedia in the anchor list (still one row per theme per anchor).
+    var anchorNames = ['fetchFlickrCommons', 'fetchEuropeana', 'fetchMet', 'fetchWikimedia', 'fetchDPLA'];
+    if (sectionHasPacificOceaniaThemes(keys, ctx.THEMES)) {
+      anchorNames = anchorNames.concat(['fetchDigitalNZ']);
+      if (tepapaThemeEntry.tepapaFetcherAllowedForThemeKeys(keys)) {
+        anchorNames = anchorNames.concat(['fetchTePapa']);
+      }
+    }
+    for (var ak = 0; ak < bootKeyOrder.length; ak++) {
+      var aKey = bootKeyOrder[ak];
+      for (var al = 0; al < anchorNames.length; al++) {
+        var aFn = anchorByName[anchorNames[al]];
+        if (!aFn) continue;
+        var qA = sampler.nextBulkSystematicTerm(aKey);
+        bootTasks.push(makeTask(aFn, aKey, qA, P1_PASS_CAP, true, fetchN_P1, true));
+      }
+    }
     var perThemeBootstrap = countBootstrapPerTheme(N);
     for (var kb = 0; kb < bootKeyOrder.length; kb++) {
       var key = bootKeyOrder[kb];
@@ -62,22 +93,6 @@ async function runBulkMandatoryBootstrapPass(ctx) {
         var qSeed = sampler.nextBulkSystematicTerm(key);
         bootTasks.push(makeTask(fnSeed, key, qSeed, P1_PASS_CAP, true, fetchN_P1, true));
         taken++;
-      }
-    }
-    var anchorByName = Object.create(null);
-    for (var ax = 0; ax < sourcesToQuery.length; ax++) {
-      var sfx = sourcesToQuery[ax];
-      if (sfx && sfx.name) anchorByName[sfx.name] = sfx;
-    }
-    // Flickr + Europeana often return quickly; Wikimedia/Met/DPLA stay as proven anchors.
-    var anchorNames = ['fetchWikimedia', 'fetchFlickrCommons', 'fetchEuropeana', 'fetchMet', 'fetchDPLA'];
-    for (var al = 0; al < anchorNames.length; al++) {
-      var aFn = anchorByName[anchorNames[al]];
-      if (!aFn) continue;
-      for (var ak = 0; ak < bootKeyOrder.length; ak++) {
-        var aKey = bootKeyOrder[ak];
-        var qA = sampler.nextBulkSystematicTerm(aKey);
-        bootTasks.push(makeTask(aFn, aKey, qA, P1_PASS_CAP, true, fetchN_P1, true));
       }
     }
   } else {
@@ -107,19 +122,30 @@ async function runBulkMandatoryBootstrapPass(ctx) {
   var bConc = wideBoot ? Math.min(52, Math.max(CONCURRENCY, 40)) : Math.min(14, Math.max(10, CONCURRENCY));
   var bChunk = wideBoot ? 80 : 40;
   console.log('[doSearch] mandatoryBootstrap tasks='+bootTasks.length+' themes='+N+' archives='+maxLenB);
-  if (bootTasks.length > bChunk) {
+  var countTarget = ctx.count;
+  var poolStillShortOfGrid =
+    typeof countTarget === 'number' &&
+    countTarget > 0 &&
+    typeof ctx.totalBuckets === 'function' &&
+    ctx.totalBuckets() < countTarget;
+  var bootWideStream = sectionQuick || fewMultiWide;
+  /** Stop spawning more bootstrap HTTP once the raw pool is deep enough — Pass1 continues the run. */
+  function shouldStopBootstrap() {
+    if (shouldAbortTasks()) return true;
+    if (!bootWideStream || !wideBoot) return false;
+    if (typeof ctx.totalBuckets !== 'function') return false;
+    var tb = ctx.totalBuckets();
+    var ct = typeof countTarget === 'number' && countTarget > 0 ? countTarget : 24;
+    var enough = Math.min(280, Math.max(96, ct * 4));
+    if (tb >= enough) return true;
+    return false;
+  }
+  if (bootTasks.length > bChunk && !bootWideStream) {
     if (await runTasksChunked(bootTasks, bConc, bChunk)) return true;
-  } else {
-    var countTarget = ctx.count;
-    var poolStillShortOfGrid =
-      typeof countTarget === 'number' &&
-      countTarget > 0 &&
-      typeof ctx.totalBuckets === 'function' &&
-      ctx.totalBuckets() < countTarget;
-    // Never skip mandatory bootstrap while the pool cannot possibly fill the grid — allowMoreApiWork can be false
-    // briefly (e.g. fuse edge) even when sat is still false, which used to skip all seed tasks and strand runs at tb=0.
+  } else if (bootTasks.length) {
+    // sectionQuick / fewMultiWide: one queue (see pass1) — chunked bootstrap blocked streaming the same way.
     if (allowMoreApiWork() || !peekAssemblyState().sat || poolStillShortOfGrid) {
-      await withConcurrency(bootTasks, bConc, shouldAbortTasks);
+      await withConcurrency(bootTasks, bConc, shouldStopBootstrap);
       if (emitPartialMaybeShortcutSearch()) return true;
     }
   }

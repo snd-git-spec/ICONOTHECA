@@ -71,8 +71,8 @@ async function runMandatoryStragglerWaves(ctx) {
       _strWave++;
       pool.markAssemblyCacheDirty();
       var elapsed = searchT0 ? (Date.now() - searchT0) : 0;
-      var _missOnly = sourcesToQuery.filter(function(f) { return !fetcherAttempted[f.name]; });
-      var _zeroBucket = sourcesToQuery.filter(function(f) { return !fetcherHasAnyBucket(f); });
+      var _missOnly = sourcesToQuery.filter(function(f) { return f && f.name && !fetcherAttempted[f.name]; });
+      var _zeroBucket = sourcesToQuery.filter(function(f) { return f && !fetcherHasAnyBucket(f); });
       var _sweep = _missOnly.length ? _missOnly : (_zeroBucket.length ? _zeroBucket : sourcesToQuery.slice());
       // If a source has never contributed after a long run, stop spending endgame slots on it (unless it was never attempted).
       if (!_missOnly.length && elapsed > 90000) {

@@ -38,11 +38,15 @@ function createMakeTask(d) {
     var n = rowN != null ? rowN : d.fetchN;
     var effectiveCap = (fn_ === fetchWikimedia || fn_ === fetchMfa) ? d.wikiTimedQueryCap : capMs;
     return function() {
+      if (!fn_ || typeof fn_.apply !== 'function') {
+        if (d.afterTask) d.afterTask({ fnName: '', themeKey: k_, added: 0 });
+        return Promise.resolve();
+      }
       var apiTerm = term_;
       // Single-theme (N=1) must still jitter: otherwise every museum gets the same niche bulkTermPick
       // (e.g. "bacstrom zodiac") with no anchor substitution — 0-hit pool for tens of seconds.
       if (!noJitter && !d.singleArchive && term_ != null && term_ !== ''
-        && (d.N > 1 || d.ultraFocus)) {
+        && (d.N > 1 || d.ultraFocus) && fn_.name) {
         apiTerm = effectiveQueryTerm(k_, String(term_), fn_.name, d.runSalt, {
           ultraFocus: d.ultraFocus,
           sectionQuick: d.sectionQuick,
@@ -68,9 +72,11 @@ function createMakeTask(d) {
           ? Math.min(dryCap, 3)
           : Math.min(dryCap, 2);
       }
-      // Count-critical section-wide runs should deprioritize dry sources via ring ordering, not skip them.
-      // Hard skipping after a handful of misses is a direct cause of underfilled grids.
-      var allowHardDrySkip = bulkWideDry || fewMultiTight || singleThemeUltraTight;
+  // Count-critical section-wide runs should deprioritize dry sources via ring ordering, not skip them.
+  // Hard skipping after a handful of misses is a direct cause of underfilled grids.
+  // fewMultiTight: same pathology as section — per-theme dry streaks skipped HTTP while one fast aggregator
+  // (e.g. Flickr) owned the pool; keep ring demotion only (fetcherThemeDryAdds), not task short-circuit.
+  var allowHardDrySkip = bulkWideDry || singleThemeUltraTight;
       if (allowHardDrySkip && fnName
         && !d.getDesperateMode() && !d.getRelaxMultiFill()) {
         // Always enforce tight dry caps; late saturation no longer multiplies them.
@@ -88,7 +94,17 @@ function createMakeTask(d) {
       }
       var qSeq = d.nextQuerySeq();
       d.emitQueryStart(fn_, k_, apiTerm != null ? apiTerm : '', qSeq, term_);
-      var args = (fn_ === fetchRijks) ? [apiTerm, n, k_] : [apiTerm, n];
+      var args;
+      if (fn_ === fetchRijks) {
+        args = [apiTerm, n, k_];
+      } else if (fnName === 'fetchTePapa') {
+        args = [apiTerm, n, k_];
+      } else if (fnName === 'fetchCrossAsiaDllm') {
+        // DLLM must be theme-gated (Lao/Buddhist only). If we don't pass themeKey, it defaults to allow-all.
+        args = [apiTerm, n, { themeKey: k_, source: 'CrossAsia DLLM (Lao Manuscripts)' }];
+      } else {
+        args = [apiTerm, n];
+      }
       function runOnce(ms) {
         return d.timedQueryInstrumented(fn_, args, ms);
       }

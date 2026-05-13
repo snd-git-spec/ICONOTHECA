@@ -29,6 +29,14 @@ function recallCandidatesForTheme(themeKey) {
     out.push(s);
   }
   var anch = expandedAnchorsForTheme(themeKey);
+  // Surrealism is extremely sensitive to merged-child term pollution; keep recall candidates anchor-first only.
+  // (We still get deep variety from anchors + per-fetcher hashing.)
+  if (themeKey === 'surrealism_expanded' && anch && anch.length) {
+    for (var ai0 = 0; ai0 < anch.length; ai0++) pushOne(anch[ai0]);
+    if (!out.length) out.push(String(themeKey).replace(/_/g, ' '));
+    _recallCandidatesMemo[themeKey] = out.slice(0, RECALL_CANDIDATES_MAX);
+    return _recallCandidatesMemo[themeKey];
+  }
   var ai;
   for (ai = 0; ai < anch.length; ai++) {
     pushOne(anch[ai]);

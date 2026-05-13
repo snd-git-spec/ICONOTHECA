@@ -1,7 +1,6 @@
 'use strict';
 /**
  * Search terms — theme key: calima
- * Label: Calima
  * Edit this file, then: node build-themes.js
  */
 module.exports = [
@@ -64,7 +63,6 @@ module.exports = [
   "Calima effigy vessel",
   "Calima bowl ceramic",
   "Calima jar pre-Columbian",
-  "Calima textile fragment",
   "Calima burial textile",
   "Calima bat imagery",
   "Calima avian imagery gold",
@@ -181,28 +179,5 @@ module.exports = [
   "Andean Colombian goldwork ancient",
   "Pacific slope Colombia archaeology",
   "pre-Columbian gold Colombia",
-  "calima",
-  "calima historical illustration",
-  "historical illustration calima",
-  "calima museum collection object",
-  "museum collection object calima",
-  "calima archaeological find",
-  "archaeological find calima",
-  "calima manuscript illumination",
-  "manuscript illumination calima",
-  "calima printed book illustration",
-  "printed book illustration calima",
-  "calima albumen photograph",
-  "albumen photograph calima",
-  "calima woodcut illustration",
-  "woodcut illustration calima",
-  "calima engraved plate",
-  "engraved plate calima",
-  "calima etching print",
-  "etching print calima",
-  "calima lithograph print",
-  "lithograph print calima",
-  "calima watercolour study",
-  "watercolour study calima",
-  "calima oil painting portrait"
+  "calima"
 ];

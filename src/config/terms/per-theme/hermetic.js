@@ -1,7 +1,6 @@
 'use strict';
 /**
  * Search terms — theme key: hermetic
- * Label: Hermeticism
  * Edit this file, then: node build-themes.js
  */
 module.exports = [
@@ -67,9 +66,6 @@ module.exports = [
   "harmony spheres music",
   "musica universalis",
   "hermetic seal",
-  "hermetic vessel sealed",
-  "hermeticum sealed glass",
-  "hermetically sealed",
   "ouroboros hermetic",
   "uroboros tail eating",
   "kircher mundus subterraneus",
@@ -101,7 +97,6 @@ module.exports = [
   "hermetica",
   "thrice greatest hermes",
   "hermetic diagram",
-  "hermetic manuscript",
   "hermetic emblem",
   "hermetic allegory",
   "alchemy hermetic",
@@ -168,7 +163,6 @@ module.exports = [
   "ens deale",
   "archeus life force",
   "vulcan alchemist",
-  "sylvester",
   "jacob boehme",
   "boehme aurora",
   "boehme signature",
@@ -191,7 +185,6 @@ module.exports = [
   "hermes guide souls",
   "hermetic medicine",
   "spagyric plant",
-  "plant mercury",
   "mineral sulphur",
   "animal salt",
   "philosophical mercury",

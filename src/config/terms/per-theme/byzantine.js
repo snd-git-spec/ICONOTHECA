@@ -1,7 +1,6 @@
 'use strict';
 /**
  * Search terms — theme key: byzantine
- * Label: Byzantine & Orthodox Sacred
  * Edit this file, then: node build-themes.js
  */
 module.exports = [
@@ -45,7 +44,6 @@ module.exports = [
   "proskynertarion pilgrimage",
   "enamel byzantine cloisonné",
   "cloisonné enamel reliquary",
-  "byzantine ivory carving",
   "byzantine ivory diptych",
   "steatite icon small",
   "votive icon gift",
@@ -112,7 +110,6 @@ module.exports = [
   "icon triptych",
   "diptych icon",
   "triptych byzantine",
-  "byzantine painting",
   "fresco orthodox",
   "cappadocia fresco",
   "trebizon fresco",
@@ -217,10 +214,8 @@ module.exports = [
   "byzantine silk imperial",
   "byzantine icon",
   "orthodox icon",
-  "byzantine art",
   "gold background icon",
   "pantocrator",
-  "byzantine manuscript",
   "theotokos",
   "deesis",
   "hagiography",

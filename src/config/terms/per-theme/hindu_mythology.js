@@ -1,7 +1,6 @@
 'use strict';
 /**
  * Search terms — theme key: hindu_mythology
- * Label: Hindu Mythology & Epic
  * Edit this file, then: node build-themes.js
  */
 module.exports = [
@@ -176,33 +175,5 @@ module.exports = [
   "lakshmi lotus painting",
   "ganesh mythology painting",
   "kali goddess painting",
-  "rama sita illustration",
-  "hindu mythology historical illustration",
-  "historical illustration hindu mythology",
-  "hindu mythology museum collection object",
-  "museum collection object hindu mythology",
-  "hindu mythology archaeological find",
-  "archaeological find hindu mythology",
-  "hindu mythology manuscript illumination",
-  "manuscript illumination hindu mythology",
-  "hindu mythology printed book illustration",
-  "printed book illustration hindu mythology",
-  "hindu mythology albumen photograph",
-  "albumen photograph hindu mythology",
-  "hindu mythology woodcut illustration",
-  "woodcut illustration hindu mythology",
-  "hindu mythology engraved plate",
-  "engraved plate hindu mythology",
-  "hindu mythology etching print",
-  "etching print hindu mythology",
-  "hindu mythology lithograph print",
-  "lithograph print hindu mythology",
-  "hindu mythology watercolour study",
-  "watercolour study hindu mythology",
-  "hindu mythology oil painting portrait",
-  "oil painting portrait hindu mythology",
-  "hindu mythology sculpture fragment",
-  "sculpture fragment hindu mythology",
-  "hindu mythology ceramic vessel",
-  "ceramic vessel hindu mythology"
+  "rama sita illustration"
 ];

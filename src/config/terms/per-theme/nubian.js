@@ -1,7 +1,6 @@
 'use strict';
 /**
  * Search terms — theme key: nubian
- * Label: Nubian & Ethiopian
  * Edit this file, then: node build-themes.js
  */
 module.exports = [
@@ -103,7 +102,6 @@ module.exports = [
   "isis nubian",
   "bes nubian",
   "sobek nubian",
-  "nubian temple relief",
   "dendur temple nubian",
   "kalabsha temple",
   "wadi es sebua",
@@ -126,7 +124,6 @@ module.exports = [
   "meroitic script",
   "meroe bronze",
   "nubian gold",
-  "nubian pottery",
   "kerma culture",
   "kerma burial",
   "c-group nubia",
@@ -187,22 +184,5 @@ module.exports = [
   "meroitic pyramid tomb",
   "pyramids meroe",
   "nubian",
-  "nubian ethiopian",
-  "nubian historical illustration",
-  "historical illustration nubian",
-  "nubian museum collection object",
-  "museum collection object nubian",
-  "nubian archaeological find",
-  "archaeological find nubian",
-  "nubian manuscript illumination",
-  "manuscript illumination nubian",
-  "nubian printed book illustration",
-  "printed book illustration nubian",
-  "nubian albumen photograph",
-  "albumen photograph nubian",
-  "nubian woodcut illustration",
-  "woodcut illustration nubian",
-  "nubian engraved plate",
-  "engraved plate nubian",
-  "nubian etching print"
+  "nubian ethiopian"
 ];

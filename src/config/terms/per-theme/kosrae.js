@@ -24,5 +24,7 @@ module.exports = [
   "kosrae traditional culture",
   "kosrae pacific island carving",
   "kosrae museum collection",
-  "kosrae historic photograph"
+  "kosrae historic photograph",
+  "tofol kosrae historic settlement",
+  "utwe kosrae mangrove archaeology",
 ];

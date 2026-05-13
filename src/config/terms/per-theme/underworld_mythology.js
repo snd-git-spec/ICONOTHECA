@@ -1,7 +1,6 @@
 'use strict';
 /**
  * Search terms — theme key: underworld_mythology
- * Label: Underworld & Death Journey
  * Edit this file, then: node build-themes.js
  */
 module.exports = [
@@ -156,53 +155,5 @@ module.exports = [
   "psychopomp guide dead",
   "dante purgatorio illustration",
   "aztec mictlan underworld",
-  "norse hel underworld",
-  "underworld mythology historical illustration",
-  "historical illustration underworld mythology",
-  "underworld mythology museum collection object",
-  "museum collection object underworld mythology",
-  "underworld mythology archaeological find",
-  "archaeological find underworld mythology",
-  "underworld mythology manuscript illumination",
-  "manuscript illumination underworld mythology",
-  "underworld mythology printed book illustration",
-  "printed book illustration underworld mythology",
-  "underworld mythology albumen photograph",
-  "albumen photograph underworld mythology",
-  "underworld mythology woodcut illustration",
-  "woodcut illustration underworld mythology",
-  "underworld mythology engraved plate",
-  "engraved plate underworld mythology",
-  "underworld mythology etching print",
-  "etching print underworld mythology",
-  "underworld mythology lithograph print",
-  "lithograph print underworld mythology",
-  "underworld mythology watercolour study",
-  "watercolour study underworld mythology",
-  "underworld mythology oil painting portrait",
-  "oil painting portrait underworld mythology",
-  "underworld mythology sculpture fragment",
-  "sculpture fragment underworld mythology",
-  "underworld mythology ceramic vessel",
-  "ceramic vessel underworld mythology",
-  "underworld mythology textile fragment",
-  "textile fragment underworld mythology",
-  "underworld mythology metalwork object",
-  "metalwork object underworld mythology",
-  "underworld mythology ivory carving",
-  "ivory carving underworld mythology",
-  "underworld mythology stone relief",
-  "stone relief underworld mythology",
-  "underworld mythology wall painting fragment",
-  "wall painting fragment underworld mythology",
-  "underworld mythology tomb painting",
-  "tomb painting underworld mythology",
-  "underworld mythology coin type",
-  "coin type underworld mythology",
-  "underworld mythology seal impression",
-  "seal impression underworld mythology",
-  "underworld mythology cartographic sheet",
-  "cartographic sheet underworld mythology",
-  "underworld mythology architectural drawing",
-  "architectural drawing underworld mythology"
+  "norse hel underworld"
 ];

@@ -1,7 +1,6 @@
 'use strict';
 /**
  * Search terms — theme key: ancient_roman
- * Label: Roman Classical
  * Edit this file, then: node build-themes.js
  */
 module.exports = [
@@ -173,36 +172,5 @@ module.exports = [
   "roman amphitheatre",
   "roman triumphal procession",
   "ancient roman",
-  "roman classical",
-  "ancient roman historical illustration",
-  "historical illustration ancient roman",
-  "ancient roman museum collection object",
-  "museum collection object ancient roman",
-  "ancient roman archaeological find",
-  "archaeological find ancient roman",
-  "ancient roman manuscript illumination",
-  "manuscript illumination ancient roman",
-  "ancient roman printed book illustration",
-  "printed book illustration ancient roman",
-  "ancient roman albumen photograph",
-  "albumen photograph ancient roman",
-  "ancient roman woodcut illustration",
-  "woodcut illustration ancient roman",
-  "ancient roman engraved plate",
-  "engraved plate ancient roman",
-  "ancient roman etching print",
-  "etching print ancient roman",
-  "ancient roman lithograph print",
-  "lithograph print ancient roman",
-  "ancient roman watercolour study",
-  "watercolour study ancient roman",
-  "ancient roman oil painting portrait",
-  "oil painting portrait ancient roman",
-  "ancient roman sculpture fragment",
-  "sculpture fragment ancient roman",
-  "ancient roman ceramic vessel",
-  "ceramic vessel ancient roman",
-  "ancient roman textile fragment",
-  "textile fragment ancient roman",
-  "ancient roman metalwork object"
+  "roman classical"
 ];

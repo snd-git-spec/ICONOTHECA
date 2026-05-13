@@ -21,6 +21,9 @@ const {
   witchcraftNoiseReject,
   hermeticNoiseReject,
   alchemyNoiseReject,
+  surrealismNoiseReject,
+  bestiariesHerbalsNoiseReject,
+  monstersNoiseReject,
   calimaNoiseReject,
   ancientEgyptNoiseReject,
   ancientGreekNoiseReject,
@@ -40,15 +43,28 @@ const {
   koreanArtNoiseReject,
   mughalArtNoiseReject,
   centralAsianNoiseReject,
+  eurasianSteppeNoiseReject,
   japaneseArtNoiseReject,
   shintoNoiseReject,
+  chineseSacredTaoistNoiseReject,
+  northAmericanFolkMagicNoiseReject,
+  himalayanNoiseReject,
+  southeastAsianArtNoiseReject,
 } = require('../relevance');
+const { pacificOceaniaGeographyNoiseReject } = require('../relevance/noise-guards');
 
 /**
  * Astrology-only supplement: proper-name / niche sampler terms often miss MUST_MATCH and anchors
  * (e.g. “William Lilly”). Universal bridge uses config vocabulary; this catches those gaps.
  */
 var ASTRO_SKIP_REL_QUERY_RE = /\b(astrolog|zodiac|horoscope|planisphere|astrolab|uranomet|genitur|firmament|nakshatr|melothes|tibetan|horary|electional|lilly|stipple|ritual\s+implement)\b/i;
+
+/** BAD_URL_RE includes /commons\/thumb\/ — Wikimedia uses that for all standard scaled previews on upload.wikimedia.org. */
+function badUrlBlocksPoolRow(cleanedLower) {
+  if (!cleanedLower) return false;
+  if (/^https:\/\/upload\.wikimedia\.org\/wikipedia\/commons\//i.test(cleanedLower)) return false;
+  return BAD_URL_RE.test(cleanedLower);
+}
 
 /**
  * Pacific/Oceanic themes whose MUST_MATCH check must still run during zero-pool
@@ -62,19 +78,46 @@ var ASTRO_SKIP_REL_QUERY_RE = /\b(astrolog|zodiac|horoscope|planisphere|astrolab
 // (e.g. European photogravures accepted for "Korean Art & Buddhism" because the
 // pool was empty and no token match was enforced against MUST_MATCH terms).
 var PACIFIC_MUST_MATCH_THEMES = new Set([
-  // Pacific / Oceanic (original entries)
+  // Pacific / Oceanic (original entries) — see also isPacificOceaniaGroupTheme() for full group coverage
   'polynesian','melanesian','aboriginal','micronesian',
   'polynesian_pacific','aboriginal_pacific',
   // Asian cultural themes equally vulnerable to cold-start garbage acceptance
   'korean','mughal','central_asian','japanese','shinto',
   'chinese_art','chinese','tibetan','mongolian',
+  // Himalayan & Tibetan Buddhist: requires strict MUST_MATCH even during cold-start bypass.
+  'himalayan',
+  // Southeast Asian Art & Iconography: prevent broad/library junk during cold-start bypass.
+  'southeast_asian',
+  // Folk Magic themes are also extremely vulnerable to cold-start "folk" collisions.
+  'north_american_folk_magic',
   // Art movements with very specific vocabulary that should always enforce MUST_MATCH
   'bauhaus',
+  'arts_crafts',
+  // Recurring forms with huge keyword collision surface area (esp. Wikimedia/library sources)
+  'musical_instruments',
+  'animals_in_art',
+  // Civilisations: keep cold-start precise (library backends return broad "still image" junk).
+  'andean',
+  // Eurasian steppe: "Attila", "Siberian", "Amazon" lexical collisions + Commons noise.
+  'eurasian_steppe',
   // Alchemy: V&A tags many unrelated items (Victorian photos, porcelain) with an "Alchemy" subject
   // category. Without MUST_MATCH enforcement during cold-start bypass, every such item is accepted
   // because ultraFocus single-theme searches use p1SkipRel=true (relaxed relevance for throughput).
   'alchemy',
+  // Surrealism expanded: library/science backends return tons of non-artwork "text"/"diagram"/leaflet
+  // records when matched on broad movement terms. Enforce MUST_MATCH even during cold-start bypass.
+  'surrealism_expanded',
+  // Hermeticism: "hermetic" collides with "hermetically sealed" science texts; must enforce MUST_MATCH.
+  'hermetic',
 ]);
+
+function isPacificOceaniaGroupTheme(themeKey) {
+  return !!(themeKey && THEMES[themeKey] && String(THEMES[themeKey].group || '') === 'PACIFIC & OCEANIA');
+}
+/** Strict list plus every catalog theme in PACIFIC & OCEANIA (niue, tokelau, …). */
+function isPacificOceaniaOrListMust(themeKey) {
+  return PACIFIC_MUST_MATCH_THEMES.has(themeKey) || isPacificOceaniaGroupTheme(themeKey);
+}
 
 /**
  * Generic/ambiguous words that must NOT be used as the matching token in the
@@ -236,12 +279,16 @@ function passesMultiArchiveRelevance(w, themeKey, term, skipRelevance, bulkRecal
     // Pacific/Oceanic themes have specific-enough MUST_MATCH vocabularies that we should always
     // apply them — even during zero-pool cold-start bypass — to prevent completely unrelated
     // results (e.g. Chinese missionary records appearing for Micronesian Art searches).
-    if (PACIFIC_MUST_MATCH_THEMES.has(themeKey)) {
+    if (isPacificOceaniaOrListMust(themeKey)) {
       var _pacRe = getMustMatchRe(themeKey);
       if (_pacRe) {
         var _pacTxt = rowCombinedText(w).toLowerCase();
         if (!_pacRe.test(_pacTxt)) return false;
       }
+    }
+    if (isPacificOceaniaGroupTheme(themeKey)) {
+      var _pogTxt = rowCombinedText(w);
+      if (pacificOceaniaGeographyNoiseReject(_pogTxt, themeKey)) return false;
     }
     // Even during cold-start bypass, run noise guards for themes where APIs
     // return high volumes of clearly-unrelated content.
@@ -257,8 +304,13 @@ function passesMultiArchiveRelevance(w, themeKey, term, skipRelevance, bulkRecal
       if (themeKey === 'mughal' && mughalArtNoiseReject(_asianTxt)) return false;
       if (themeKey === 'korean' && koreanArtNoiseReject(_asianTxt)) return false;
       if (themeKey === 'central_asian' && centralAsianNoiseReject(_asianTxt)) return false;
+      if (themeKey === 'eurasian_steppe' && eurasianSteppeNoiseReject(_asianTxt)) return false;
       if (themeKey === 'japanese' && japaneseArtNoiseReject(_asianTxt)) return false;
       if (themeKey === 'shinto' && shintoNoiseReject(_asianTxt)) return false;
+      if (themeKey === 'chinese' && chineseSacredTaoistNoiseReject(_asianTxt)) return false;
+      if (themeKey === 'north_american_folk_magic' && northAmericanFolkMagicNoiseReject(_asianTxt)) return false;
+      if (themeKey === 'himalayan' && himalayanNoiseReject(_asianTxt)) return false;
+      if (themeKey === 'southeast_asian' && southeastAsianArtNoiseReject(_asianTxt)) return false;
       if (themeKey === 'bauhaus' && bauhausNoiseReject(_asianTxt)) return false;
       if (themeKey === 'musical_instruments' && musicalInstrumentsNoiseReject(_asianTxt)) return false;
       if (themeKey === 'water_maritime' && waterMaritimeNoiseReject(_asianTxt)) return false;
@@ -266,6 +318,9 @@ function passesMultiArchiveRelevance(w, themeKey, term, skipRelevance, bulkRecal
       if (themeKey === 'games_sports' && gamesSportsNoiseReject(_asianTxt)) return false;
       if (themeKey === 'animals_in_art' && animalsInArtNoiseReject(_asianTxt)) return false;
       if (themeKey === 'alchemy' && alchemyNoiseReject(_asianTxt)) return false;
+      if (themeKey === 'surrealism_expanded' && surrealismNoiseReject(_asianTxt)) return false;
+      if (themeKey === 'bestiaries' && bestiariesHerbalsNoiseReject(_asianTxt)) return false;
+      if (themeKey === 'monsters' && monstersNoiseReject(_asianTxt)) return false;
     }
     return true;
   }
@@ -309,8 +364,13 @@ function passesMultiArchiveRelevance(w, themeKey, term, skipRelevance, bulkRecal
         if (themeKey === 'korean' && koreanArtNoiseReject(combPlain)) break;
         if (themeKey === 'mughal' && mughalArtNoiseReject(combPlain)) break;
         if (themeKey === 'central_asian' && centralAsianNoiseReject(combPlain)) break;
+        if (themeKey === 'eurasian_steppe' && eurasianSteppeNoiseReject(combPlain)) break;
         if (themeKey === 'japanese' && japaneseArtNoiseReject(combPlain)) break;
         if (themeKey === 'shinto' && shintoNoiseReject(combPlain)) break;
+        if (themeKey === 'chinese' && chineseSacredTaoistNoiseReject(combPlain)) break;
+        if (themeKey === 'north_american_folk_magic' && northAmericanFolkMagicNoiseReject(combPlain)) break;
+        if (themeKey === 'himalayan' && himalayanNoiseReject(combPlain)) break;
+        if (themeKey === 'southeast_asian' && southeastAsianArtNoiseReject(combPlain)) break;
         if (themeKey === 'bauhaus' && bauhausNoiseReject(combPlain)) break;
         if (themeKey === 'musical_instruments' && musicalInstrumentsNoiseReject(combPlain)) break;
         if (themeKey === 'water_maritime' && waterMaritimeNoiseReject(combPlain)) break;
@@ -318,6 +378,9 @@ function passesMultiArchiveRelevance(w, themeKey, term, skipRelevance, bulkRecal
         if (themeKey === 'games_sports' && gamesSportsNoiseReject(combPlain)) break;
         if (themeKey === 'animals_in_art' && animalsInArtNoiseReject(combPlain)) break;
         if (themeKey === 'alchemy' && alchemyNoiseReject(combPlain)) break;
+        if (themeKey === 'surrealism_expanded' && surrealismNoiseReject(combPlain)) break;
+        if (themeKey === 'bestiaries' && bestiariesHerbalsNoiseReject(combPlain)) break;
+        if (themeKey === 'monsters' && monstersNoiseReject(combPlain)) break;
         return true;
       }
     }
@@ -328,7 +391,7 @@ function passesMultiArchiveRelevance(w, themeKey, term, skipRelevance, bulkRecal
 }
 
 function rowCombinedText(w) {
-  return ((w.title || '') + ' ' + (w.description || '') + ' ' + (w.artist || '') + ' ' + (w.medium || '')).replace(/<[^>]*>/g, '');
+  return ((w.title || '') + ' ' + (w.description || '') + ' ' + (w.artist || '') + ' ' + (w.medium || '') + ' ' + (w.date || '')).replace(/<[^>]*>/g, '');
 }
 
 /**
@@ -355,6 +418,7 @@ class GlobalUrlDedup {
  * seen{} key prefixes (documented):
  *   _m_ / _a_     — Met / AIC counts per theme (never cleared)
  *   _c_           — per-source/theme cap (single-archive); cleared by clearSourceCaps()
+ *   _aggGlobal::  — total rows from Wikimedia/Flickr across all themes (multi-archive, both paths); cleared with clearSourceCaps()
  *   _cap_         — Kircher / Fludd repetition caps; cleared with clearSourceCaps()
  *   ar::          — artist cap (single-archive); cleared by clearArtistCaps()
  *   eu~title::    — Europeana normalized title dedup (multi-archive)
@@ -499,7 +563,54 @@ class BucketPool {
     Object.keys(seen).forEach(function(k) {
       if (k[0] === '_' && k[1] === 'c') delete seen[k];
       if (k.slice(0, 5) === '_cap_') delete seen[k];
+      if (k.slice(0, 13) === '_aggGlobal::') delete seen[k];
+      if (k === '_tpGlobal') delete seen[k];
     });
+  }
+
+  /**
+   * Wikimedia/Flickr return huge pages fast — per-theme caps still allow N themes × cap rows in one pool.
+   * Keep total Commons/Flickr rows well below old ceilings (~50+) so Discover stays museum-heavy and we
+   * stress Commons less (rate limits). Aligns with tighter assembler aggSlotCap*.
+   */
+  _aggregatorGlobalPoolCap(sourceLabel) {
+    if (!/wikimedia commons|flickr commons/i.test(String(sourceLabel))) return Infinity;
+    if (this._singleArchive) return Infinity;
+    var n = Math.max(1, this._count | 0);
+    var N = Math.max(1, this._selectedThemeCount | 0);
+    var c = Math.max(4, Math.ceil(n * 0.12));
+    if (this._sectionQuick && N >= 9) {
+      c = Math.min(c, Math.max(4, Math.ceil(n * 0.09)));
+    } else if (this._microFocus && N <= 2 && !this._singleArchive) {
+      c = Math.min(c, Math.max(5, Math.ceil(n * 0.14)));
+    }
+    return Math.min(22, Math.ceil(c * 1.12));
+  }
+
+  /**
+   * Te Papa returns large pages quickly; per-theme caps × many Pacific themes can flood the pool vs slower
+   * museums. Cap total Te Papa rows across all themes (same spirit as aggregator `_aggGlobal::*`).
+   */
+  _tePapaGlobalPoolCap(sourceLabel) {
+    if (!/te papa tongarewa/i.test(String(sourceLabel))) return Infinity;
+    if (this._singleArchive) return Infinity;
+    var n = Math.max(1, this._count | 0);
+    var N = Math.max(1, this._selectedThemeCount | 0);
+    var c = Math.min(40, Math.max(16, Math.ceil(n * 0.5)));
+    if (this._sectionQuick && N >= 9) {
+      c = Math.min(c, Math.max(14, Math.ceil(n * 0.32)));
+    }
+    return c;
+  }
+
+  /** Tighter per-theme cap for Te Papa when multi-archive `bucketCapPerSource` is widened (e.g. few-multi). */
+  _effectiveBucketCapForSource(w) {
+    var base = this._bucketCapPerSource;
+    if (!/te papa tongarewa/i.test(String(w.source || ''))) return base;
+    if (this._singleArchive) return base;
+    var n = Math.max(1, this._count | 0);
+    var tp = Math.max(6, Math.min(14, Math.ceil(n / 4)));
+    return Math.min(base, tp);
   }
 
   clearArtistCaps() {
@@ -635,6 +746,24 @@ class BucketPool {
         if ((seen[fkKir] || 0) >= maxKir) return 'cap_kircher';
         seen[fkKir] = (seen[fkKir] || 0) + 1;
       }
+      // Prevent "folio spam" from single multi-part objects swamping the grid (common on CMA).
+      // Example: dozens of separate folios from one Kammavacha manuscript.
+      if (themeKey === 'southeast_asian') {
+        try {
+          var srcLow = String(w.source || '').toLowerCase();
+          if (srcLow.indexOf('cleveland') !== -1 && /\bkammavacha\b/i.test(combKir)) {
+            var u = String(w.archiveUrl || w.sourceUrl || w.downloadUrl || '').toLowerCase();
+            var m = u.match(/clevelandart\.org\/art\/(\d+\.\d+)/);
+            var base = m && m[1] ? m[1] : '';
+            if (base) {
+              var fk = '_cap_cma_kammavacha_' + base;
+              var max = this._microFocus ? 2 : 4;
+              if ((seen[fk] || 0) >= max) return 'cap_cma_kammavacha';
+              seen[fk] = (seen[fk] || 0) + 1;
+            }
+          }
+        } catch (e) {}
+      }
       if (themeKey === 'hermetic') {
         var combFl = comb.toLowerCase();
         if (/\bfludd\b|utriusque\s+cosmi/i.test(combFl)) {
@@ -762,9 +891,37 @@ class BucketPool {
       }
 
       var dlFast = cleanUrl(imgUrl).toLowerCase();
-      if (BAD_URL_RE.test(dlFast)) {
+      if (badUrlBlocksPoolRow(dlFast)) {
         this._rejectBump(w, 'badUrl');
         return;
+      }
+
+      // Same caps as the single-archive branch: the multi-archive fast path used to skip them, so Commons/Flickr
+      // could ingest 100+ rows while museums stayed in single digits (high-recall aggregators starve diversity).
+      var stkMa = (w.source || '') + '::' + (themeKey || '');
+      var relaxMa = rf.relaxMultiFill;
+      var desperMa = rf.desperateMode;
+      var srcMa = String(w.source || '');
+      var aggCapMa = this._aggregatorGlobalPoolCap(srcMa);
+      if (aggCapMa < Infinity) {
+        var aggGkMa = '_aggGlobal::' + srcMa;
+        if ((seen[aggGkMa] || 0) >= aggCapMa) {
+          this._rejectBump(w, 'sourceCap');
+          return;
+        }
+      }
+      var tpCapMa = this._tePapaGlobalPoolCap(srcMa);
+      if (!this._singleArchive && tpCapMa < Infinity) {
+        if ((seen['_tpGlobal'] || 0) >= tpCapMa) {
+          this._rejectBump(w, 'sourceCap');
+          return;
+        }
+      }
+      if (!(relaxMa || this._bulkRecallMode || desperMa)) {
+        if ((seen['_c_' + stkMa] || 0) >= this._effectiveBucketCapForSource(w)) {
+          this._rejectBump(w, 'sourceCap');
+          return;
+        }
       }
 
       var urlKeyFast = imageUrlFingerprint(imgUrl);
@@ -798,7 +955,17 @@ class BucketPool {
       }
       seen[urlPoolKey] = true;
       if (iaDed) seen[iaPoolKey] = true;
-      // Multi-archive: track Met/AIC counts for diagnostics only — no per-source cap here (spread across many APIs).
+      if (!(relaxMa || this._bulkRecallMode || desperMa)) {
+        seen['_c_' + stkMa] = (seen['_c_' + stkMa] || 0) + 1;
+        if (tpCapMa < Infinity) {
+          seen['_tpGlobal'] = (seen['_tpGlobal'] || 0) + 1;
+        }
+      }
+      if (aggCapMa < Infinity) {
+        var aggIncMa = '_aggGlobal::' + srcMa;
+        seen[aggIncMa] = (seen[aggIncMa] || 0) + 1;
+      }
+      // Multi-archive: track Met/AIC counts for diagnostics only.
       if (w.source === 'Metropolitan Museum') seen['_m_' + themeKey] = (seen['_m_' + themeKey] || 0) + 1;
       if (w.source === 'Art Institute of Chicago') seen['_a_' + themeKey] = (seen['_a_' + themeKey] || 0) + 1;
       if (!buckets[w.source]) buckets[w.source] = [];
@@ -846,7 +1013,7 @@ class BucketPool {
     }
 
     var dlUrl = cleanUrl(w.downloadUrl || '').toLowerCase();
-    if (BAD_URL_RE.test(dlUrl)) {
+    if (badUrlBlocksPoolRow(dlUrl)) {
       this._rejectBump(w, 'badUrl');
       return;
     }
@@ -880,7 +1047,10 @@ class BucketPool {
 
     if (!(relaxMultiFill || this._bulkRecallMode || desperateMode) && !this._microFocus && w.artist && w.artist !== 'Unknown') {
       var ak = 'ar::' + (w.source || '').slice(0, 12) + '::' + (w.artist || '').slice(0, 40) + '::' + (themeKey || '');
-      var artistCap = Math.max(3, Math.ceil(this._count / 8));
+      // Arts & Crafts: V&A / Met often tag many works by the same designer; cap lower for variety.
+      var artistCap = (themeKey === 'arts_crafts')
+        ? Math.max(2, Math.ceil(this._count / 12))
+        : Math.max(3, Math.ceil(this._count / 8));
       if ((seen[ak] || 0) >= artistCap) {
         this._rejectBump(w, 'sourceCap');
         return;
@@ -889,12 +1059,35 @@ class BucketPool {
     }
 
     var stk = (w.source || '') + '::' + (themeKey || '');
+    var srcLabPool = String(w.source || '');
+    var aggCapPool = this._aggregatorGlobalPoolCap(srcLabPool);
+    if (!this._singleArchive && aggCapPool < Infinity) {
+      var aggGkPool = '_aggGlobal::' + srcLabPool;
+      if ((seen[aggGkPool] || 0) >= aggCapPool) {
+        this._rejectBump(w, 'sourceCap');
+        return;
+      }
+    }
+    var tpCapPool = this._tePapaGlobalPoolCap(srcLabPool);
+    if (!this._singleArchive && tpCapPool < Infinity) {
+      if ((seen['_tpGlobal'] || 0) >= tpCapPool) {
+        this._rejectBump(w, 'sourceCap');
+        return;
+      }
+    }
     if (!(relaxMultiFill || this._bulkRecallMode || desperateMode)) {
-      if ((seen['_c_' + stk] || 0) >= this._bucketCapPerSource) {
+      if ((seen['_c_' + stk] || 0) >= this._effectiveBucketCapForSource(w)) {
         this._rejectBump(w, 'sourceCap');
         return;
       }
       seen['_c_' + stk] = (seen['_c_' + stk] || 0) + 1;
+      if (tpCapPool < Infinity) {
+        seen['_tpGlobal'] = (seen['_tpGlobal'] || 0) + 1;
+      }
+    }
+    if (!this._singleArchive && aggCapPool < Infinity) {
+      var _aggKPool = '_aggGlobal::' + srcLabPool;
+      seen[_aggKPool] = (seen[_aggKPool] || 0) + 1;
     }
 
     if (w.source === 'Metropolitan Museum') seen['_m_' + themeKey] = (seen['_m_' + themeKey] || 0) + 1;

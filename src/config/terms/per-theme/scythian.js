@@ -1,7 +1,6 @@
 'use strict';
 /**
  * Search terms — theme key: scythian
- * Label: Scythian & Sarmatian
  * Edit this file, then: node build-themes.js
  */
 module.exports = [
@@ -155,54 +154,5 @@ module.exports = [
   "scythian beast",
   "scythian silver",
   "scythian",
-  "scythian sarmatian",
-  "scythian historical illustration",
-  "historical illustration scythian",
-  "scythian museum collection object",
-  "museum collection object scythian",
-  "scythian archaeological find",
-  "archaeological find scythian",
-  "scythian manuscript illumination",
-  "manuscript illumination scythian",
-  "scythian printed book illustration",
-  "printed book illustration scythian",
-  "scythian albumen photograph",
-  "albumen photograph scythian",
-  "scythian woodcut illustration",
-  "woodcut illustration scythian",
-  "scythian engraved plate",
-  "engraved plate scythian",
-  "scythian etching print",
-  "etching print scythian",
-  "scythian lithograph print",
-  "lithograph print scythian",
-  "scythian watercolour study",
-  "watercolour study scythian",
-  "scythian oil painting portrait",
-  "oil painting portrait scythian",
-  "scythian sculpture fragment",
-  "sculpture fragment scythian",
-  "scythian ceramic vessel",
-  "ceramic vessel scythian",
-  "scythian textile fragment",
-  "textile fragment scythian",
-  "scythian metalwork object",
-  "metalwork object scythian",
-  "scythian ivory carving",
-  "ivory carving scythian",
-  "scythian stone relief",
-  "stone relief scythian",
-  "scythian wall painting fragment",
-  "wall painting fragment scythian",
-  "scythian tomb painting",
-  "tomb painting scythian",
-  "scythian coin type",
-  "coin type scythian",
-  "scythian seal impression",
-  "seal impression scythian",
-  "scythian cartographic sheet",
-  "cartographic sheet scythian",
-  "scythian architectural drawing",
-  "architectural drawing scythian",
-  "scythian design drawing"
+  "scythian sarmatian"
 ];

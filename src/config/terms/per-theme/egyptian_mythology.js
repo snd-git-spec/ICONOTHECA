@@ -1,7 +1,6 @@
 'use strict';
 /**
  * Search terms — theme key: egyptian_mythology
- * Label: Egyptian Mythology
  * Edit this file, then: node build-themes.js
  */
 module.exports = [
@@ -182,27 +181,5 @@ module.exports = [
   "hathor goddess egypt",
   "seth egyptian god",
   "egyptian creation myth",
-  "nut sky goddess egypt",
-  "egyptian mythology historical illustration",
-  "historical illustration egyptian mythology",
-  "egyptian mythology museum collection object",
-  "museum collection object egyptian mythology",
-  "egyptian mythology archaeological find",
-  "archaeological find egyptian mythology",
-  "egyptian mythology manuscript illumination",
-  "manuscript illumination egyptian mythology",
-  "egyptian mythology printed book illustration",
-  "printed book illustration egyptian mythology",
-  "egyptian mythology albumen photograph",
-  "albumen photograph egyptian mythology",
-  "egyptian mythology woodcut illustration",
-  "woodcut illustration egyptian mythology",
-  "egyptian mythology engraved plate",
-  "engraved plate egyptian mythology",
-  "egyptian mythology etching print",
-  "etching print egyptian mythology",
-  "egyptian mythology lithograph print",
-  "lithograph print egyptian mythology",
-  "egyptian mythology watercolour study",
-  "watercolour study egyptian mythology"
+  "nut sky goddess egypt"
 ];

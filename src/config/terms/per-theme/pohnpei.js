@@ -16,5 +16,8 @@ module.exports = [
   "pohnpei stone figure",
   "pohnpei ethnographic photograph",
   "pohnpei ancient culture",
-  "micronesia pohnpei culture"
+  "micronesia pohnpei culture",
+  "sokehs ridge pohnpei historic",
+  "kolonia pohnpei historic photograph",
+  "pohnpei feast umw lapalap",
 ];

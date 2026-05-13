@@ -10,8 +10,13 @@ function buildRiskPolicy(cfg) {
     dryTier = 'patient';
   } else if (profile === 'ultra_focus_wide' || profile === 'micro_focus_wide') {
     dryTier = 'balanced';
-  } else if (profile === 'very_few_multi' || profile === 'few_multi_wide') {
-    dryTier = 'aggressive';
+  } else if (profile === 'very_few_multi') {
+    // N=3 × all archives: same few-multi pathology as few_multi_wide (Flickr-heavy grids if aggressive).
+    dryTier = 'balanced';
+  } else if (profile === 'few_multi_wide') {
+    // 4–8 themes × all archives: "aggressive" dry caps + hard skip starved slow museums while Flickr/Europeana
+    // filled the pool — grids looked single-source despite rich theme vocab.
+    dryTier = 'balanced';
   } else if (profile === 'section_quick') {
     dryTier = 'section_tight';
   } else if (profile === 'bulk_recall') {

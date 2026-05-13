@@ -12,6 +12,8 @@ const {
   universalWeakMetadataReject,
   occultRevivalClusterNoiseReject,
   faerieArtNoiseReject,
+  artsCraftsNoiseReject,
+  anatomyNoiseReject,
 } = require('../src/search/relevance/noise-guards');
 
 describe('relevance', () => {
@@ -289,6 +291,71 @@ describe('relevance', () => {
     );
   });
 
+  it('slavic: rejects Pontiac Firebird car photos and Cypriot Red Polished Ware false positives', () => {
+    assert.strictEqual(
+      slavicPreChristianNoiseReject('1967 Pontiac Firebird convertible Hamptons Wikimedia Commons'),
+      true
+    );
+    assert.strictEqual(
+      slavicPreChristianNoiseReject('Red Polished Ware Plank Figure Cypriot -200 J. Paul Getty Museum'),
+      true
+    );
+  });
+
+  it('slavic: rejects Proglas / Cyrillic missionary and Slavic composers portrait', () => {
+    assert.strictEqual(
+      slavicPreChristianNoiseReject('Proglas 269 alphabet of Cyril Glagolitic manuscript'),
+      true
+    );
+    assert.strictEqual(
+      slavicPreChristianNoiseReject('Repin Slavic Composers 1872'),
+      true
+    );
+  });
+
+  it('slavic: keeps Lotte Reiniger Firebird film title without car keywords', () => {
+    assert.strictEqual(
+      slavicPreChristianNoiseReject('The Firebird Lotte Reiniger 1930s Victoria and Albert Museum'),
+      false
+    );
+  });
+
+  it('slavic: rejects Rückert silverware, Yak+Bylina airport, Red Fairy Book pan-European plates', () => {
+    assert.strictEqual(
+      slavicPreChristianNoiseReject('Tea Caddy Feodor Rückert Russian enamel silver Cleveland'),
+      true
+    );
+    assert.strictEqual(
+      slavicPreChristianNoiseReject('Yakovlev Yak-40 Bylina AN1466205 Wikimedia'),
+      true
+    );
+    assert.strictEqual(
+      slavicPreChristianNoiseReject('Page 52 illustration The Red Fairy Book H J Ford'),
+      true
+    );
+    assert.strictEqual(
+      slavicPreChristianNoiseReject('The Mythology of All Races Vol 3 Celtic and Slavic MacCulloch'),
+      false
+    );
+  });
+
+  it('slavic: rejects Pskov Orthodox icon bulk, Polona concert ephemera, Tobias false positive', () => {
+    assert.strictEqual(
+      slavicPreChristianNoiseReject('Paraskeva with saints (Pskov, 16th c, GTG)'),
+      true
+    );
+    assert.strictEqual(
+      slavicPreChristianNoiseReject(
+        'Programme Corpus Christi Church Brixton Polona Polish Social Centre concert 1943'
+      ),
+      true
+    );
+    assert.strictEqual(
+      slavicPreChristianNoiseReject('Untitled Gert and Uwe Tobias Romanian born 2006 Princeton'),
+      true
+    );
+  });
+
   it('universal: rejects Portable Antiquities bulk find on esoteric theme', () => {
     assert.strictEqual(
       universalWeakMetadataReject('ROMAN BROOCH Unknown Portable Antiquities Scheme', 'hermetic'),
@@ -361,6 +428,67 @@ describe('relevance', () => {
   it('faerie_art noise: direct guard rejects carriage inventory without fairy signal', () => {
     assert.strictEqual(faerieArtNoiseReject('Landau #888 Brewster & Co. pen and ink'), true);
     assert.strictEqual(faerieArtNoiseReject('From Spenser Fairy Queen Turner Hodgetts'), false);
+  });
+
+  it('arts_crafts noise: rejects Luca della Robbia and Civil War / van Alsloot false positives', () => {
+    assert.strictEqual(artsCraftsNoiseReject('Madonna Luca della Robbia glazed terracotta Florence'), true);
+    assert.strictEqual(
+      artsCraftsNoiseReject('Camp at Cumberland Landing Alexander Gardner Union Army Civil War photograph'),
+      true
+    );
+    assert.strictEqual(artsCraftsNoiseReject('Denys van Alsloot Brussels Ommegang 1615 Senior Guilds'), true);
+  });
+
+  it('arts_crafts noise: keeps British Della Robbia pottery studio', () => {
+    assert.strictEqual(
+      artsCraftsNoiseReject('Della Robbia Pottery Birkenhead vase arts and crafts ceramic'),
+      false
+    );
+  });
+
+  it('arts_crafts: keeps William Morris style row', () => {
+    const w = {
+      title: 'Willow Bough wallpaper',
+      description: 'William Morris design Morris & Co. textile V&A',
+      artist: '',
+      medium: 'wallpaper',
+    };
+    assert.strictEqual(isRelevant(w, 'arts_crafts'), true);
+  });
+
+  it('botanical: rejects travel photo book matched only via loose anchor tokens', () => {
+    const w = {
+      title: 'Wharncliffe, Wortley, Photographically Illustrated by Theophilus Smith',
+      description: '',
+      artist: '',
+      medium: '',
+    };
+    assert.strictEqual(isRelevant(w, 'botanical'), false);
+  });
+
+  it('botanical: rejects Schongauer engraving without botanical subject', () => {
+    const w = {
+      title: 'The Flight into Egypt',
+      description: 'Engraving religious',
+      artist: 'Martin Schongauer',
+      medium: 'engraving',
+    };
+    assert.strictEqual(isRelevant(w, 'botanical'), false);
+  });
+
+  it('anatomy: rejects botanical Temple of Flora plate', () => {
+    const w = {
+      title: 'The American Cowslip, Plate 26',
+      description: 'Temple of Flora botanical illustration',
+      artist: 'Thomas Warner',
+      medium: 'print',
+    };
+    assert.strictEqual(isRelevant(w, 'anatomy'), false);
+  });
+
+  it('anatomy noise: rejects Astronomia celestial print', () => {
+    assert.strictEqual(anatomyNoiseReject('Astronomia Cleyn celestial chart'), true);
+    assert.strictEqual(anatomyNoiseReject('Vesalius anatomical plate skeleton'), false);
   });
 
   it('occult cluster noise: rejects Maya fringe mysticism and Shakespeare', () => {

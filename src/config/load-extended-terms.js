@@ -1,7 +1,7 @@
 'use strict';
 /**
  * Load extended terms: terms-extended.js (optional base) + terms/per-theme/*.js
- * + optional per-theme-json/*.json overrides (last wins).
+ * + optional per-theme-json/*.json (union-merged with prior terms, deduped).
  * Used by build-themes.js and scripts/split-extended-terms-per-theme.js.
  */
 const fs = require('fs');
@@ -87,7 +87,17 @@ function loadExtendedTerms(repoRoot, opts) {
       try {
         const parsed = JSON.parse(fs.readFileSync(jp, 'utf8'));
         if (Array.isArray(parsed)) {
-          EXTENDED_TERMS[jkey] = parsed.map(String);
+          const incoming = parsed.map(String);
+          const prior = EXTENDED_TERMS[jkey] || [];
+          const seen = new Set(prior.map((t) => String(t).trim().toLowerCase()).filter(Boolean));
+          const merged = prior.slice();
+          for (const t of incoming) {
+            const k = String(t).trim().toLowerCase();
+            if (!k || seen.has(k)) continue;
+            seen.add(k);
+            merged.push(String(t).trim());
+          }
+          EXTENDED_TERMS[jkey] = merged;
           jsonOverrides += 1;
         } else {
           warnings.push(`per-theme-json: skip ${jf} (not a JSON array)`);

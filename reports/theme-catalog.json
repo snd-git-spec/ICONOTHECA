@@ -1,0 +1,2984 @@
+[
+  {
+    "key": "abakua",
+    "label": "Abakuá Secret Society",
+    "group": "AFRICAN & DIASPORIC",
+    "section": ""
+  },
+  {
+    "key": "aboriginal",
+    "label": "Aboriginal & Pacific Islander",
+    "group": "PACIFIC & OCEANIA",
+    "section": ""
+  },
+  {
+    "key": "aboriginal_expanded",
+    "label": "Aboriginal",
+    "group": "PACIFIC & OCEANIA",
+    "section": ""
+  },
+  {
+    "key": "abstract_expressionism",
+    "label": "Abstract Expressionism",
+    "group": "ART HISTORICAL",
+    "section": ""
+  },
+  {
+    "key": "academic",
+    "label": "Academic Art",
+    "group": "ART HISTORICAL",
+    "section": ""
+  },
+  {
+    "key": "ad_reinhardt",
+    "label": "Ad Reinhardt",
+    "group": "ESOTERIC & OCCULT",
+    "section": ""
+  },
+  {
+    "key": "afam_vernacular",
+    "label": "African American Vernacular",
+    "group": "AFRICAN & DIASPORIC",
+    "section": ""
+  },
+  {
+    "key": "african_mythology",
+    "label": "African Mythology & Cosmology",
+    "group": "MYTHOLOGY & SYMBOLISM",
+    "section": ""
+  },
+  {
+    "key": "afro_brazilian",
+    "label": "Afro-Brazilian Traditions",
+    "group": "FOLK MAGIC & SHAMANISM",
+    "section": ""
+  },
+  {
+    "key": "agnes_martin_spiritual",
+    "label": "Agnes Martin Spiritual",
+    "group": "ESOTERIC & OCCULT",
+    "section": ""
+  },
+  {
+    "key": "alchemy",
+    "label": "Alchemy",
+    "group": "ESOTERIC & OCCULT",
+    "section": ""
+  },
+  {
+    "key": "alchemy_byzantine",
+    "label": "Byzantine Alchemy",
+    "group": "ESOTERIC & OCCULT",
+    "section": ""
+  },
+  {
+    "key": "alchemy_chinese",
+    "label": "Chinese Alchemy",
+    "group": "ESOTERIC & OCCULT",
+    "section": ""
+  },
+  {
+    "key": "alchemy_indian",
+    "label": "Indian Alchemy",
+    "group": "ESOTERIC & OCCULT",
+    "section": ""
+  },
+  {
+    "key": "alchemy_islamic",
+    "label": "Islamic Alchemy",
+    "group": "ESOTERIC & OCCULT",
+    "section": ""
+  },
+  {
+    "key": "alchemy_women",
+    "label": "Women Alchemists",
+    "group": "ESOTERIC & OCCULT",
+    "section": ""
+  },
+  {
+    "key": "alchemy_world",
+    "label": "Alchemy Across Cultures",
+    "group": "ESOTERIC & OCCULT",
+    "section": ""
+  },
+  {
+    "key": "alevi",
+    "label": "Alevi & Bektashi Art",
+    "group": "EASTERN RELIGIONS",
+    "section": ""
+  },
+  {
+    "key": "allegory",
+    "label": "Allegory & Personification",
+    "group": "MYTHOLOGY & SYMBOLISM",
+    "section": ""
+  },
+  {
+    "key": "amazonian",
+    "label": "Amazonian & Tropical Forest",
+    "group": "INDIGENOUS AMERICAS",
+    "section": ""
+  },
+  {
+    "key": "amazonian_expanded",
+    "label": "Amazonian",
+    "group": "INDIGENOUS AMERICAS",
+    "section": ""
+  },
+  {
+    "key": "anatomy",
+    "label": "Anatomical & Medical",
+    "group": "NATURAL & SCIENTIFIC",
+    "section": ""
+  },
+  {
+    "key": "ancestral_pueblo",
+    "label": "Ancestral Pueblo",
+    "group": "INDIGENOUS AMERICAS",
+    "section": ""
+  },
+  {
+    "key": "ancient_egypt",
+    "label": "Ancient Egyptian",
+    "group": "ANCIENT & CLASSICAL",
+    "section": ""
+  },
+  {
+    "key": "ancient_greek",
+    "label": "Greek & Hellenistic",
+    "group": "ANCIENT & CLASSICAL",
+    "section": ""
+  },
+  {
+    "key": "ancient_roman",
+    "label": "Roman Classical",
+    "group": "ANCIENT & CLASSICAL",
+    "section": ""
+  },
+  {
+    "key": "andalusian_moorish",
+    "label": "Andalusian & Moorish Art",
+    "group": "WORLD RELIGIONS & SPIRITUAL TRADITIONS",
+    "section": ""
+  },
+  {
+    "key": "andean",
+    "label": "Andean Civilisations",
+    "group": "INDIGENOUS AMERICAS",
+    "section": ""
+  },
+  {
+    "key": "andean_expanded",
+    "label": "Andean",
+    "group": "INDIGENOUS AMERICAS",
+    "section": ""
+  },
+  {
+    "key": "andean_folk_catholicism",
+    "label": "Andean Folk Catholicism",
+    "group": "ESOTERIC & OCCULT",
+    "section": ""
+  },
+  {
+    "key": "animals_in_art",
+    "label": "Animals in Art",
+    "group": "RECURRING FORMS",
+    "section": ""
+  },
+  {
+    "key": "animation",
+    "label": "Animation Art",
+    "group": "RITUAL & EPHEMERA",
+    "section": ""
+  },
+  {
+    "key": "anthroposophy",
+    "label": "Anthroposophy",
+    "group": "ESOTERIC & OCCULT",
+    "section": ""
+  },
+  {
+    "key": "anthroposophy_expanded",
+    "label": "Anthroposophy",
+    "group": "ESOTERIC & OCCULT",
+    "section": ""
+  },
+  {
+    "key": "apocalypse",
+    "label": "Apocalypse & Prophecy",
+    "group": "MANUSCRIPTS & BOOKS",
+    "section": ""
+  },
+  {
+    "key": "apocalypse_eschatology",
+    "label": "Apocalypse & Eschatology",
+    "group": "MYTHOLOGY & SYMBOLISM",
+    "section": ""
+  },
+  {
+    "key": "appalachian_folk",
+    "label": "Appalachian Folk Magic",
+    "group": "ESOTERIC & OCCULT",
+    "section": ""
+  },
+  {
+    "key": "aquatint_expanded",
+    "label": "Aquatint",
+    "group": "PRINTS & GRAPHICS",
+    "section": ""
+  },
+  {
+    "key": "arara",
+    "label": "Arará Tradition",
+    "group": "AFRICAN & DIASPORIC",
+    "section": ""
+  },
+  {
+    "key": "architectural_drawing",
+    "label": "Architectural Drawing & Design",
+    "group": "ARCHITECTURE & DECORATIVE ARTS",
+    "section": ""
+  },
+  {
+    "key": "armenian_expanded",
+    "label": "Armenian Art",
+    "group": "ABRAHAMIC RELIGIONS",
+    "section": ""
+  },
+  {
+    "key": "art_deco",
+    "label": "Art Deco",
+    "group": "ART HISTORICAL",
+    "section": ""
+  },
+  {
+    "key": "art_nouveau",
+    "label": "Art Nouveau & Jugendstil",
+    "group": "ART HISTORICAL",
+    "section": ""
+  },
+  {
+    "key": "art_nouveau_architecture",
+    "label": "Art Nouveau Architecture",
+    "group": "ARCHITECTURE & DECORATIVE ARTS",
+    "section": ""
+  },
+  {
+    "key": "arte_povera",
+    "label": "Arte Povera",
+    "group": "ART HISTORICAL",
+    "section": ""
+  },
+  {
+    "key": "arts_crafts",
+    "label": "Arts & Crafts Movement",
+    "group": "ART HISTORICAL",
+    "section": ""
+  },
+  {
+    "key": "asante_akan",
+    "label": "Asante & Akan Art",
+    "group": "AFRICAN & DIASPORIC",
+    "section": ""
+  },
+  {
+    "key": "astrology",
+    "label": "Astrology & Astronomical Art",
+    "group": "ESOTERIC & OCCULT",
+    "section": ""
+  },
+  {
+    "key": "astrology_electional",
+    "label": "Electional Astrology",
+    "group": "ESOTERIC & OCCULT",
+    "section": ""
+  },
+  {
+    "key": "astrology_horary",
+    "label": "Horary Astrology",
+    "group": "ESOTERIC & OCCULT",
+    "section": ""
+  },
+  {
+    "key": "astrology_indian",
+    "label": "Indian Astrology Jyotisha",
+    "group": "ESOTERIC & OCCULT",
+    "section": ""
+  },
+  {
+    "key": "astrology_medical",
+    "label": "Medical Astrology",
+    "group": "ESOTERIC & OCCULT",
+    "section": ""
+  },
+  {
+    "key": "astrology_mundane",
+    "label": "Mundane Astrology",
+    "group": "ESOTERIC & OCCULT",
+    "section": ""
+  },
+  {
+    "key": "astrology_tibetan",
+    "label": "Tibetan Astrology",
+    "group": "ESOTERIC & OCCULT",
+    "section": ""
+  },
+  {
+    "key": "asuka",
+    "label": "Asuka",
+    "group": "ASIAN CIVILISATIONS",
+    "section": ""
+  },
+  {
+    "key": "austral_islands",
+    "label": "Austral Islands",
+    "group": "PACIFIC & OCEANIA",
+    "section": ""
+  },
+  {
+    "key": "aztec_codices_expanded",
+    "label": "Aztec Codices",
+    "group": "MANUSCRIPTS & BOOKS",
+    "section": ""
+  },
+  {
+    "key": "bactrian",
+    "label": "Bactrian",
+    "group": "ASIAN CIVILISATIONS",
+    "section": ""
+  },
+  {
+    "key": "baekje",
+    "label": "Baekje",
+    "group": "ASIAN CIVILISATIONS",
+    "section": ""
+  },
+  {
+    "key": "balinese_lontar",
+    "label": "Balinese Lontar",
+    "group": "MANUSCRIPTS & BOOKS",
+    "section": ""
+  },
+  {
+    "key": "balkan_folk_magic",
+    "label": "Balkan Folk Magic",
+    "group": "ESOTERIC & OCCULT",
+    "section": ""
+  },
+  {
+    "key": "ballet_design",
+    "label": "Ballet Design",
+    "group": "RITUAL & EPHEMERA",
+    "section": ""
+  },
+  {
+    "key": "bangwa",
+    "label": "Bangwa",
+    "group": "AFRICAN & DIASPORIC",
+    "section": ""
+  },
+  {
+    "key": "barnett_newman",
+    "label": "Barnett Newman Spiritual",
+    "group": "ESOTERIC & OCCULT",
+    "section": ""
+  },
+  {
+    "key": "baroque_expanded",
+    "label": "Baroque",
+    "group": "ART HISTORICAL",
+    "section": ""
+  },
+  {
+    "key": "batuque",
+    "label": "Batuque Brazil",
+    "group": "AFRICAN & DIASPORIC",
+    "section": ""
+  },
+  {
+    "key": "bauhaus",
+    "label": "Bauhaus",
+    "group": "ART HISTORICAL",
+    "section": ""
+  },
+  {
+    "key": "benin_kingdom",
+    "label": "Benin Kingdom Art",
+    "group": "AFRICAN & DIASPORIC",
+    "section": ""
+  },
+  {
+    "key": "bestiaries",
+    "label": "Bestiaries & Herbals",
+    "group": "MANUSCRIPTS & BOOKS",
+    "section": ""
+  },
+  {
+    "key": "blake_series",
+    "label": "Blake Print Series",
+    "group": "PRINTS & GRAPHICS",
+    "section": ""
+  },
+  {
+    "key": "bon_expanded",
+    "label": "Bon",
+    "group": "EASTERN RELIGIONS",
+    "section": ""
+  },
+  {
+    "key": "botanical",
+    "label": "Botanical Illustration",
+    "group": "NATURAL & SCIENTIFIC",
+    "section": ""
+  },
+  {
+    "key": "brazilian_candomble_expanded",
+    "label": "Brazilian Candomblé",
+    "group": "ESOTERIC & OCCULT",
+    "section": ""
+  },
+  {
+    "key": "brazilian_modernism",
+    "label": "Brazilian Modernism",
+    "group": "ART HISTORICAL",
+    "section": ""
+  },
+  {
+    "key": "brazilian_quimbanda",
+    "label": "Brazilian Quimbanda",
+    "group": "ESOTERIC & OCCULT",
+    "section": ""
+  },
+  {
+    "key": "brazilian_umbanda",
+    "label": "Brazilian Umbanda",
+    "group": "ESOTERIC & OCCULT",
+    "section": ""
+  },
+  {
+    "key": "buddhist",
+    "label": "Buddhist Art & Manuscript",
+    "group": "EASTERN RELIGIONS",
+    "section": ""
+  },
+  {
+    "key": "buddhist_expanded",
+    "label": "Buddhist Art",
+    "group": "EASTERN RELIGIONS",
+    "section": ""
+  },
+  {
+    "key": "bura",
+    "label": "Bura Culture",
+    "group": "AFRICAN & DIASPORIC",
+    "section": ""
+  },
+  {
+    "key": "burmese_parabaik_expanded",
+    "label": "Burmese Parabaik",
+    "group": "MANUSCRIPTS & BOOKS",
+    "section": ""
+  },
+  {
+    "key": "byzantine",
+    "label": "Byzantine & Orthodox Sacred",
+    "group": "ABRAHAMIC RELIGIONS",
+    "section": ""
+  },
+  {
+    "key": "calima",
+    "label": "Calima",
+    "group": "INDIGENOUS AMERICAS",
+    "section": ""
+  },
+  {
+    "key": "callot_series",
+    "label": "Callot Print Series",
+    "group": "PRINTS & GRAPHICS",
+    "section": ""
+  },
+  {
+    "key": "cambodian_palm_leaf",
+    "label": "Cambodian Palm Leaf Manuscripts",
+    "group": "MANUSCRIPTS & BOOKS",
+    "section": ""
+  },
+  {
+    "key": "canseliet",
+    "label": "Canseliet",
+    "group": "ESOTERIC & OCCULT",
+    "section": ""
+  },
+  {
+    "key": "cao_dai",
+    "label": "Cao Dai",
+    "group": "EASTERN RELIGIONS",
+    "section": ""
+  },
+  {
+    "key": "caribbean_spirit",
+    "label": "Caribbean & Diaspora Spirit Traditions",
+    "group": "FOLK MAGIC & SHAMANISM",
+    "section": ""
+  },
+  {
+    "key": "caroline_islands",
+    "label": "Caroline Islands",
+    "group": "PACIFIC & OCEANIA",
+    "section": ""
+  },
+  {
+    "key": "celtic",
+    "label": "Celtic & Gaulish",
+    "group": "ANCIENT & CLASSICAL",
+    "section": ""
+  },
+  {
+    "key": "celtic_mythology",
+    "label": "Celtic & Arthurian Legend",
+    "group": "MYTHOLOGY & SYMBOLISM",
+    "section": ""
+  },
+  {
+    "key": "central_african",
+    "label": "Central & Southern African",
+    "group": "AFRICAN & DIASPORIC",
+    "section": ""
+  },
+  {
+    "key": "central_african_expanded",
+    "label": "Central African",
+    "group": "AFRICAN & DIASPORIC",
+    "section": ""
+  },
+  {
+    "key": "central_asian",
+    "label": "Central Asian & Gandharan",
+    "group": "ASIAN CIVILISATIONS",
+    "section": ""
+  },
+  {
+    "key": "ceramics_pottery",
+    "label": "Ceramics, Pottery & Earthenware",
+    "group": "ARCHITECTURE & DECORATIVE ARTS",
+    "section": ""
+  },
+  {
+    "key": "ceremonial",
+    "label": "Ceremonial Magic & Ritual",
+    "group": "ESOTERIC & OCCULT",
+    "section": ""
+  },
+  {
+    "key": "ceremonial_expanded",
+    "label": "Ceremonial Magic",
+    "group": "ESOTERIC & OCCULT",
+    "section": ""
+  },
+  {
+    "key": "chamorro_expanded",
+    "label": "Chamorro",
+    "group": "PACIFIC & OCEANIA",
+    "section": ""
+  },
+  {
+    "key": "champa",
+    "label": "Champa Kingdom",
+    "group": "ASIAN CIVILISATIONS",
+    "section": ""
+  },
+  {
+    "key": "chancay",
+    "label": "Chancay",
+    "group": "INDIGENOUS AMERICAS",
+    "section": ""
+  },
+  {
+    "key": "chaos_magic",
+    "label": "Chaos Magic",
+    "group": "ESOTERIC & OCCULT",
+    "section": ""
+  },
+  {
+    "key": "childrens_book_illustration",
+    "label": "Victorian & Edwardian Children's Books",
+    "group": "CARICATURE, SATIRE & ILLUSTRATION",
+    "section": ""
+  },
+  {
+    "key": "chinchorro",
+    "label": "Chinchorro",
+    "group": "INDIGENOUS AMERICAS",
+    "section": ""
+  },
+  {
+    "key": "chinese",
+    "label": "Chinese Sacred & Taoist",
+    "group": "ASIAN CIVILISATIONS",
+    "section": ""
+  },
+  {
+    "key": "chinese_buddhist",
+    "label": "Chinese Buddhist Manuscripts",
+    "group": "MANUSCRIPTS & BOOKS",
+    "section": ""
+  },
+  {
+    "key": "chinese_mythology",
+    "label": "Chinese Mythology & Legend",
+    "group": "MYTHOLOGY & SYMBOLISM",
+    "section": ""
+  },
+  {
+    "key": "chivalric",
+    "label": "Chivalric Romance & Arthurian",
+    "group": "MANUSCRIPTS & BOOKS",
+    "section": ""
+  },
+  {
+    "key": "chorrera",
+    "label": "Chorrera",
+    "group": "INDIGENOUS AMERICAS",
+    "section": ""
+  },
+  {
+    "key": "church_of_satan",
+    "label": "Church of Satan",
+    "group": "ESOTERIC & OCCULT",
+    "section": ""
+  },
+  {
+    "key": "ciboney",
+    "label": "Ciboney",
+    "group": "INDIGENOUS AMERICAS",
+    "section": ""
+  },
+  {
+    "key": "collotype",
+    "label": "Collotype",
+    "group": "PRINTS & GRAPHICS",
+    "section": ""
+  },
+  {
+    "key": "colonial_imagery",
+    "label": "Colonial & Imperial Imagery",
+    "group": "TRAVEL & EXPLORATION",
+    "section": ""
+  },
+  {
+    "key": "color_field",
+    "label": "Color Field Art",
+    "group": "ART HISTORICAL",
+    "section": ""
+  },
+  {
+    "key": "conceptual_art",
+    "label": "Conceptual Art",
+    "group": "ART HISTORICAL",
+    "section": ""
+  },
+  {
+    "key": "constructivism",
+    "label": "Constructivism",
+    "group": "ART HISTORICAL",
+    "section": ""
+  },
+  {
+    "key": "cook_islands",
+    "label": "Cook Islands",
+    "group": "PACIFIC & OCEANIA",
+    "section": ""
+  },
+  {
+    "key": "coptic_expanded",
+    "label": "Coptic Art",
+    "group": "ABRAHAMIC RELIGIONS",
+    "section": ""
+  },
+  {
+    "key": "coronation_ceremony",
+    "label": "Coronation Ceremony",
+    "group": "RITUAL & EPHEMERA",
+    "section": ""
+  },
+  {
+    "key": "cosmological_diagrams",
+    "label": "Cosmological Diagrams & World Maps",
+    "group": "MYTHOLOGY & SYMBOLISM",
+    "section": ""
+  },
+  {
+    "key": "cuban_santeria_expanded",
+    "label": "Cuban Santería",
+    "group": "ESOTERIC & OCCULT",
+    "section": ""
+  },
+  {
+    "key": "cubism",
+    "label": "Cubism",
+    "group": "ART HISTORICAL",
+    "section": ""
+  },
+  {
+    "key": "czech_symbolism",
+    "label": "Czech Symbolism",
+    "group": "ART HISTORICAL",
+    "section": ""
+  },
+  {
+    "key": "dada",
+    "label": "Dada Art",
+    "group": "ART HISTORICAL",
+    "section": ""
+  },
+  {
+    "key": "daguerreotype",
+    "label": "Daguerreotype & Early Photography",
+    "group": "PHOTOGRAPHY",
+    "section": ""
+  },
+  {
+    "key": "dai_viet",
+    "label": "Dai Viet & Vietnam",
+    "group": "ASIAN CIVILISATIONS",
+    "section": ""
+  },
+  {
+    "key": "de_stijl",
+    "label": "De Stijl",
+    "group": "ART HISTORICAL",
+    "section": ""
+  },
+  {
+    "key": "demonology",
+    "label": "Demonology & Angelology",
+    "group": "ESOTERIC & OCCULT",
+    "section": ""
+  },
+  {
+    "key": "demonology_black_pullet",
+    "label": "Black Pullet",
+    "group": "ESOTERIC & OCCULT",
+    "section": ""
+  },
+  {
+    "key": "demonology_grand_grimoire",
+    "label": "Grand Grimoire",
+    "group": "ESOTERIC & OCCULT",
+    "section": ""
+  },
+  {
+    "key": "demonology_grimorium_verum",
+    "label": "Grimorium Verum",
+    "group": "ESOTERIC & OCCULT",
+    "section": ""
+  },
+  {
+    "key": "demonology_red_dragon",
+    "label": "Red Dragon",
+    "group": "ESOTERIC & OCCULT",
+    "section": ""
+  },
+  {
+    "key": "demonology_san_cipriano",
+    "label": "San Cipriano Grimoire",
+    "group": "ESOTERIC & OCCULT",
+    "section": ""
+  },
+  {
+    "key": "dental_illustration",
+    "label": "Dental Illustration",
+    "group": "NATURAL & SCIENTIFIC",
+    "section": ""
+  },
+  {
+    "key": "diaguita",
+    "label": "Diaguita",
+    "group": "INDIGENOUS AMERICAS",
+    "section": ""
+  },
+  {
+    "key": "diaspora",
+    "label": "African Diaspora & Vodou",
+    "group": "AFRICAN & DIASPORIC",
+    "section": ""
+  },
+  {
+    "key": "digital_art",
+    "label": "Digital Art",
+    "group": "ART HISTORICAL",
+    "section": ""
+  },
+  {
+    "key": "discordian",
+    "label": "Discordianism",
+    "group": "ESOTERIC & OCCULT",
+    "section": ""
+  },
+  {
+    "key": "divination",
+    "label": "Divination & Tarot",
+    "group": "ESOTERIC & OCCULT",
+    "section": ""
+  },
+  {
+    "key": "djenne",
+    "label": "Djenne-Djenno",
+    "group": "AFRICAN & DIASPORIC",
+    "section": ""
+  },
+  {
+    "key": "documentary_photography",
+    "label": "Documentary Photography",
+    "group": "PHOTOGRAPHY",
+    "section": ""
+  },
+  {
+    "key": "dragon_serpent",
+    "label": "Dragons, Serpents & Beasts",
+    "group": "MYTHOLOGY & SYMBOLISM",
+    "section": ""
+  },
+  {
+    "key": "druze",
+    "label": "Druze",
+    "group": "EASTERN RELIGIONS",
+    "section": ""
+  },
+  {
+    "key": "durer_passion",
+    "label": "Dürer Passion Series",
+    "group": "PRINTS & GRAPHICS",
+    "section": ""
+  },
+  {
+    "key": "dutch_golden_age",
+    "label": "Dutch Golden Age Painting",
+    "group": "PORTRAITURE, LANDSCAPE & GENRE",
+    "section": ""
+  },
+  {
+    "key": "early_cinema",
+    "label": "Early Cinema & Silent Film",
+    "group": "RITUAL & EPHEMERA",
+    "section": ""
+  },
+  {
+    "key": "early_japanese",
+    "label": "Early Japanese Art (Kofun–Nara)",
+    "group": "ASIAN CIVILISATIONS",
+    "section": ""
+  },
+  {
+    "key": "early_renaissance",
+    "label": "Early Renaissance",
+    "group": "ART HISTORICAL",
+    "section": ""
+  },
+  {
+    "key": "edo",
+    "label": "Edo",
+    "group": "ASIAN CIVILISATIONS",
+    "section": ""
+  },
+  {
+    "key": "egyptian_mythology",
+    "label": "Egyptian Mythology",
+    "group": "MYTHOLOGY & SYMBOLISM",
+    "section": ""
+  },
+  {
+    "key": "eliphas_levi_expanded",
+    "label": "Eliphas Levi",
+    "group": "ESOTERIC & OCCULT",
+    "section": ""
+  },
+  {
+    "key": "emblem",
+    "label": "Emblem Books & Devices",
+    "group": "PRINTS & GRAPHICS",
+    "section": ""
+  },
+  {
+    "key": "emma_kunz",
+    "label": "Emma Kunz",
+    "group": "ESOTERIC & OCCULT",
+    "section": ""
+  },
+  {
+    "key": "engraving",
+    "label": "Master Prints & Engravings",
+    "group": "PRINTS & GRAPHICS",
+    "section": ""
+  },
+  {
+    "key": "enochian",
+    "label": "Enochian Magic",
+    "group": "ESOTERIC & OCCULT",
+    "section": ""
+  },
+  {
+    "key": "ensor_series",
+    "label": "Ensor Print Series",
+    "group": "PRINTS & GRAPHICS",
+    "section": ""
+  },
+  {
+    "key": "entomology_expanded",
+    "label": "Entomology",
+    "group": "NATURAL & SCIENTIFIC",
+    "section": ""
+  },
+  {
+    "key": "ephemera",
+    "label": "Broadsides, Almanacs & Ephemera",
+    "group": "RITUAL & EPHEMERA",
+    "section": ""
+  },
+  {
+    "key": "epidemiological_illustration",
+    "label": "Epidemiological Illustration",
+    "group": "NATURAL & SCIENTIFIC",
+    "section": ""
+  },
+  {
+    "key": "etching_revival",
+    "label": "Etching Revival",
+    "group": "PRINTS & GRAPHICS",
+    "section": ""
+  },
+  {
+    "key": "ethiopian_expanded",
+    "label": "Ethiopian Art",
+    "group": "ABRAHAMIC RELIGIONS",
+    "section": ""
+  },
+  {
+    "key": "ethnographic_illustration",
+    "label": "Ethnographic Illustration",
+    "group": "TRAVEL & EXPLORATION",
+    "section": ""
+  },
+  {
+    "key": "ethnographic_photography",
+    "label": "Ethnographic Photography",
+    "group": "PHOTOGRAPHY",
+    "section": ""
+  },
+  {
+    "key": "etruscan",
+    "label": "Etruscan & Italic",
+    "group": "ANCIENT & CLASSICAL",
+    "section": ""
+  },
+  {
+    "key": "eurasian_steppe",
+    "label": "Eurasian Steppe Cultures",
+    "group": "ANCIENT & CLASSICAL",
+    "section": ""
+  },
+  {
+    "key": "european_folk_magic",
+    "label": "European Folk Magic & Witchcraft",
+    "group": "FOLK MAGIC & SHAMANISM",
+    "section": ""
+  },
+  {
+    "key": "evola",
+    "label": "Evola",
+    "group": "ESOTERIC & OCCULT",
+    "section": ""
+  },
+  {
+    "key": "experimental_film",
+    "label": "Experimental Film",
+    "group": "RITUAL & EPHEMERA",
+    "section": ""
+  },
+  {
+    "key": "expressionism",
+    "label": "Expressionist Art",
+    "group": "ART HISTORICAL",
+    "section": ""
+  },
+  {
+    "key": "faerie_art",
+    "label": "Fairy & Faerie Art",
+    "group": "MYTHOLOGY & SYMBOLISM",
+    "section": ""
+  },
+  {
+    "key": "fairy_tale_illustration",
+    "label": "Fairy Tale & Folk Tale Illustration",
+    "group": "CARICATURE, SATIRE & ILLUSTRATION",
+    "section": ""
+  },
+  {
+    "key": "fauvism",
+    "label": "Fauvism",
+    "group": "ART HISTORICAL",
+    "section": ""
+  },
+  {
+    "key": "festival_design",
+    "label": "Festival Design",
+    "group": "RITUAL & EPHEMERA",
+    "section": ""
+  },
+  {
+    "key": "fijian",
+    "label": "Fijian Art",
+    "group": "PACIFIC & OCEANIA",
+    "section": ""
+  },
+  {
+    "key": "filipino_baybayin",
+    "label": "Filipino Baybayin Manuscripts",
+    "group": "MANUSCRIPTS & BOOKS",
+    "section": ""
+  },
+  {
+    "key": "filipino_folk_catholicism",
+    "label": "Filipino Folk Catholicism",
+    "group": "ESOTERIC & OCCULT",
+    "section": ""
+  },
+  {
+    "key": "finnish_folk_magic_expanded",
+    "label": "Finnish Folk Magic",
+    "group": "ESOTERIC & OCCULT",
+    "section": ""
+  },
+  {
+    "key": "fireworks_display",
+    "label": "Fireworks Display",
+    "group": "RITUAL & EPHEMERA",
+    "section": ""
+  },
+  {
+    "key": "flaxman_series",
+    "label": "Flaxman Outline Series",
+    "group": "PRINTS & GRAPHICS",
+    "section": ""
+  },
+  {
+    "key": "flemish_baroque",
+    "label": "Flemish Baroque Painting",
+    "group": "PORTRAITURE, LANDSCAPE & GENRE",
+    "section": ""
+  },
+  {
+    "key": "fluxus",
+    "label": "Fluxus Art",
+    "group": "ART HISTORICAL",
+    "section": ""
+  },
+  {
+    "key": "forensic_illustration",
+    "label": "Forensic Illustration",
+    "group": "NATURAL & SCIENTIFIC",
+    "section": ""
+  },
+  {
+    "key": "freemasonry",
+    "label": "Freemasonry & Fraternal Orders",
+    "group": "ESOTERIC & OCCULT",
+    "section": ""
+  },
+  {
+    "key": "fremont",
+    "label": "Fremont",
+    "group": "INDIGENOUS AMERICAS",
+    "section": ""
+  },
+  {
+    "key": "fulcanelli",
+    "label": "Fulcanelli",
+    "group": "ESOTERIC & OCCULT",
+    "section": ""
+  },
+  {
+    "key": "funeral_decoration",
+    "label": "Funeral Decoration",
+    "group": "RITUAL & EPHEMERA",
+    "section": ""
+  },
+  {
+    "key": "funerary",
+    "label": "Funerary & Death Ritual Art",
+    "group": "RITUAL & EPHEMERA",
+    "section": ""
+  },
+  {
+    "key": "futurism",
+    "label": "Futurism",
+    "group": "ART HISTORICAL",
+    "section": ""
+  },
+  {
+    "key": "gaga",
+    "label": "Gaga Dominican",
+    "group": "AFRICAN & DIASPORIC",
+    "section": ""
+  },
+  {
+    "key": "gambier_islands",
+    "label": "Gambier Islands",
+    "group": "PACIFIC & OCEANIA",
+    "section": ""
+  },
+  {
+    "key": "games_sports",
+    "label": "Games & Sports",
+    "group": "RECURRING FORMS",
+    "section": ""
+  },
+  {
+    "key": "garden_illustration",
+    "label": "Garden Design & Illustration",
+    "group": "PORTRAITURE, LANDSCAPE & GENRE",
+    "section": ""
+  },
+  {
+    "key": "gaya",
+    "label": "Gaya Confederacy",
+    "group": "ASIAN CIVILISATIONS",
+    "section": ""
+  },
+  {
+    "key": "genre_painting",
+    "label": "Genre Painting & Everyday Life",
+    "group": "ART HISTORICAL",
+    "section": ""
+  },
+  {
+    "key": "gnostic",
+    "label": "Gnosticism & Mystery Cults",
+    "group": "ESOTERIC & OCCULT",
+    "section": ""
+  },
+  {
+    "key": "goguryeo",
+    "label": "Goguryeo",
+    "group": "ASIAN CIVILISATIONS",
+    "section": ""
+  },
+  {
+    "key": "golden_dawn_expanded",
+    "label": "Golden Dawn",
+    "group": "ESOTERIC & OCCULT",
+    "section": ""
+  },
+  {
+    "key": "golden_horde",
+    "label": "Golden Horde",
+    "group": "ANCIENT & CLASSICAL",
+    "section": ""
+  },
+  {
+    "key": "gothic_expanded",
+    "label": "Gothic",
+    "group": "ABRAHAMIC RELIGIONS",
+    "section": ""
+  },
+  {
+    "key": "goya_series_expanded",
+    "label": "Goya Print Series",
+    "group": "PRINTS & GRAPHICS",
+    "section": ""
+  },
+  {
+    "key": "great_goddess",
+    "label": "Great Goddess & Mother Deity",
+    "group": "MYTHOLOGY & SYMBOLISM",
+    "section": ""
+  },
+  {
+    "key": "greco_bactrian",
+    "label": "Greco-Bactrian",
+    "group": "ANCIENT & CLASSICAL",
+    "section": ""
+  },
+  {
+    "key": "greek_folk_magic",
+    "label": "Greek Folk Magic",
+    "group": "ESOTERIC & OCCULT",
+    "section": ""
+  },
+  {
+    "key": "grimoires",
+    "label": "Grimoires & Magical Texts",
+    "group": "ESOTERIC & OCCULT",
+    "section": ""
+  },
+  {
+    "key": "group_of_seven",
+    "label": "Group of Seven",
+    "group": "ART HISTORICAL",
+    "section": ""
+  },
+  {
+    "key": "guarani",
+    "label": "Guarani",
+    "group": "INDIGENOUS AMERICAS",
+    "section": ""
+  },
+  {
+    "key": "guatemalan_costumbre",
+    "label": "Guatemalan Costumbre",
+    "group": "ESOTERIC & OCCULT",
+    "section": ""
+  },
+  {
+    "key": "guenon",
+    "label": "Guénon",
+    "group": "ESOTERIC & OCCULT",
+    "section": ""
+  },
+  {
+    "key": "gullah_gullah",
+    "label": "Gullah Geechee",
+    "group": "ESOTERIC & OCCULT",
+    "section": ""
+  },
+  {
+    "key": "haggadah",
+    "label": "Haggadah Traditions",
+    "group": "MANUSCRIPTS & BOOKS",
+    "section": ""
+  },
+  {
+    "key": "haitian_vodou_expanded",
+    "label": "Haitian Vodou",
+    "group": "ESOTERIC & OCCULT",
+    "section": ""
+  },
+  {
+    "key": "hawaiian_expanded",
+    "label": "Hawaiian",
+    "group": "PACIFIC & OCEANIA",
+    "section": ""
+  },
+  {
+    "key": "hebrew_manuscripts",
+    "label": "Hebrew Sacred Manuscripts",
+    "group": "MANUSCRIPTS & BOOKS",
+    "section": ""
+  },
+  {
+    "key": "heian",
+    "label": "Heian",
+    "group": "ASIAN CIVILISATIONS",
+    "section": ""
+  },
+  {
+    "key": "heidelberg",
+    "label": "Heidelberg School",
+    "group": "ART HISTORICAL",
+    "section": ""
+  },
+  {
+    "key": "heraldry",
+    "label": "Heraldry & Armorial",
+    "group": "MYTHOLOGY & SYMBOLISM",
+    "section": ""
+  },
+  {
+    "key": "hermetic",
+    "label": "Hermeticism",
+    "group": "ESOTERIC & OCCULT",
+    "section": ""
+  },
+  {
+    "key": "hero_journey",
+    "label": "Hero Myths & Heroic Labours",
+    "group": "MYTHOLOGY & SYMBOLISM",
+    "section": ""
+  },
+  {
+    "key": "herpetology",
+    "label": "Reptile & Amphibian Illustration",
+    "group": "NATURAL & SCIENTIFIC",
+    "section": ""
+  },
+  {
+    "key": "high_renaissance",
+    "label": "High Renaissance",
+    "group": "ART HISTORICAL",
+    "section": ""
+  },
+  {
+    "key": "hilma_af_klint",
+    "label": "Hilma af Klint",
+    "group": "ESOTERIC & OCCULT",
+    "section": ""
+  },
+  {
+    "key": "himalayan",
+    "label": "Himalayan & Tibetan Buddhist",
+    "group": "ASIAN CIVILISATIONS",
+    "section": ""
+  },
+  {
+    "key": "hindu",
+    "label": "Hindu Art & Iconography",
+    "group": "EASTERN RELIGIONS",
+    "section": ""
+  },
+  {
+    "key": "hindu_expanded",
+    "label": "Hindu Art",
+    "group": "EASTERN RELIGIONS",
+    "section": ""
+  },
+  {
+    "key": "hindu_mythology",
+    "label": "Hindu Mythology & Epic",
+    "group": "MYTHOLOGY & SYMBOLISM",
+    "section": ""
+  },
+  {
+    "key": "historical_fashion",
+    "label": "Historical Fashion Plates",
+    "group": "FASHION & COSTUME",
+    "section": ""
+  },
+  {
+    "key": "historical_portraiture",
+    "label": "Historical Portraiture",
+    "group": "PORTRAITURE, LANDSCAPE & GENRE",
+    "section": ""
+  },
+  {
+    "key": "hogarth_series",
+    "label": "Hogarth Print Series",
+    "group": "PRINTS & GRAPHICS",
+    "section": ""
+  },
+  {
+    "key": "hohokam",
+    "label": "Hohokam",
+    "group": "INDIGENOUS AMERICAS",
+    "section": ""
+  },
+  {
+    "key": "hungarian_folk_magic",
+    "label": "Hungarian Folk Magic",
+    "group": "ESOTERIC & OCCULT",
+    "section": ""
+  },
+  {
+    "key": "hungarian_symbolism",
+    "label": "Hungarian Symbolism",
+    "group": "ART HISTORICAL",
+    "section": ""
+  },
+  {
+    "key": "hunnic",
+    "label": "Hunnic Empire",
+    "group": "ANCIENT & CLASSICAL",
+    "section": ""
+  },
+  {
+    "key": "ichthyology",
+    "label": "Fish Illustration",
+    "group": "NATURAL & SCIENTIFIC",
+    "section": ""
+  },
+  {
+    "key": "iconography",
+    "label": "Iconography & Symbolic Imagery",
+    "group": "MYTHOLOGY & SYMBOLISM",
+    "section": ""
+  },
+  {
+    "key": "igbo_ukwu",
+    "label": "Igbo-Ukwu",
+    "group": "AFRICAN & DIASPORIC",
+    "section": ""
+  },
+  {
+    "key": "impressionism",
+    "label": "Impressionism",
+    "group": "ART HISTORICAL",
+    "section": ""
+  },
+  {
+    "key": "indo_greek",
+    "label": "Indo-Greek",
+    "group": "ANCIENT & CLASSICAL",
+    "section": ""
+  },
+  {
+    "key": "installation_art",
+    "label": "Installation Art",
+    "group": "ART HISTORICAL",
+    "section": ""
+  },
+  {
+    "key": "insular",
+    "label": "Insular Art",
+    "group": "ABRAHAMIC RELIGIONS",
+    "section": ""
+  },
+  {
+    "key": "international_gothic",
+    "label": "International Gothic",
+    "group": "ABRAHAMIC RELIGIONS",
+    "section": ""
+  },
+  {
+    "key": "islamic",
+    "label": "Islamic Art & Manuscript",
+    "group": "EASTERN RELIGIONS",
+    "section": ""
+  },
+  {
+    "key": "islamic_architecture",
+    "label": "Islamic Architecture",
+    "group": "ARCHITECTURE & DECORATIVE ARTS",
+    "section": ""
+  },
+  {
+    "key": "islamic_expanded",
+    "label": "Islamic Art",
+    "group": "EASTERN RELIGIONS",
+    "section": ""
+  },
+  {
+    "key": "jain",
+    "label": "Jain Art & Manuscripts",
+    "group": "EASTERN RELIGIONS",
+    "section": ""
+  },
+  {
+    "key": "jain_expanded",
+    "label": "Jain Art",
+    "group": "EASTERN RELIGIONS",
+    "section": ""
+  },
+  {
+    "key": "japanese",
+    "label": "Japanese Woodblock & Art",
+    "group": "ASIAN CIVILISATIONS",
+    "section": ""
+  },
+  {
+    "key": "japanese_mythology",
+    "label": "Japanese Mythology & Yōkai",
+    "group": "MYTHOLOGY & SYMBOLISM",
+    "section": ""
+  },
+  {
+    "key": "japanese_nara_ehon",
+    "label": "Japanese Nara Ehon",
+    "group": "MANUSCRIPTS & BOOKS",
+    "section": ""
+  },
+  {
+    "key": "javanese",
+    "label": "Javanese Classical",
+    "group": "ASIAN CIVILISATIONS",
+    "section": ""
+  },
+  {
+    "key": "javanese_lontar",
+    "label": "Javanese Lontar",
+    "group": "MANUSCRIPTS & BOOKS",
+    "section": ""
+  },
+  {
+    "key": "jewish",
+    "label": "Jewish & Hebrew Manuscripts",
+    "group": "ABRAHAMIC RELIGIONS",
+    "section": ""
+  },
+  {
+    "key": "jurchen",
+    "label": "Jurchen Jin",
+    "group": "ASIAN CIVILISATIONS",
+    "section": ""
+  },
+  {
+    "key": "kabbalah",
+    "label": "Kabbalah & Jewish Mysticism",
+    "group": "ABRAHAMIC RELIGIONS",
+    "section": ""
+  },
+  {
+    "key": "kamakura",
+    "label": "Kamakura",
+    "group": "ASIAN CIVILISATIONS",
+    "section": ""
+  },
+  {
+    "key": "ketubah",
+    "label": "Ketubah Traditions",
+    "group": "MANUSCRIPTS & BOOKS",
+    "section": ""
+  },
+  {
+    "key": "khazar",
+    "label": "Khazar Khanate",
+    "group": "ANCIENT & CLASSICAL",
+    "section": ""
+  },
+  {
+    "key": "khitai",
+    "label": "Khitai Liao",
+    "group": "ASIAN CIVILISATIONS",
+    "section": ""
+  },
+  {
+    "key": "khmer",
+    "label": "Khmer",
+    "group": "ASIAN CIVILISATIONS",
+    "section": ""
+  },
+  {
+    "key": "khotanese",
+    "label": "Khotanese",
+    "group": "ASIAN CIVILISATIONS",
+    "section": ""
+  },
+  {
+    "key": "kiribati",
+    "label": "Kiribati",
+    "group": "PACIFIC & OCEANIA",
+    "section": ""
+  },
+  {
+    "key": "kish",
+    "label": "Kish Civilization",
+    "group": "AFRICAN & DIASPORIC",
+    "section": ""
+  },
+  {
+    "key": "klinger_series",
+    "label": "Klinger Print Series",
+    "group": "PRINTS & GRAPHICS",
+    "section": ""
+  },
+  {
+    "key": "kofun",
+    "label": "Kofun",
+    "group": "ASIAN CIVILISATIONS",
+    "section": ""
+  },
+  {
+    "key": "kollwitz_series",
+    "label": "Kollwitz Print Series",
+    "group": "PRINTS & GRAPHICS",
+    "section": ""
+  },
+  {
+    "key": "koma",
+    "label": "Koma Culture",
+    "group": "AFRICAN & DIASPORIC",
+    "section": ""
+  },
+  {
+    "key": "kongo_kingdom",
+    "label": "Kongo Kingdom Art",
+    "group": "AFRICAN & DIASPORIC",
+    "section": ""
+  },
+  {
+    "key": "korean",
+    "label": "Korean Art & Buddhism",
+    "group": "ASIAN CIVILISATIONS",
+    "section": ""
+  },
+  {
+    "key": "korean_buddhist_expanded",
+    "label": "Korean Buddhist Manuscripts",
+    "group": "MANUSCRIPTS & BOOKS",
+    "section": ""
+  },
+  {
+    "key": "kosrae",
+    "label": "Kosrae",
+    "group": "PACIFIC & OCEANIA",
+    "section": ""
+  },
+  {
+    "key": "kushan",
+    "label": "Kushan Empire",
+    "group": "ANCIENT & CLASSICAL",
+    "section": ""
+  },
+  {
+    "key": "labyrinth_symbolism",
+    "label": "Labyrinth & Maze",
+    "group": "MYTHOLOGY & SYMBOLISM",
+    "section": ""
+  },
+  {
+    "key": "land_art",
+    "label": "Land Art",
+    "group": "ART HISTORICAL",
+    "section": ""
+  },
+  {
+    "key": "landscape_painting",
+    "label": "Landscape Painting",
+    "group": "PORTRAITURE, LANDSCAPE & GENRE",
+    "section": ""
+  },
+  {
+    "key": "lao",
+    "label": "Lao Manuscript Art",
+    "group": "ASIAN CIVILISATIONS",
+    "section": ""
+  },
+  {
+    "key": "lao_manuscript_expanded",
+    "label": "Lao Manuscript",
+    "group": "MANUSCRIPTS & BOOKS",
+    "section": ""
+  },
+  {
+    "key": "lapita",
+    "label": "Lapita",
+    "group": "PACIFIC & OCEANIA",
+    "section": ""
+  },
+  {
+    "key": "latin_american_folk_magic",
+    "label": "Latin American Folk Magic",
+    "group": "FOLK MAGIC & SHAMANISM",
+    "section": ""
+  },
+  {
+    "key": "linocut",
+    "label": "Linocut",
+    "group": "PRINTS & GRAPHICS",
+    "section": ""
+  },
+  {
+    "key": "lithography",
+    "label": "Lithography & Chromolithography",
+    "group": "PRINTS & GRAPHICS",
+    "section": ""
+  },
+  {
+    "key": "louisiana_voodoo_expanded",
+    "label": "Louisiana Voodoo",
+    "group": "ESOTERIC & OCCULT",
+    "section": ""
+  },
+  {
+    "key": "love_courtship",
+    "label": "Love & Courtship",
+    "group": "RECURRING FORMS",
+    "section": ""
+  },
+  {
+    "key": "lydenburg",
+    "label": "Lydenburg",
+    "group": "AFRICAN & DIASPORIC",
+    "section": ""
+  },
+  {
+    "key": "lydian",
+    "label": "Lydian",
+    "group": "ANCIENT & CLASSICAL",
+    "section": ""
+  },
+  {
+    "key": "machalilla",
+    "label": "Machalilla",
+    "group": "INDIGENOUS AMERICAS",
+    "section": ""
+  },
+  {
+    "key": "mamluk_art",
+    "label": "Mamluk Art & Manuscripts",
+    "group": "WORLD RELIGIONS & SPIRITUAL TRADITIONS",
+    "section": ""
+  },
+  {
+    "key": "mandaean",
+    "label": "Mandaean Art",
+    "group": "ABRAHAMIC RELIGIONS",
+    "section": ""
+  },
+  {
+    "key": "manichaean_expanded",
+    "label": "Manichaean",
+    "group": "EASTERN RELIGIONS",
+    "section": ""
+  },
+  {
+    "key": "mannerism",
+    "label": "Mannerism",
+    "group": "ART HISTORICAL",
+    "section": ""
+  },
+  {
+    "key": "manuscripts",
+    "label": "Illuminated Manuscripts",
+    "group": "MANUSCRIPTS & BOOKS",
+    "section": ""
+  },
+  {
+    "key": "maori_expanded",
+    "label": "Maori",
+    "group": "PACIFIC & OCEANIA",
+    "section": ""
+  },
+  {
+    "key": "maps",
+    "label": "Antique Maps & Cartography",
+    "group": "NATURAL & SCIENTIFIC",
+    "section": ""
+  },
+  {
+    "key": "mapuche",
+    "label": "Mapuche",
+    "group": "INDIGENOUS AMERICAS",
+    "section": ""
+  },
+  {
+    "key": "mapungubwe",
+    "label": "Mapungubwe",
+    "group": "AFRICAN & DIASPORIC",
+    "section": ""
+  },
+  {
+    "key": "marine_biology",
+    "label": "Marine Biology Illustration",
+    "group": "NATURAL & SCIENTIFIC",
+    "section": ""
+  },
+  {
+    "key": "mark_rothko_spiritual",
+    "label": "Mark Rothko Spiritual",
+    "group": "ESOTERIC & OCCULT",
+    "section": ""
+  },
+  {
+    "key": "marquesas_expanded",
+    "label": "Marquesas",
+    "group": "PACIFIC & OCEANIA",
+    "section": ""
+  },
+  {
+    "key": "marshall_islands",
+    "label": "Marshall Islands",
+    "group": "PACIFIC & OCEANIA",
+    "section": ""
+  },
+  {
+    "key": "martinism",
+    "label": "Martinism",
+    "group": "ESOTERIC & OCCULT",
+    "section": ""
+  },
+  {
+    "key": "maya_codices_expanded",
+    "label": "Maya Codices",
+    "group": "MANUSCRIPTS & BOOKS",
+    "section": ""
+  },
+  {
+    "key": "medieval",
+    "label": "Western Medieval & Gothic",
+    "group": "ABRAHAMIC RELIGIONS",
+    "section": ""
+  },
+  {
+    "key": "medieval_military",
+    "label": "Medieval Military & Tournament",
+    "group": "WAR & MILITARY ART",
+    "section": ""
+  },
+  {
+    "key": "megillah",
+    "label": "Megillah Manuscripts",
+    "group": "MANUSCRIPTS & BOOKS",
+    "section": ""
+  },
+  {
+    "key": "melanesian",
+    "label": "Melanesian Art",
+    "group": "PACIFIC & OCEANIA",
+    "section": ""
+  },
+  {
+    "key": "melanesian_expanded",
+    "label": "Melanesian",
+    "group": "PACIFIC & OCEANIA",
+    "section": ""
+  },
+  {
+    "key": "mesoamerican",
+    "label": "Mesoamerican Civilisations",
+    "group": "INDIGENOUS AMERICAS",
+    "section": ""
+  },
+  {
+    "key": "mesoamerican_codices_expanded",
+    "label": "Mesoamerican Codices",
+    "group": "MANUSCRIPTS & BOOKS",
+    "section": ""
+  },
+  {
+    "key": "mesoamerican_expanded",
+    "label": "Mesoamerican",
+    "group": "INDIGENOUS AMERICAS",
+    "section": ""
+  },
+  {
+    "key": "mesoamerican_mythology",
+    "label": "Mesoamerican Mythology",
+    "group": "MYTHOLOGY & SYMBOLISM",
+    "section": ""
+  },
+  {
+    "key": "mesopotamian",
+    "label": "Mesopotamian & Near Eastern",
+    "group": "ANCIENT & CLASSICAL",
+    "section": ""
+  },
+  {
+    "key": "mesopotamian_mythology",
+    "label": "Mesopotamian Mythology",
+    "group": "MYTHOLOGY & SYMBOLISM",
+    "section": ""
+  },
+  {
+    "key": "metalwork_goldsmithing",
+    "label": "Metalwork & Goldsmithing",
+    "group": "ARCHITECTURE & DECORATIVE ARTS",
+    "section": ""
+  },
+  {
+    "key": "mexican_curanderismo",
+    "label": "Mexican Curanderismo",
+    "group": "ESOTERIC & OCCULT",
+    "section": ""
+  },
+  {
+    "key": "mexican_muralism",
+    "label": "Mexican Muralism",
+    "group": "ART HISTORICAL",
+    "section": ""
+  },
+  {
+    "key": "mezzotint_expanded",
+    "label": "Mezzotint",
+    "group": "PRINTS & GRAPHICS",
+    "section": ""
+  },
+  {
+    "key": "micronesian",
+    "label": "Micronesian Art",
+    "group": "PACIFIC & OCEANIA",
+    "section": ""
+  },
+  {
+    "key": "migration_period",
+    "label": "Migration Period Art",
+    "group": "ABRAHAMIC RELIGIONS",
+    "section": ""
+  },
+  {
+    "key": "mina",
+    "label": "Tambor de Mina",
+    "group": "AFRICAN & DIASPORIC",
+    "section": ""
+  },
+  {
+    "key": "miniature_portrait",
+    "label": "Portrait Miniature",
+    "group": "PORTRAITURE, LANDSCAPE & GENRE",
+    "section": ""
+  },
+  {
+    "key": "minimalism",
+    "label": "Minimalist Art",
+    "group": "ART HISTORICAL",
+    "section": ""
+  },
+  {
+    "key": "minoan",
+    "label": "Minoan & Mycenaean",
+    "group": "ANCIENT & CLASSICAL",
+    "section": ""
+  },
+  {
+    "key": "mishneh_torah",
+    "label": "Mishneh Torah Manuscripts",
+    "group": "MANUSCRIPTS & BOOKS",
+    "section": ""
+  },
+  {
+    "key": "mixtec_codices_expanded",
+    "label": "Mixtec Codices",
+    "group": "MANUSCRIPTS & BOOKS",
+    "section": ""
+  },
+  {
+    "key": "mogollon",
+    "label": "Mogollon",
+    "group": "INDIGENOUS AMERICAS",
+    "section": ""
+  },
+  {
+    "key": "momoyama",
+    "label": "Momoyama",
+    "group": "ASIAN CIVILISATIONS",
+    "section": ""
+  },
+  {
+    "key": "mongolian_buddhist",
+    "label": "Mongolian Buddhist Manuscripts",
+    "group": "MANUSCRIPTS & BOOKS",
+    "section": ""
+  },
+  {
+    "key": "mongolian_shamanism",
+    "label": "Mongolian Shamanism",
+    "group": "ESOTERIC & OCCULT",
+    "section": ""
+  },
+  {
+    "key": "monotype",
+    "label": "Monotype",
+    "group": "PRINTS & GRAPHICS",
+    "section": ""
+  },
+  {
+    "key": "monsters",
+    "label": "Monsters, Mythical Beasts & Creatures",
+    "group": "MYTHOLOGY & SYMBOLISM",
+    "section": ""
+  },
+  {
+    "key": "moriori",
+    "label": "Moriori",
+    "group": "PACIFIC & OCEANIA",
+    "section": ""
+  },
+  {
+    "key": "mormon",
+    "label": "Mormon Art",
+    "group": "EASTERN RELIGIONS",
+    "section": ""
+  },
+  {
+    "key": "mughal",
+    "label": "Mughal & Indian Miniature",
+    "group": "ASIAN CIVILISATIONS",
+    "section": ""
+  },
+  {
+    "key": "munch_series",
+    "label": "Munch Print Series",
+    "group": "PRINTS & GRAPHICS",
+    "section": ""
+  },
+  {
+    "key": "muromachi",
+    "label": "Muromachi",
+    "group": "ASIAN CIVILISATIONS",
+    "section": ""
+  },
+  {
+    "key": "musical_instruments",
+    "label": "Musical Instruments",
+    "group": "RECURRING FORMS",
+    "section": ""
+  },
+  {
+    "key": "mythology",
+    "label": "Classical Mythology",
+    "group": "MYTHOLOGY & SYMBOLISM",
+    "section": ""
+  },
+  {
+    "key": "nabataean",
+    "label": "Nabataean",
+    "group": "ANCIENT & CLASSICAL",
+    "section": ""
+  },
+  {
+    "key": "nanzhao",
+    "label": "Nanzhao & Dali",
+    "group": "ASIAN CIVILISATIONS",
+    "section": ""
+  },
+  {
+    "key": "napoleonic_art",
+    "label": "Napoleonic & 18th Century Warfare",
+    "group": "WAR & MILITARY ART",
+    "section": ""
+  },
+  {
+    "key": "nara",
+    "label": "Nara",
+    "group": "ASIAN CIVILISATIONS",
+    "section": ""
+  },
+  {
+    "key": "natural_magic",
+    "label": "Natural Magic & Paracelsian",
+    "group": "ESOTERIC & OCCULT",
+    "section": ""
+  },
+  {
+    "key": "neoclassicism",
+    "label": "Neoclassical Art",
+    "group": "ART HISTORICAL",
+    "section": ""
+  },
+  {
+    "key": "niue",
+    "label": "Niue Art",
+    "group": "PACIFIC & OCEANIA",
+    "section": ""
+  },
+  {
+    "key": "norse",
+    "label": "Norse & Viking",
+    "group": "ANCIENT & CLASSICAL",
+    "section": ""
+  },
+  {
+    "key": "norse_mythology",
+    "label": "Norse & Germanic Mythology",
+    "group": "MYTHOLOGY & SYMBOLISM",
+    "section": ""
+  },
+  {
+    "key": "north_american",
+    "label": "North American Indigenous",
+    "group": "INDIGENOUS AMERICAS",
+    "section": ""
+  },
+  {
+    "key": "north_american_expanded",
+    "label": "North American",
+    "group": "INDIGENOUS AMERICAS",
+    "section": ""
+  },
+  {
+    "key": "north_american_folk_magic",
+    "label": "North American Folk Magic",
+    "group": "FOLK MAGIC & SHAMANISM",
+    "section": ""
+  },
+  {
+    "key": "nubian",
+    "label": "Nubian & Ethiopian",
+    "group": "AFRICAN & DIASPORIC",
+    "section": ""
+  },
+  {
+    "key": "omoloko",
+    "label": "Omoloko Brazil",
+    "group": "AFRICAN & DIASPORIC",
+    "section": ""
+  },
+  {
+    "key": "opera_design",
+    "label": "Opera Design",
+    "group": "RITUAL & EPHEMERA",
+    "section": ""
+  },
+  {
+    "key": "orientalism",
+    "label": "Orientalist Art",
+    "group": "ART HISTORICAL",
+    "section": ""
+  },
+  {
+    "key": "orientalist_art",
+    "label": "Orientalist Art & Photography",
+    "group": "TRAVEL & EXPLORATION",
+    "section": ""
+  },
+  {
+    "key": "ornithology_expanded",
+    "label": "Ornithology",
+    "group": "NATURAL & SCIENTIFIC",
+    "section": ""
+  },
+  {
+    "key": "oto",
+    "label": "Ordo Templi Orientis",
+    "group": "ESOTERIC & OCCULT",
+    "section": ""
+  },
+  {
+    "key": "ottoman_art",
+    "label": "Ottoman Art & Architecture",
+    "group": "WORLD RELIGIONS & SPIRITUAL TRADITIONS",
+    "section": ""
+  },
+  {
+    "key": "ottonian",
+    "label": "Ottonian Art",
+    "group": "ABRAHAMIC RELIGIONS",
+    "section": ""
+  },
+  {
+    "key": "ozark_folk",
+    "label": "Ozark Folk Magic",
+    "group": "ESOTERIC & OCCULT",
+    "section": ""
+  },
+  {
+    "key": "palauan_expanded",
+    "label": "Palauan",
+    "group": "PACIFIC & OCEANIA",
+    "section": ""
+  },
+  {
+    "key": "paleontology_expanded",
+    "label": "Paleontology",
+    "group": "NATURAL & SCIENTIFIC",
+    "section": ""
+  },
+  {
+    "key": "palo",
+    "label": "Palo Mayombe",
+    "group": "AFRICAN & DIASPORIC",
+    "section": ""
+  },
+  {
+    "key": "papus_expanded",
+    "label": "Papus",
+    "group": "ESOTERIC & OCCULT",
+    "section": ""
+  },
+  {
+    "key": "paradise_garden",
+    "label": "Gardens of Paradise & Eden",
+    "group": "MYTHOLOGY & SYMBOLISM",
+    "section": ""
+  },
+  {
+    "key": "parthian",
+    "label": "Parthian",
+    "group": "ANCIENT & CLASSICAL",
+    "section": ""
+  },
+  {
+    "key": "patayan",
+    "label": "Patayan",
+    "group": "INDIGENOUS AMERICAS",
+    "section": ""
+  },
+  {
+    "key": "pecheneg",
+    "label": "Pecheneg & Cuman",
+    "group": "ANCIENT & CLASSICAL",
+    "section": ""
+  },
+  {
+    "key": "pennsylvania_dutch",
+    "label": "Pennsylvania Dutch Folk Magic",
+    "group": "ESOTERIC & OCCULT",
+    "section": ""
+  },
+  {
+    "key": "performance_art",
+    "label": "Performance Art",
+    "group": "ART HISTORICAL",
+    "section": ""
+  },
+  {
+    "key": "performance_documentation",
+    "label": "Performance & Ritual Documentation",
+    "group": "RITUAL & EPHEMERA",
+    "section": ""
+  },
+  {
+    "key": "persian",
+    "label": "Persian & Zoroastrian",
+    "group": "ANCIENT & CLASSICAL",
+    "section": ""
+  },
+  {
+    "key": "peruvian_curanderismo",
+    "label": "Peruvian Curanderismo",
+    "group": "ESOTERIC & OCCULT",
+    "section": ""
+  },
+  {
+    "key": "pharmaceutical_illustration",
+    "label": "Pharmaceutical Illustration",
+    "group": "NATURAL & SCIENTIFIC",
+    "section": ""
+  },
+  {
+    "key": "photo_etching",
+    "label": "Photo-Etching",
+    "group": "PRINTS & GRAPHICS",
+    "section": ""
+  },
+  {
+    "key": "photomontage",
+    "label": "Photomontage & Experimental Photography",
+    "group": "PHOTOGRAPHY",
+    "section": ""
+  },
+  {
+    "key": "phrygian",
+    "label": "Phrygian",
+    "group": "ANCIENT & CLASSICAL",
+    "section": ""
+  },
+  {
+    "key": "pictorialist_photography",
+    "label": "Pictorialist Photography",
+    "group": "PHOTOGRAPHY",
+    "section": ""
+  },
+  {
+    "key": "piranesi_series",
+    "label": "Piranesi Print Series",
+    "group": "PRINTS & GRAPHICS",
+    "section": ""
+  },
+  {
+    "key": "pohnpei",
+    "label": "Pohnpei",
+    "group": "PACIFIC & OCEANIA",
+    "section": ""
+  },
+  {
+    "key": "polish_symbolism",
+    "label": "Polish Symbolism",
+    "group": "ART HISTORICAL",
+    "section": ""
+  },
+  {
+    "key": "political_caricature",
+    "label": "Political Caricature & Satire",
+    "group": "CARICATURE, SATIRE & ILLUSTRATION",
+    "section": ""
+  },
+  {
+    "key": "polynesian",
+    "label": "Polynesian & Pacific",
+    "group": "PACIFIC & OCEANIA",
+    "section": ""
+  },
+  {
+    "key": "polynesian_expanded",
+    "label": "Polynesian",
+    "group": "PACIFIC & OCEANIA",
+    "section": ""
+  },
+  {
+    "key": "pop_art",
+    "label": "Pop Art",
+    "group": "ART HISTORICAL",
+    "section": ""
+  },
+  {
+    "key": "post_impressionism",
+    "label": "Post-Impressionism",
+    "group": "ART HISTORICAL",
+    "section": ""
+  },
+  {
+    "key": "postmodernism",
+    "label": "Postmodernism",
+    "group": "ART HISTORICAL",
+    "section": ""
+  },
+  {
+    "key": "prehistoric",
+    "label": "Prehistoric & Cave Art",
+    "group": "ART HISTORICAL",
+    "section": ""
+  },
+  {
+    "key": "printmaking_techniques",
+    "label": "Historic Printmaking Techniques",
+    "group": "PRINTS & GRAPHICS",
+    "section": ""
+  },
+  {
+    "key": "processional_arts",
+    "label": "Processional Arts",
+    "group": "RITUAL & EPHEMERA",
+    "section": ""
+  },
+  {
+    "key": "psychiatric_illustration",
+    "label": "Psychiatric Illustration",
+    "group": "NATURAL & SCIENTIFIC",
+    "section": ""
+  },
+  {
+    "key": "quimbaya",
+    "label": "Quimbaya",
+    "group": "INDIGENOUS AMERICAS",
+    "section": ""
+  },
+  {
+    "key": "rapa_nui_expanded",
+    "label": "Rapa Nui",
+    "group": "PACIFIC & OCEANIA",
+    "section": ""
+  },
+  {
+    "key": "rastafari",
+    "label": "Rastafarian Art",
+    "group": "EASTERN RELIGIONS",
+    "section": ""
+  },
+  {
+    "key": "realism",
+    "label": "Realist Art",
+    "group": "ART HISTORICAL",
+    "section": ""
+  },
+  {
+    "key": "rembrandt_series",
+    "label": "Rembrandt Print Series",
+    "group": "PRINTS & GRAPHICS",
+    "section": ""
+  },
+  {
+    "key": "ritual",
+    "label": "Ritual, Sacrifice & Ceremony",
+    "group": "RITUAL & EPHEMERA",
+    "section": ""
+  },
+  {
+    "key": "rococo",
+    "label": "Rococo Art",
+    "group": "ART HISTORICAL",
+    "section": ""
+  },
+  {
+    "key": "romanesque_expanded",
+    "label": "Romanesque",
+    "group": "ABRAHAMIC RELIGIONS",
+    "section": ""
+  },
+  {
+    "key": "romanian_folk_magic",
+    "label": "Romanian Folk Magic",
+    "group": "ESOTERIC & OCCULT",
+    "section": ""
+  },
+  {
+    "key": "romanian_modernism",
+    "label": "Romanian Modernism",
+    "group": "ART HISTORICAL",
+    "section": ""
+  },
+  {
+    "key": "romantic",
+    "label": "Romantic & Sublime",
+    "group": "ART HISTORICAL",
+    "section": ""
+  },
+  {
+    "key": "rosicrucian",
+    "label": "Rosicrucian",
+    "group": "ESOTERIC & OCCULT",
+    "section": ""
+  },
+  {
+    "key": "royal_portraiture",
+    "label": "Royal & Aristocratic Portraiture",
+    "group": "PORTRAITURE, LANDSCAPE & GENRE",
+    "section": ""
+  },
+  {
+    "key": "saami_shamanism_expanded",
+    "label": "Saami Shamanism",
+    "group": "ESOTERIC & OCCULT",
+    "section": ""
+  },
+  {
+    "key": "sabean",
+    "label": "Sabean & Himyarite",
+    "group": "ANCIENT & CLASSICAL",
+    "section": ""
+  },
+  {
+    "key": "sacred_geometry",
+    "label": "Sacred Geometry & Number",
+    "group": "MYTHOLOGY & SYMBOLISM",
+    "section": ""
+  },
+  {
+    "key": "safavid_art",
+    "label": "Safavid & Persian Miniature",
+    "group": "WORLD RELIGIONS & SPIRITUAL TRADITIONS",
+    "section": ""
+  },
+  {
+    "key": "saints",
+    "label": "Saints, Angels & Martyrs",
+    "group": "MYTHOLOGY & SYMBOLISM",
+    "section": ""
+  },
+  {
+    "key": "samaritan",
+    "label": "Samaritan Art",
+    "group": "ABRAHAMIC RELIGIONS",
+    "section": ""
+  },
+  {
+    "key": "san_agustin",
+    "label": "San Agustin",
+    "group": "INDIGENOUS AMERICAS",
+    "section": ""
+  },
+  {
+    "key": "sao",
+    "label": "Sao Civilization",
+    "group": "AFRICAN & DIASPORIC",
+    "section": ""
+  },
+  {
+    "key": "sarmatian",
+    "label": "Sarmatian",
+    "group": "ANCIENT & CLASSICAL",
+    "section": ""
+  },
+  {
+    "key": "scandinavian_symbolism",
+    "label": "Scandinavian Symbolism",
+    "group": "ART HISTORICAL",
+    "section": ""
+  },
+  {
+    "key": "screen_printing",
+    "label": "Screen Printing",
+    "group": "PRINTS & GRAPHICS",
+    "section": ""
+  },
+  {
+    "key": "scythian",
+    "label": "Scythian & Sarmatian",
+    "group": "ANCIENT & CLASSICAL",
+    "section": ""
+  },
+  {
+    "key": "sefer_raziel",
+    "label": "Sefer Raziel",
+    "group": "MANUSCRIPTS & BOOKS",
+    "section": ""
+  },
+  {
+    "key": "sefer_yetzirah",
+    "label": "Sefer Yetzirah",
+    "group": "MANUSCRIPTS & BOOKS",
+    "section": ""
+  },
+  {
+    "key": "seven_deadly_sins",
+    "label": "Seven Deadly Sins & Virtues",
+    "group": "MYTHOLOGY & SYMBOLISM",
+    "section": ""
+  },
+  {
+    "key": "shinto",
+    "label": "Shinto & Japanese Sacred",
+    "group": "ASIAN CIVILISATIONS",
+    "section": ""
+  },
+  {
+    "key": "siberian",
+    "label": "Siberian Nomad",
+    "group": "ANCIENT & CLASSICAL",
+    "section": ""
+  },
+  {
+    "key": "siberian_shamanism_expanded",
+    "label": "Siberian Shamanism",
+    "group": "ESOTERIC & OCCULT",
+    "section": ""
+  },
+  {
+    "key": "siddur",
+    "label": "Siddur & Machzor",
+    "group": "MANUSCRIPTS & BOOKS",
+    "section": ""
+  },
+  {
+    "key": "sikh",
+    "label": "Sikh Art & Heritage",
+    "group": "EASTERN RELIGIONS",
+    "section": ""
+  },
+  {
+    "key": "silla",
+    "label": "Silla",
+    "group": "ASIAN CIVILISATIONS",
+    "section": ""
+  },
+  {
+    "key": "slavic",
+    "label": "Slavic Antiquity · Myth & Early Art",
+    "group": "ANCIENT & CLASSICAL",
+    "section": ""
+  },
+  {
+    "key": "slavic_mythology",
+    "label": "Slavic & Folklore Mythology",
+    "group": "MYTHOLOGY & SYMBOLISM",
+    "section": ""
+  },
+  {
+    "key": "social_caricature",
+    "label": "Social Caricature & Humour",
+    "group": "CARICATURE, SATIRE & ILLUSTRATION",
+    "section": ""
+  },
+  {
+    "key": "socialist_realism",
+    "label": "Socialist Realism",
+    "group": "ART HISTORICAL",
+    "section": ""
+  },
+  {
+    "key": "soft_ground_etching",
+    "label": "Soft-Ground Etching",
+    "group": "PRINTS & GRAPHICS",
+    "section": ""
+  },
+  {
+    "key": "sogdian",
+    "label": "Sogdian",
+    "group": "ASIAN CIVILISATIONS",
+    "section": ""
+  },
+  {
+    "key": "sokoto",
+    "label": "Sokoto Nok",
+    "group": "AFRICAN & DIASPORIC",
+    "section": ""
+  },
+  {
+    "key": "sound_art",
+    "label": "Sound Art",
+    "group": "RITUAL & EPHEMERA",
+    "section": ""
+  },
+  {
+    "key": "southeast_asian",
+    "label": "Southeast Asian Art & Iconography",
+    "group": "ASIAN CIVILISATIONS",
+    "section": ""
+  },
+  {
+    "key": "spagyric",
+    "label": "Spagyric Art",
+    "group": "ESOTERIC & OCCULT",
+    "section": ""
+  },
+  {
+    "key": "spanish_golden_age",
+    "label": "Spanish Golden Age",
+    "group": "ART HISTORICAL",
+    "section": ""
+  },
+  {
+    "key": "steel_engraving",
+    "label": "Steel Engraving",
+    "group": "PRINTS & GRAPHICS",
+    "section": ""
+  },
+  {
+    "key": "stipple_engraving",
+    "label": "Stipple Engraving",
+    "group": "PRINTS & GRAPHICS",
+    "section": ""
+  },
+  {
+    "key": "sufi",
+    "label": "Sufi & Islamic Mystical",
+    "group": "EASTERN RELIGIONS",
+    "section": ""
+  },
+  {
+    "key": "sun_moon_art",
+    "label": "Sun, Moon & Celestial Deities",
+    "group": "MYTHOLOGY & SYMBOLISM",
+    "section": ""
+  },
+  {
+    "key": "surrealism_expanded",
+    "label": "Surrealism",
+    "group": "ART HISTORICAL",
+    "section": ""
+  },
+  {
+    "key": "surrealist_film",
+    "label": "Surrealist Film",
+    "group": "RITUAL & EPHEMERA",
+    "section": ""
+  },
+  {
+    "key": "symbolism",
+    "label": "Symbolism & Pre-Raphaelite",
+    "group": "ART HISTORICAL",
+    "section": ""
+  },
+  {
+    "key": "syriac_expanded",
+    "label": "Syriac Art",
+    "group": "ABRAHAMIC RELIGIONS",
+    "section": ""
+  },
+  {
+    "key": "taino",
+    "label": "Taino",
+    "group": "INDIGENOUS AMERICAS",
+    "section": ""
+  },
+  {
+    "key": "tairona",
+    "label": "Tairona",
+    "group": "INDIGENOUS AMERICAS",
+    "section": ""
+  },
+  {
+    "key": "tamna",
+    "label": "Tamna",
+    "group": "ASIAN CIVILISATIONS",
+    "section": ""
+  },
+  {
+    "key": "tangut",
+    "label": "Tangut Xixia",
+    "group": "ASIAN CIVILISATIONS",
+    "section": ""
+  },
+  {
+    "key": "tellem",
+    "label": "Tellem",
+    "group": "AFRICAN & DIASPORIC",
+    "section": ""
+  },
+  {
+    "key": "temple_of_set",
+    "label": "Temple of Set",
+    "group": "ESOTERIC & OCCULT",
+    "section": ""
+  },
+  {
+    "key": "tenrikyo",
+    "label": "Tenrikyo",
+    "group": "EASTERN RELIGIONS",
+    "section": ""
+  },
+  {
+    "key": "textile",
+    "label": "Tapestry, Embroidery & Textile",
+    "group": "RITUAL & EPHEMERA",
+    "section": ""
+  },
+  {
+    "key": "thai_khoi",
+    "label": "Thai Khoi Manuscripts",
+    "group": "MANUSCRIPTS & BOOKS",
+    "section": ""
+  },
+  {
+    "key": "theatre_design",
+    "label": "Theatre Design",
+    "group": "RITUAL & EPHEMERA",
+    "section": ""
+  },
+  {
+    "key": "theatrical_costume",
+    "label": "Theatrical & Masquerade Costume",
+    "group": "FASHION & COSTUME",
+    "section": ""
+  },
+  {
+    "key": "thelema_expanded",
+    "label": "Thelema",
+    "group": "ESOTERIC & OCCULT",
+    "section": ""
+  },
+  {
+    "key": "theosophy",
+    "label": "Theosophy & Occult Revival",
+    "group": "ESOTERIC & OCCULT",
+    "section": ""
+  },
+  {
+    "key": "theosophy_expanded",
+    "label": "Theosophy",
+    "group": "ESOTERIC & OCCULT",
+    "section": ""
+  },
+  {
+    "key": "three_kingdoms_korea",
+    "label": "Three Kingdoms Korea",
+    "group": "ASIAN CIVILISATIONS",
+    "section": ""
+  },
+  {
+    "key": "tibetan_pecha_expanded",
+    "label": "Tibetan Pecha",
+    "group": "MANUSCRIPTS & BOOKS",
+    "section": ""
+  },
+  {
+    "key": "tokelau",
+    "label": "Tokelau Art",
+    "group": "PACIFIC & OCEANIA",
+    "section": ""
+  },
+  {
+    "key": "tokharian",
+    "label": "Tokharian",
+    "group": "ASIAN CIVILISATIONS",
+    "section": ""
+  },
+  {
+    "key": "traditional_dress",
+    "label": "Traditional & Ceremonial Dress",
+    "group": "FASHION & COSTUME",
+    "section": ""
+  },
+  {
+    "key": "tree_of_life",
+    "label": "Tree of Life & World Tree",
+    "group": "MYTHOLOGY & SYMBOLISM",
+    "section": ""
+  },
+  {
+    "key": "tumaco",
+    "label": "Tumaco La Tolita",
+    "group": "INDIGENOUS AMERICAS",
+    "section": ""
+  },
+  {
+    "key": "tungusic_shamanism",
+    "label": "Tungusic Shamanism",
+    "group": "ESOTERIC & OCCULT",
+    "section": ""
+  },
+  {
+    "key": "tuvalu",
+    "label": "Tuvalu",
+    "group": "PACIFIC & OCEANIA",
+    "section": ""
+  },
+  {
+    "key": "underworld_mythology",
+    "label": "Underworld & Death Journey",
+    "group": "MYTHOLOGY & SYMBOLISM",
+    "section": ""
+  },
+  {
+    "key": "urartian",
+    "label": "Urartian",
+    "group": "ANCIENT & CLASSICAL",
+    "section": ""
+  },
+  {
+    "key": "uyghur",
+    "label": "Uyghur",
+    "group": "ASIAN CIVILISATIONS",
+    "section": ""
+  },
+  {
+    "key": "valdivia",
+    "label": "Valdivia",
+    "group": "INDIGENOUS AMERICAS",
+    "section": ""
+  },
+  {
+    "key": "vanitas",
+    "label": "Vanitas & Memento Mori",
+    "group": "MYTHOLOGY & SYMBOLISM",
+    "section": ""
+  },
+  {
+    "key": "veduta",
+    "label": "Veduta & Topographical Views",
+    "group": "PORTRAITURE, LANDSCAPE & GENRE",
+    "section": ""
+  },
+  {
+    "key": "veterinary_illustration",
+    "label": "Veterinary Illustration",
+    "group": "NATURAL & SCIENTIFIC",
+    "section": ""
+  },
+  {
+    "key": "viking_expanded",
+    "label": "Viking Art",
+    "group": "ABRAHAMIC RELIGIONS",
+    "section": ""
+  },
+  {
+    "key": "visionary",
+    "label": "Visionary & Surrealist",
+    "group": "ART HISTORICAL",
+    "section": ""
+  },
+  {
+    "key": "voyage_illustration",
+    "label": "Voyages & Natural History Expeditions",
+    "group": "TRAVEL & EXPLORATION",
+    "section": ""
+  },
+  {
+    "key": "war_propaganda",
+    "label": "WWI & WWII Poster & Propaganda",
+    "group": "WAR & MILITARY ART",
+    "section": ""
+  },
+  {
+    "key": "water_maritime",
+    "label": "Water & Maritime",
+    "group": "RECURRING FORMS",
+    "section": ""
+  },
+  {
+    "key": "wedding_celebration",
+    "label": "Wedding Celebration",
+    "group": "RITUAL & EPHEMERA",
+    "section": ""
+  },
+  {
+    "key": "west_african",
+    "label": "West African Art",
+    "group": "AFRICAN & DIASPORIC",
+    "section": ""
+  },
+  {
+    "key": "west_african_expanded",
+    "label": "West African",
+    "group": "AFRICAN & DIASPORIC",
+    "section": ""
+  },
+  {
+    "key": "winti",
+    "label": "Winti Suriname",
+    "group": "AFRICAN & DIASPORIC",
+    "section": ""
+  },
+  {
+    "key": "witchcraft",
+    "label": "Witchcraft & Folk Magic",
+    "group": "ESOTERIC & OCCULT",
+    "section": ""
+  },
+  {
+    "key": "witchcraft_celtic",
+    "label": "Celtic Traditional Witchcraft",
+    "group": "ESOTERIC & OCCULT",
+    "section": ""
+  },
+  {
+    "key": "witchcraft_finnish",
+    "label": "Finnish Noita",
+    "group": "ESOTERIC & OCCULT",
+    "section": ""
+  },
+  {
+    "key": "witchcraft_italian",
+    "label": "Italian Stregheria",
+    "group": "ESOTERIC & OCCULT",
+    "section": ""
+  },
+  {
+    "key": "witchcraft_portuguese",
+    "label": "Portuguese Bruxaria",
+    "group": "ESOTERIC & OCCULT",
+    "section": ""
+  },
+  {
+    "key": "witchcraft_scandinavian",
+    "label": "Scandinavian Trolldom",
+    "group": "ESOTERIC & OCCULT",
+    "section": ""
+  },
+  {
+    "key": "witchcraft_slavic",
+    "label": "Slavic Witchcraft",
+    "group": "ESOTERIC & OCCULT",
+    "section": ""
+  },
+  {
+    "key": "witchcraft_spanish",
+    "label": "Spanish Brujería",
+    "group": "ESOTERIC & OCCULT",
+    "section": ""
+  },
+  {
+    "key": "wood_engraving",
+    "label": "Wood Engraving",
+    "group": "PRINTS & GRAPHICS",
+    "section": ""
+  },
+  {
+    "key": "woodburytype",
+    "label": "Woodburytype",
+    "group": "PRINTS & GRAPHICS",
+    "section": ""
+  },
+  {
+    "key": "xango",
+    "label": "Xangô Brazil",
+    "group": "AFRICAN & DIASPORIC",
+    "section": ""
+  },
+  {
+    "key": "xiongnu",
+    "label": "Xiongnu & Steppe Nomads",
+    "group": "ANCIENT & CLASSICAL",
+    "section": ""
+  },
+  {
+    "key": "yapese",
+    "label": "Yapese",
+    "group": "PACIFIC & OCEANIA",
+    "section": ""
+  },
+  {
+    "key": "yazidi",
+    "label": "Yazidi Sacred Art",
+    "group": "ABRAHAMIC RELIGIONS",
+    "section": ""
+  },
+  {
+    "key": "yoruba_art",
+    "label": "Yoruba Sacred Art",
+    "group": "AFRICAN & DIASPORIC",
+    "section": ""
+  },
+  {
+    "key": "zimbabwe",
+    "label": "Great Zimbabwe",
+    "group": "AFRICAN & DIASPORIC",
+    "section": ""
+  },
+  {
+    "key": "zohar",
+    "label": "Zohar Manuscripts",
+    "group": "MANUSCRIPTS & BOOKS",
+    "section": ""
+  },
+  {
+    "key": "zoological",
+    "label": "Zoological & Natural History",
+    "group": "NATURAL & SCIENTIFIC",
+    "section": ""
+  },
+  {
+    "key": "zoroastrian_expanded",
+    "label": "Zoroastrian",
+    "group": "EASTERN RELIGIONS",
+    "section": ""
+  }
+]

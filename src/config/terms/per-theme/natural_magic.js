@@ -1,7 +1,6 @@
 'use strict';
 /**
  * Search terms — theme key: natural_magic
- * Label: Natural Magic & Paracelsian
  * Edit this file, then: node build-themes.js
  */
 module.exports = [
@@ -192,17 +191,5 @@ module.exports = [
   "wonders nature",
   "herbal medicine magic",
   "elemental spirits",
-  "alchemy nature",
-  "natural magic historical illustration",
-  "historical illustration natural magic",
-  "natural magic museum collection object",
-  "museum collection object natural magic",
-  "natural magic archaeological find",
-  "archaeological find natural magic",
-  "natural magic manuscript illumination",
-  "manuscript illumination natural magic",
-  "natural magic printed book illustration",
-  "printed book illustration natural magic",
-  "natural magic albumen photograph",
-  "albumen photograph natural magic"
+  "alchemy nature"
 ];

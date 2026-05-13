@@ -1,7 +1,6 @@
 'use strict';
 /**
  * Search terms — theme key: medieval
- * Label: Western Medieval & Gothic
  * Edit this file, then: node build-themes.js
  */
 module.exports = [
@@ -195,14 +194,5 @@ module.exports = [
   "gothic cathedral",
   "feudal society",
   "crusades",
-  "troubadour",
-  "medieval historical illustration",
-  "historical illustration medieval",
-  "medieval museum collection object",
-  "museum collection object medieval",
-  "medieval archaeological find",
-  "archaeological find medieval",
-  "medieval manuscript illumination",
-  "manuscript illumination medieval",
-  "medieval printed book illustration"
+  "troubadour"
 ];

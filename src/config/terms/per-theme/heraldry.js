@@ -1,11 +1,9 @@
 'use strict';
 /**
  * Search terms — theme key: heraldry
- * Label: Heraldry & Armorial
  * Edit this file, then: node build-themes.js
  */
 module.exports = [
-  // === CORE CONCEPTS ===
   "coat of arms",
   "heraldry",
   "armorial",
@@ -18,8 +16,6 @@ module.exports = [
   "grant of arms parchment",
   "patent of arms engraving",
   "heraldic pedigree roll",
-
-  // === OFFICERS OF ARMS ===
   "garter king of arms portrait",
   "garter king arms",
   "clarenceux king",
@@ -43,8 +39,6 @@ module.exports = [
   "york herald",
   "provincial herald",
   "pursuivant heraldic badge",
-
-  // === CREST, MANTLING & SUPPORTERS ===
   "crest helmet",
   "mantling helm",
   "crest helm drawing",
@@ -57,8 +51,6 @@ module.exports = [
   "motto heraldic",
   "scroll motto heraldic",
   "heraldic motto ribbon engraving",
-
-  // === ORDINARIES & DIVISIONS ===
   "bend heraldic engraving",
   "fess heraldic woodcut",
   "pale heraldic",
@@ -81,8 +73,6 @@ module.exports = [
   "invected heraldic",
   "dancetty heraldic",
   "embattled heraldic",
-
-  // === TINCTURES, METALS & FURS ===
   "or gold heraldry",
   "argent silver heraldry",
   "gules red heraldry",
@@ -97,8 +87,6 @@ module.exports = [
   "potent fur heraldic",
   "counterchanged heraldic",
   "proper heraldic tincture",
-
-  // === HERALDIC BEASTS ===
   "lion rampant heraldic carving",
   "lion passant heraldic print",
   "lion guardant heraldic seal",
@@ -124,8 +112,6 @@ module.exports = [
   "pelican in piety heraldic",
   "boar heraldic crest",
   "heraldic beast",
-
-  // === OTHER HERALDIC CHARGES ===
   "fleur de lis heraldic stained glass",
   "castle heraldic",
   "portcullis heraldic drawing",
@@ -135,8 +121,6 @@ module.exports = [
   "shamrock heraldic",
   "star mullet heraldic",
   "crescent heraldic",
-
-  // === ROLLS OF ARMS & SPECIFIC ARMORIALS ===
   "roll of arms",
   "roll of arms manuscript illumination",
   "armorial medieval manuscript",
@@ -152,8 +136,6 @@ module.exports = [
   "zurich armorial swiss",
   "livro do armeiro mor portuguese",
   "heraldic manuscript",
-
-  // === MARSHALLING & CADENCY ===
   "impalement heraldry",
   "quartering arms",
   "quarterly arms",
@@ -164,8 +146,6 @@ module.exports = [
   "bordure heraldic",
   "label heraldic cadency",
   "crescent heraldic difference",
-
-  // === SEALS ===
   "heraldic seal impression wax",
   "heraldic matrix bronze",
   "heraldic pendant seal",
@@ -174,9 +154,6 @@ module.exports = [
   "municipal heraldic seal",
   "monastic heraldic seal",
   "heraldic seal",
-  "seal impression heraldry",
-
-  // === STAINED GLASS ===
   "heraldic stained glass panel",
   "heraldic stained glass window church",
   "heraldic stained glass roundel",
@@ -184,8 +161,6 @@ module.exports = [
   "german heraldic stained glass",
   "heraldic stained glass cartoon drawing",
   "cross heraldic stained glass",
-
-  // === HATCHMENTS & FUNERARY ===
   "heraldic hatchment painting",
   "heraldic hatchment oil painting",
   "funerary achievement heraldic",
@@ -197,24 +172,17 @@ module.exports = [
   "heraldic monumental brass",
   "heraldic brass rubbing",
   "heraldic funerary monument",
-
-  // === BOOKPLATES & EX LIBRIS ===
   "heraldic bookplate engraving",
   "ex libris coat of arms",
   "armorial bookplate 18th century",
   "heraldic bookplate ex libris",
   "noble library heraldic label",
-
-  // === COINS & MEDALS ===
   "heraldic coin reverse medieval",
   "heraldic medal 17th century",
   "armorial jeton token",
   "heraldic coin sovereign",
   "heraldic medal engraving",
   "heraldic coin die engraving",
-  "coin type heraldry",
-
-  // === ARCHITECTURAL HERALDRY ===
   "heraldic keystone carving",
   "heraldic door lintel relief",
   "heraldic fireplace overmantel",
@@ -223,8 +191,6 @@ module.exports = [
   "heraldic gatehouse sculpture",
   "heraldic stone relief",
   "heraldic stone relief tympanum",
-
-  // === DECORATIVE ARTS — TILES & CERAMICS ===
   "heraldic tile floor",
   "heraldic ceramic tile",
   "chequy heraldic tile",
@@ -232,8 +198,6 @@ module.exports = [
   "heraldic maiolica plate",
   "heraldic porcelain plate",
   "heraldic pottery jug armorial",
-
-  // === DECORATIVE ARTS — METALWORK ===
   "heraldic silver plate",
   "heraldic silver cup",
   "heraldic signet ring",
@@ -242,8 +206,6 @@ module.exports = [
   "heraldic brass candlestick",
   "heraldic iron weathervane",
   "heraldic pewter plate",
-
-  // === DECORATIVE ARTS — TEXTILES ===
   "heraldic tapestry woven wool",
   "heraldic banner embroidery",
   "heraldic surcoat textile",
@@ -254,20 +216,15 @@ module.exports = [
   "livery badge heraldic",
   "chivalric emblem",
   "tournament heraldic",
-
-  // === WOODWORK & FURNITURE ===
   "heraldic wooden carving misericord",
   "heraldic bench end misericord",
   "heraldic oak chest carving",
   "heraldic chair back panel",
   "heraldic wooden screen",
-
-  // === DRAWINGS, WATERCOLOURS & PRINTS ===
   "heraldic watercolour achievement",
   "heraldic pen and ink drawing",
   "heraldic wash drawing",
   "heraldic gouache painting",
-  "heraldry woodcut illustration",
   "heraldic woodblock print",
   "heraldic woodcut 16th century",
   "copperplate heraldic engraving",
@@ -282,8 +239,6 @@ module.exports = [
   "heraldic alphabet initial letter",
   "heraldic marginal miniature",
   "heraldic genealogical tree",
-
-  // === EARLY PHOTOGRAPHY ===
   "albumen print coat of arms",
   "gelatin silver print heraldic window",
   "cyanotype heraldic seal",
@@ -291,8 +246,6 @@ module.exports = [
   "collotype heraldic manuscript",
   "lantern slide heraldic tile",
   "stereoview heraldic sculpture",
-
-  // === ECCLESIASTICAL HERALDRY ===
   "papal coat of arms engraving",
   "cardinal heraldic hat tassels",
   "gallero ecclesiastical heraldry",
@@ -300,8 +253,6 @@ module.exports = [
   "cathedral heraldic stained glass",
   "church hatchment painting",
   "monastic heraldic seal",
-
-  // === CIVIC HERALDRY ===
   "city coat of arms print",
   "town heraldic seal",
   "guild heraldic banner",
@@ -310,8 +261,6 @@ module.exports = [
   "college coat of arms engraving",
   "borough heraldic",
   "civic heraldic carving",
-
-  // === MILITARY HERALDRY ===
   "regimental coat of arms print",
   "heraldic standard army",
   "order of chivalry heraldic mantle",
@@ -319,8 +268,6 @@ module.exports = [
   "jousting shield heraldic",
   "knight heraldic surcoat",
   "tournament roll of arms",
-
-  // === REGIONAL HERALDRY (non-British) ===
   "french heraldry fleur de lis",
   "german heraldry wappen",
   "italian heraldry stemma",
@@ -335,5 +282,5 @@ module.exports = [
   "danish heraldry våben",
   "hungarian heraldry cimer",
   "indian heraldry princely state coat",
-  "japanese mon heraldic",
+  "japanese mon heraldic"
 ];

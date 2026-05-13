@@ -1,7 +1,6 @@
 'use strict';
 /**
  * Search terms — theme key: chivalric
- * Label: Chivalric Romance & Arthurian
  * Edit this file, then: node build-themes.js
  */
 module.exports = [
@@ -159,50 +158,5 @@ module.exports = [
   "knight serpent",
   "errant knight road",
   "chivalric",
-  "chivalric romance arthurian",
-  "chivalric historical illustration",
-  "historical illustration chivalric",
-  "chivalric museum collection object",
-  "museum collection object chivalric",
-  "chivalric archaeological find",
-  "archaeological find chivalric",
-  "chivalric manuscript illumination",
-  "manuscript illumination chivalric",
-  "chivalric printed book illustration",
-  "printed book illustration chivalric",
-  "chivalric albumen photograph",
-  "albumen photograph chivalric",
-  "chivalric woodcut illustration",
-  "woodcut illustration chivalric",
-  "chivalric engraved plate",
-  "engraved plate chivalric",
-  "chivalric etching print",
-  "etching print chivalric",
-  "chivalric lithograph print",
-  "lithograph print chivalric",
-  "chivalric watercolour study",
-  "watercolour study chivalric",
-  "chivalric oil painting portrait",
-  "oil painting portrait chivalric",
-  "chivalric sculpture fragment",
-  "sculpture fragment chivalric",
-  "chivalric ceramic vessel",
-  "ceramic vessel chivalric",
-  "chivalric textile fragment",
-  "textile fragment chivalric",
-  "chivalric metalwork object",
-  "metalwork object chivalric",
-  "chivalric ivory carving",
-  "ivory carving chivalric",
-  "chivalric stone relief",
-  "stone relief chivalric",
-  "chivalric wall painting fragment",
-  "wall painting fragment chivalric",
-  "chivalric tomb painting",
-  "tomb painting chivalric",
-  "chivalric coin type",
-  "coin type chivalric",
-  "chivalric seal impression",
-  "seal impression chivalric",
-  "chivalric cartographic sheet"
+  "chivalric romance arthurian"
 ];

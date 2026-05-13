@@ -1,7 +1,6 @@
 'use strict';
 /**
  * Search terms — theme key: bestiaries
- * Label: Bestiaries & Herbals
  * Edit this file, then: node build-themes.js
  */
 module.exports = [
@@ -195,14 +194,5 @@ module.exports = [
   "pelican piety",
   "unicorn medieval",
   "phoenix bird",
-  "dragon bestiary",
-  "bestiaries historical illustration",
-  "historical illustration bestiaries",
-  "bestiaries museum collection object",
-  "museum collection object bestiaries",
-  "bestiaries archaeological find",
-  "archaeological find bestiaries",
-  "bestiaries manuscript illumination",
-  "manuscript illumination bestiaries",
-  "bestiaries printed book illustration"
+  "dragon bestiary"
 ];

@@ -69,7 +69,12 @@ function hasRomanCultureSignal(s) {
 }
 
 function hasSlavicMythFolkSignal(s) {
-  return /(baba yaga|kosche|koshche|firebird|zhar ptitsa|\bleshy\b|\blesnik\b|rusalka|domovoi|perun|veles|mokosh|mokosz|bylina|bogatyr|ilya murom|alyosha popovich|morana|marzanna|kupala|kupała|dziady|slavic myth|slavic folklore|russian folklore|lubok|bilibin|vasnetsov.*(koshche|ivan|bogatyr|knight|firebird|alyosha|volga|three)|mikulas ales|mikol[aá][sš] ale[šs]|ale[šs].*zalov|zalov.*morana|je[cz] sl|legend.*slav|chernobog|rodnovery|volkhv)/i.test(s);
+  return /(baba yaga|kosche|koshche|firebird|zhar ptitsa|\bleshy\b|\blesnik\b|rusalka|domovoi|perun|veles|mokosh|mokosz|bylina|bogatyr|ilya murom|alyosha popovich|morana|marzanna|kupala|kupała|dziady|slavic myth|slavic folklore|russian folklore|lubok|bilibin|vasnetsov.*(koshche|ivan|bogatyr|knight|firebird|alyosha|volga|three)|mikulas ales|mikol[aá][sš] ale[šs]|ale[šs].*zalov|zalov.*morana|je[cz] sl|legend.*slav|chernobog|rodnovery|volkhv|svantevit|svetovit|arkona|radzivil|radziwi)/i.test(s);
+}
+
+/** Slavic archaeology / early medieval material culture (rescue for museum find titles). */
+function hasSlavicArchaeologyOrMaterialSignal(s) {
+  return /\bslavic\b/i.test(s) && /(archaeolog|excavat|necropol|cemetery|pottery|vessel|ware|bead|grodzisko|prague type|san river|kladno|rzesz|benešov|klučov|6th\s+century|7th\s+century|8th\s+century|9th\s+century|10th\s+century|11th\s+century|early slavic|early medieval pottery|city of prague museum|museum of kladno)/i.test(s);
 }
 
 function hasNorseMythContext(s) {
@@ -353,6 +358,33 @@ function hermeticNoiseReject(text) {
   var t = raw.toLowerCase();
   if (!t.trim()) return true;
 
+  // "hermetic" frequently collides with "hermetically sealed" lab / biology texts.
+  // If the only signal is sealing/containers and there is no Hermeticism vocabulary, drop.
+  if (/\bhermetic(?:ally)?\s+sealed\b/i.test(t) && !/(trismeg|hermes\b|corpus hermetic|hermetica\b|poimandres|pimander|emerald tablet|tabula smaragd|asclepius\b|prisca theologia|ficino|agrippa|occulta philosophia|john dee|monas hieroglyphica|kircher|kybalion|mercurius philosophorum|alchem|chym)/i.test(t)) {
+    return true;
+  }
+
+  // Botanical "mercury" (Mercurialis) is not Hermeticism.
+  if (/\b(mercurialis|dog'?s\s+mercury|mercurialis\s+perennis|chenopodium|goosefoot)\b/i.test(t) &&
+      !/(mercurius philosophorum|philosophical mercury|quicksilver\b|alchem|chym|trismeg|hermes trismeg|tabula smaragd|emerald tablet)/i.test(t)) {
+    return true;
+  }
+
+  // "Mercury" as the Roman messenger god / Aeneid scenes ≠ Hermes Trismegistus / Hermetic tradition.
+  if (/\bmercury\b/i.test(t) && /\b(aeneas|aeneid|carthage|virgil)\b/i.test(t) && !/(trismeg|hermes trismeg|mercurius philosophorum|tabula smaragd|emerald tablet|corpus hermetic)/i.test(t)) {
+    return true;
+  }
+
+  // Rhetoric allegory and other genre prints sometimes carry a caduceus, but aren't Hermetic.
+  if (/\brhetoric\b/i.test(t) && /\bcaduceus\b/i.test(t) && !/(trismeg|hermes trismeg|corpus hermetic|hermetica\b|tabula smaragd|emerald tablet|poimandres|asclepius\b)/i.test(t)) {
+    return true;
+  }
+
+  // Name-collision term: "Sylvester" returns vast unrelated portrait/photo sets.
+  if (/\bsylvester\b/i.test(t) && !/(hermet|trismeg|corpus hermetic|emerald tablet|tabula smaragd|poimandres|asclepius\b|ficino|agrippa|john dee|kircher|alchem|chym)/i.test(t)) {
+    return true;
+  }
+
   if (/(corpus hermeticum|corpus hermetic\b|\bhermetica\b|tabula smaragdina|emerald tablet|poimandres|\bpimander\b|divine pymander|asclepius.{0,40}hermetic|hermes trismeg|trismegistus|marsilio ficino|\bficino\b|pico della mirandola|agrippa|de occulta philosophia|john dee|monas hieroglyphica|\bkircher\b|giordano bruno.{0,30}hermet|prisca theologia|lazzarelli|\bkybalion\b|wellcome.{0,20}hermet|mercurius philosophorum|reuchlin|chaldaean oracles|hermetica stobaeus)/i.test(t))
     return false;
   if (/(splendor solis|salomon trismosin|trismosin|hermetic androgyne|vase of hermes|rosarium philosophorum|turba philosophorum|lion devouring the sun.{0,40}rosary of the philosopher|explication des.{0,20}caract[eè]res.{0,20}chym|monas hieroglyphica.{0,30}dee|robert fludd|\bfludd\b|utriusque cosmi|ripley scroll|mutus liber|athanor|alembic|lapis philosophorum|philosopher\s+stone)/i.test(t))
@@ -430,6 +462,71 @@ function alchemyNoiseReject(text) {
 }
 
 /**
+ * Surrealism (expanded): many library/aggregator APIs return “text” records
+ * (agreements, pamphlets, exhibition leaflets, administrative documents) that
+ * match broad movement terms but are not artwork objects.
+ * @returns {boolean} true → drop row
+ */
+function surrealismNoiseReject(text) {
+  var t = (text || '').toLowerCase();
+  if (!t) return false;
+
+  // Core era guard: Surrealism is primarily 1924–1945 (with strong spillover into the 1950s/60s).
+  // Many backends return vast numbers of unrelated "still image" records from any era.
+  // Keep out-of-era rows only if they have a strong Surrealist artist/movement signal.
+  var coreSurArtist = /\b(dal[ií]|magritte|ernst|mir[oó]|tanguy|masson|matta|brauner|arp|duchamp|picabia|man ray|oppenheim|bellmer|tanning|carrington|varo|sage|toyen|fini|cahun|lee miller|wifredo|wilfredo|lam|dom[ií]nguez|cornell|seligmann|donati|ubac|brassa[iï])\b/i;
+  var movementSignal = /\b(surrealism|surrealist|surrealisme|surréalisme|cadavre exquis|exquisite corpse|rayograph|solarization|automatism|automatic writing|écriture automatique|ecriture automatique|decalcomania|frottage|grattage|paranoiac|readymade|objet surrealiste|objet|surrealist object)\b/i;
+  var y = t.match(/\b(1[6-9]\d{2}|20\d{2})\b/);
+  if (y) {
+    var year = parseInt(y[1], 10) || 0;
+    if (year && (year < 1916 || year > 1972)) {
+      if (!coreSurArtist.test(t) && !movementSignal.test(t)) return true;
+    }
+  }
+
+  // Hard-drop recurring non-artwork clusters that keep leaking under broad movement queries.
+  // These are not Surrealist artworks; they are generic documentary/advertising/health-ephemera sets.
+  // (If a genuine Surrealist signal is present, keep.)
+  if (!coreSurArtist.test(t) && !movementSignal.test(t)) {
+    // Heidelberg / Bibliotheca Palatina: fortune-telling manuscript pages repeatedly leak into Surrealism.
+    if (/\bwahrsagebuch\b|\bcpg\s*7\b|cpg7%3a|\bdigi\.ub\.uni-heidelberg\.de\b/i.test(t)) return true;
+
+    // V&A: Andrew Pitcairn-Knowles “air bath / sun-bath / nature cure resort / cars” series.
+    if (/\bpitcairn-?knowles\b/i.test(t) && /\b(air\s*-?\s*bath|sun\s*-?\s*bath|sunbath|bath\s*-?\s*cabinet|nature\s*cure|resort|physical\s*culture|cabinet-?bath|foot-?bath|shower-?bath|warp)\b/i.test(t)) return true;
+    if (/\b(air\s*-?\s*bath|sun\s*-?\s*bath|sunbath|nature\s*cure\s*resort|air\s*bath\s*in\s*the\s*rain|sun-?bath-?cabinet|steam\s*cabinet-?bath)\b/i.test(t)) return true;
+    if (/\b(delaunay-?belleville|peugeot)\b/i.test(t) && /\bcar\b|\bcar\s+no\.\s*\d+\b/i.test(t)) return true;
+
+    // V&A: Rolf Brandt carpentry / sawmill series (not surrealism).
+    if (/\brolf\b.*\bbrandt\b/i.test(t) && /\b(carpenter|sawmill|planing|toys?\b|bench)\b/i.test(t)) return true;
+  }
+
+  // Strong artwork/object signals — if present, keep (even if text-y words appear).
+  var artSignal = /\b(painting|oil on|canvas|drawing|watercolou?r|gouache|pastel|collage|photograph|photography|print|etching|lithograph|drypoint|aquatint|mezzotint|engraving|woodcut|screenprint|serigraph|poster|sculpture|bronze|marble|stoneware|assemblage|object|objet|box assemblage|rayograph)\b/i;
+  if (artSignal.test(t)) return false;
+
+  // Engineering/technical diagram noise (NYPL diagrams, manuals) — not surrealist artworks.
+  if (/\b(diagram|schematic|cylinder|horsepower|h\.?p\.?|air-?cooled|motor|engine|patent|specification|blueprint|technical|mechanical|wiring)\b/i.test(t)) return true;
+
+  // Architectural / plan / section drawings that library collections surface under broad tags.
+  if (/\b(section|cross-?section|longitudinal\s+section|ground\s+plan|site\s+plan|plan\b|elevation|sketch\s+section|blockhouse)\b/i.test(t)) return true;
+
+  // Natural history / botanical plates (Yale plates with Latin binomials, 1800s) mis-tagged.
+  if (/\b(plate|pl\.|tab\.|tav\.)\s*(?:[ivxlcdm]+|\d+|\[[a-z]\])\b/i.test(t) &&
+      /\b[a-z]{3,}\s+[a-z]{3,}\b/i.test(t)) return true;
+  if (/\b(aquilegia|trillium|erythronium|dicentra|geranium|trientalis|castilleia|orchis|arum|rudbeckia|lilium|campanula|cypripedium|rosa|pentstemon|helonias)\b/i.test(t)) return true;
+
+  // Documentary “corpse / burial” content that slips through when a backend mis-tags.
+  if (/\bcorpse\b|\bburial\b|\bcarrying\s+corpse\b|\bfuneral\b|\bgravesite\b/i.test(t)) return true;
+
+  // Hard-drop library/admin/document records when no artwork signal is present.
+  if (/\b(agreement|concession|contract|documents?|paperwork|minutes|report|memorandum|correspondence|letterhead|inc\.|incorporated|bylaws|financial|invoice|catalogue\s+record|finding\s+aid)\b/i.test(t)) return true;
+  if (/\b(leaflet|pamphlet|brochure|press\s+release|programme|program|prospectus|circular)\b/i.test(t)) return true;
+  if (/\b(books?|journals?|pamphlets?|periodical|magazine|newspaper|text)\b/i.test(t)) return true;
+
+  return false;
+}
+
+/**
  * Ancient Egyptian: multi-archive bucket path skips isRelevant(); MUST_MATCH tokens like "papyrus" / "ra"
  * match European prints, biblical scenes, and museum gallery photos. Reject obvious non-pharaonic junk
  * when no strong Egyptology / pharaonic context is present.
@@ -465,6 +562,11 @@ function ancientEgyptNoiseReject(text) {
 
   // Biblical Palestine / lecture slides that only mention “Egypt” in passing (not pharaonic art).
   if (/\bhebron\b/i.test(t) && /(lecture booklet|historic lecture|tanis in egypt|david'?s first capital|absolom|absalom|biblical)/i.test(t)) return true;
+  // Exodus / Pharaoh bible illustration clusters (not Ancient Egyptian artefacts).
+  // These rows match on "pharaoh" but are typically Christian prints / Biblia Pauperum sheets.
+  if (/\b(pharaoh(?:'s)?\s+army|submersion of pharaoh|drowned in the red sea|red sea)\b/i.test(t) &&
+      /\b(moses|exodus|biblia pauperum|bible of the poor|christ\b|baptism|caiaphas|canaan)\b/i.test(t) &&
+      !_egyptPositiveRe.test(t)) return true;
   // WWI enlistment / troop ephemera (Australia, etc.) — not Egyptian archaeology.
   if (/\b(service number|place of enlistment)\b/i.test(t) && /\b(brisbane|queensland|volunteer)\b/i.test(t) && !/\b(cairo|karnak|luxor|thebes|giza|nile|pharaoh|egyptian museum)\b/i.test(t)) return true;
   if (/\b(mascot|regiment'?s mascot)\b/i.test(t) && /\b(british volunteer|world war|western front)\b/i.test(t) && !/\b(egypt|cairo|nile|karnak|thebes|pharaoh)\b/i.test(t)) return true;
@@ -614,8 +716,8 @@ function persianZoroastrianNoiseReject(text) {
 }
 
 /**
- * Slavic Pre-Christian: MUST_MATCH includes "russia", "vasnetsov", etc. — matches 1917 costume plates,
- * Symbolist painting, artist portraits, and Orthodox hagiography.
+ * Slavic (Antiquity · Myth & Early Art): MUST_MATCH includes "vasnetsov", "firebird", etc. — matches 1917 costume plates,
+ * Pontiac Firebird cars, Cypriot "polished ware", FSA Polish farmers, Orthodox stamps, and Moscow school photos.
  * @returns {boolean} true → drop row
  */
 function slavicPreChristianNoiseReject(text) {
@@ -637,6 +739,118 @@ function slavicPreChristianNoiseReject(text) {
   if (/\b(sequoia|big\s+tree|calaveras\s+(grove|mammoth)|mariposa\s+grove|redwood\s+grove|mammoth\s+tree|yosemite|california\s+(forest|tree|grove|sequoia))\b/i.test(t) && !hasSlavicMythFolkSignal(t)) return true;
   // Vischer / California botanical / survey publications
   if (/\bvischer\b/i.test(t) && /\b(california|sequoia|mammoth|big\s+tree|forest)\b/i.test(t)) return true;
+
+  // Pontiac Firebird and car-spotter photos — "firebird" MUST_MATCH hits the GM model, not Жар-птица
+  if (/\bpontiac\b/i.test(t)) return true;
+  if (/\bfirebird\b/i.test(t) && /\b(19|20)\d{2}\b/.test(t) && /\b(convertible|formula|coupe|hamptons|flickr|sv1ambo|sicnag|facemepls|nakhon100|gjerdingen|alfvanbeem|czmarlin|bull-doser|don o'brien|guillaume vachey|robert stinnett|jeremy from sydney|greg gjerdingen|sheba_also|queensland|netherlands|dutch licence|license plate|licence plate|missouri|ohio|kentucky|new zealand|chile|australia|willmar|concrete washington|piketon|port chester|alameda|the hague)\b/i.test(t)) return true;
+  if (/\bqueensland firebird\b/i.test(t)) return true;
+
+  // Mediterranean / Getty Bronze Age — "Red(-)Polished Ware" is Cypriot prehistory, not Slavic (metadata often omits "Cyprus")
+  if (/\bred[- ]polished ware\b/i.test(t) && !/\bslavic\b/i.test(t)) return true;
+
+  // Pskov school Orthodox icons & Civil War photos — former search terms "pskov icon" / "moscow school icon" trained APIs on the wrong class
+  if (/\bpskov red guard\b/i.test(t) || /\bred guard\b.*\bpskov\b/i.test(t)) return true;
+  if (/\bpskov\b/i.test(t) && !hasSlavicMythFolkSignal(t) && !hasSlavicArchaeologyOrMaterialSignal(t) &&
+      /\b(icon|icona|ikona|christ|battesimo|saints?\b|nativity|salome|annunciation|prorok|euphrosynus|descent into hell|harrowing|google art|porcelain plate|regiment|vladimir.*christ|paraskeva|s\.george)/i.test(t)) return true;
+
+  // National Library of Poland ephemera — concert programmes at Corpus Christi, etc. (not pagan material culture)
+  if (/\bpolona\b/i.test(t) && /\b(corpus christi|brixton|polish art songs|polish social centre)\b/i.test(t)) return true;
+
+  // Contemporary Romanian duo — common Princeton false positive on "Slavic" adjacent metadata
+  if (/\bgert (and|&) uwe tobias\b/i.test(t)) return true;
+
+  // Indigenous Siberian / Pacific — not East Slavic culture
+  if (/\bnivkh\b/i.test(t) || /\bfish-skin festival coat\b/i.test(t)) return true;
+
+  // Weed / US geography noise on "Russian"
+  if (/\brussian thistle\b/i.test(t) && /\b(south dakota|pennington)\b/i.test(t)) return true;
+  if (/\bcolorado river\b/i.test(t) && /\bsand (sculpture|carved|polished)\b/i.test(t)) return true;
+  if (/\bwoman polishing pottery\b/i.test(t) && !/\bslavic\b/i.test(t)) return true;
+
+  // FSA / documentary — Polish emigrants in North America (not Slavic religion or myth)
+  if (/\bpolish\b/i.test(t) && /\b(connecticut|windsor locks|fsa clients|tobacco farmers|day laborer|saxony)\b/i.test(t)) return true;
+
+  // WWI battle prints — "Russian army" without Slavic myth or archaeology
+  if (/\berzurum\b/i.test(t) && /\b1916\b/i.test(t)) return true;
+
+  // Abstract Bauhaus-era portfolios — not Slavic subject matter
+  if (/\bkandinsky\b/i.test(t) && /\bklänge|klange\b/i.test(t)) return true;
+
+  // Christian missionary / Old Church Slavonic literacy — opposite of "pre-Christian" brief
+  if (/\bproglas\b/i.test(t)) return true;
+  if (/\bcyril and methodius\b/i.test(t) || /\balphabet of cyril\b/i.test(t)) return true;
+
+  // Repin / secular music — "Slavic" in a national-composer sense only
+  if (/\bslavic composers\b/i.test(t)) return true;
+
+  // Illustrated chronicle / Muscovite history painting — Christian medieval East Slavic state, not pagan
+  if (/\bfacial chronicle\b/i.test(t)) return true;
+
+  // Orthodox liturgical calendars and hagiography (common Commons bulk)
+  if (/\bmenalogical\b/i.test(t)) return true;
+  if (/\bicon of (saint|sts\.|the blessed|aaron|george|basil|catherine)\b/i.test(t) && !hasSlavicMythFolkSignal(t)) return true;
+  if (/\bsaint-athanasius-of-alexandria\b/i.test(t) || /\bathanasius of alexandria\b/i.test(t)) return true;
+  if (/\bquadripartite icon of the mother of god\b/i.test(t)) return true;
+  if (/\bpresentation of the virgin in the temple\b/i.test(t) && /\bburning bush\b/i.test(t)) return true;
+
+  // Soviet / Russian Federation postage ephemera — Kremlin views, cannons, etc. (not folklore sheets)
+  if (/\b(the soviet union|russia)\b/i.test(t) && /\bstamp\b/i.test(t) && !/(fairy tale|folklore|vasilisa|bilibin|zhar|firebird|skazk)/i.test(t)) return true;
+  if (/\b(russian post|russia\s+19\d{2}|russia\s+20\d{2})\b/i.test(t) && /\bstamp\b/i.test(t) && !/(fairy tale|folklore|vasilisa|bilibin|zhar|skazk)/i.test(t)) return true;
+  if (/\bseals of russia\b/i.test(t)) return true;
+
+  // Modern school documentary photos (metadata often contains "Moscow" + "Russia")
+  if (/\bhistory of school education in moscow\b/i.test(t)) return true;
+  if (/\bexperimental schools in moscow\b/i.test(t)) return true;
+  if (/\bmoscow childs in school\b/i.test(t)) return true;
+  if (/\bstudents of moscow choir school\b/i.test(t)) return true;
+  if (/\bmoscow\b/i.test(t) && /\b(school|choir|childs)\b/i.test(t) && !hasSlavicMythFolkSignal(t) && !hasSlavicArchaeologyOrMaterialSignal(t)) return true;
+
+  // Gzhel factory tourist kitsch — rockets, etc.
+  if (/\bgzhel\b/i.test(t) && /\brocket\b/i.test(t)) return true;
+
+  // Tourist church snapshot (Bulgaria) — not Slavic pagan material
+  if (/\bsaint sofia church which gives the name to the city\b/i.test(t)) return true;
+
+  // German defensive earthwork survey — "Venzer" false Slavic hits
+  if (/\bvenzer wall\b/i.test(t)) return true;
+
+  // East Slavic Theotokos / church miracle icons — Christian cult objects (NYPL "znameniia… bogoroditsy", etc.)
+  if (/(bogorodits|bogorodic|presviatyia|znameniia.*bogorod|theotokos)/i.test(t) && !hasSlavicMythFolkSignal(t)) return true;
+
+  // Macedonian / Balkan Orthodox church wall painting series — not Slavic paganism
+  if (/\bst\.\s*demetrius church\b/i.test(t) && /\bmarkova sušica|markova susica/i.test(t)) return true;
+
+  // Imperial Russian decorative silver & enamel (Rückert, Fabergé-adjacent tableware) — not religious subject matter
+  if (/\brückert|ruckert\b/i.test(t) && /\b(tea|caddy|strainer|tongs|fork|teapot|creamer|sugar|bowl|basket|service|cigar|snuff|pill|enamel|silver)\b/i.test(t)) return true;
+
+  // Philately, banknotes, postal ephemera — Russia/Soviet bulk on Commons (rescue folklore / fairy-tale issues)
+  if (/\b(banknote|commemorative coin|philatelic|plate error.*stamp|r-cover|postal cover)\b/i.test(t) && /\b(russia|soviet|ussr|росси|empire-)/i.test(t)) return true;
+  if (/\b(stamp of russia|russia stamp|moscow russia.*stamp|russia-denmark|russia estonia|russia-thailand|ussr commemorative|cpa\s+[0-9]{4})\b/i.test(t) &&
+      !/(folk tale|fairy tale|vasilisa|finist|firebird|feather of finist|lubok|skazk|bilibin|nesting|balalaika)/i.test(t)) return true;
+  if (/\b(stamp|stamps)\b/i.test(t) && /\b(russia|soviet|ussr)\b/i.test(t) &&
+      /\b(alexy ii|patriarch|khalkhin gol|church of the intercession|nerl|vladimir oblast|millennium of russia|historians\.|klyuchevsky|ivan iii breaks|moscow russia.*199)\b/i.test(t)) return true;
+
+  // "Bylina" substring false positives: airfield names, Polish sculptor surnames
+  if (/\b(yakovlev|yak-\d+)\b/i.test(t) && /\bbylina\b/i.test(t)) return true;
+  if (/\bmichał bylina\b/i.test(t) || /\bbylina \(cropped\)/i.test(t)) return true;
+
+  // Dvořák ballet / theatre costume "Rusalka" — not the water spirit in folk belief
+  if (/\brusalka\b/i.test(t) && /\b(lazaridis|stefanos|victoria.{0,40}albert.{0,20}science)\b/i.test(t)) return true;
+
+  // H. J. Ford "Red Fairy Book" — pan-European fairy anthology, not specifically Slavic pagan material
+  if (/\bred fairy book\b/i.test(t) && !/(russian|slavic|ivan|baba|kosche|firebird|vasilisa|romanov|mythology of all races)/i.test(t)) return true;
+
+  // German Trachtenbuch / European costume plates — not East Slavic religion
+  if (/\btrachtenbuch\b/i.test(t)) return true;
+
+  // Islamic festival scene, Central Asia — unrelated to Slavic antiquity / myth intent
+  if (/\bkurban bayram\b/i.test(t) && /\btashkent\b/i.test(t)) return true;
+
+  // Radzivill Chronicle Christian hagiography leaves (still match "radzivil" substring)
+  if (/(radzivill|radziwill)/i.test(t) && /\b(anthony of the caves|church of the tithes)\b/i.test(t)) return true;
+
+  // Generic travel photography on Commons
+  if (/\bdennis g\. jarvis\b/i.test(t) || /\bdgj_\d+/i.test(t)) return true;
 
   return false;
 }
@@ -1284,6 +1498,52 @@ var _musicalInstrumentPositiveRe = new RegExp(
 
 function musicalInstrumentsNoiseReject(text) {
   if (!text) return true;
+  var t = String(text);
+  var tl = t.toLowerCase();
+
+  // "lute" as a PERSON/NAME (baseball, military, etc.) rather than the instrument.
+  // Observed: "Lute Boone (baseball)" and Europeana naval officer "R. Lute".
+  if (/\blute\b/i.test(tl) && !/\b(lute\s+player|playing\s+(?:a\s+)?lute|lutenist|lute\s+tablature|lute-?guitar|archlute|theorbo|chitarrone|vihuela|mandolin|oud|barbat)\b/i.test(tl)) {
+    if (/\b(baseball|\(loc\)|library of congress|commandant|ltz|luitenant|hr\.?\s*ms|marine|navy|fleet|officer)\b/i.test(tl)) return true;
+    // Generic person-name collisions (e.g. "R. Lute") without any music context
+    if (/\b([a-z]\.\s*lute|lute,\s*[a-z]|lute\s+[a-z]{2,})\b/i.test(tl) && !/\b(music|musical|instrument|player|playing|concert|song)\b/i.test(tl)) return true;
+  }
+
+  // "organ" as "magazine/organization organ" (Polish and English usage)
+  // e.g. "organ młodzieży..." == official publication, not the instrument.
+  if (/\borgan\b/i.test(tl) && !/\b(pipe\s+organ|organist|organ\s+player|portative\s+organ|positive\s+organ|church\s+organ|harmonium)\b/i.test(tl)) {
+    if (/\b(mlodzie|młodzie|nr\.?\s*\d+|numer\s+\d+|organ\s+m[łl]odzie|organ\s+of\s+(?:the|a)\s+\w+|journal|newspaper|bulletin)\b/i.test(tl)) return true;
+  }
+
+  // ── Wikimedia / documentary false-positive clusters ─────────────────────────
+  // "Harp" frequently matches pubs/streets/venues and biology ("harp trap") instead of instruments.
+  if (/\bharp\b/i.test(tl) && !/\b(harpist|harp\s+player|playing\s+harp|harp\s+playing|irish\s+harp|welsh\s+harp|frame\s+harp|bow\s+harp|harp\s+guitar|harp\s+music|harp\s+strings?)\b/i.test(tl)) {
+    if (/\b(inn|hotel|pub|tavern|lane|street|road|avenue|farm|bridge\s+farm|trap|bat\s+trap|biologists?\b)\b/i.test(tl)) return true;
+    if (/\bgeograph\.org\.uk\b/i.test(tl)) return true;
+  }
+
+  // "Oud" matches Dutch place names ("Oud-") and heritage inventory pages.
+  if (/\boud[-\s]/i.test(tl) && !/\b(al-oud|barbat|oud\s+(player|instrument|musician)|played\s+by\s+.*\boud\b)\b/i.test(tl)) {
+    if (/\b(onroerenderfgoed|rce\b|bestanddeelnr|aanzicht|voorgevel|achtergevel|overzicht|polder|watermolen|kerk)\b/i.test(tl)) return true;
+    // Most "Oud-*" location strings are not the instrument.
+    if (!/\b(musical|music|instrument|musician|player|playing)\b/i.test(tl)) return true;
+  }
+
+  // "Oud(h)/Oud'h" (Indian region of Oudh / Awadh) and Dutch "Oud" geography/map collisions.
+  if (/\b(oud'h|oudh|awadh)\b/i.test(tl) && !/\b(oud\s+(?:player|instrument|musician)|al-oud|barbat)\b/i.test(tl)) {
+    if (/\b(map|topography|statistics|districts?|cantonment|outline|survey|gazetteer|plan|plattegrond)\b/i.test(tl)) return true;
+  }
+
+  // "tibia" / "tibicinis" — botanical Latin collisions (e.g. Myrmecophila tibicinis).
+  // Keep actual Roman tibia/aulos context; drop species records.
+  if (/\btibicinis\b/i.test(tl) && !/\b(tibia\s+(?:roman|flute|instrument)|aulos|double\s+aulos|music|musical|instrument)\b/i.test(tl)) {
+    if (/\b(myrmecophila|orchid|botanical|flora|species|genus)\b/i.test(tl)) return true;
+  }
+
+  // General “inventory photo / place” noise for this theme (Commons/heritage).
+  if (/\b(geograph\.org\.uk|onroerenderfgoed|bestanddeelnr|rce\b)\b/i.test(tl) &&
+      !/\b(musical|music|instrument|musician|player|playing|harpist|luthier|orchestra|concert)\b/i.test(tl)) return true;
+
   // Must have a genuine musical instrument signal
   if (!_musicalInstrumentPositiveRe.test(text)) {
     // Generous second check: harp, lyre, trumpet, flute as standalone terms
@@ -1375,11 +1635,66 @@ var _koreanPositiveRe = new RegExp(
 
 function koreanArtNoiseReject(text) {
   if (!text) return true;
+  var t = String(text || '').toLowerCase();
   // Enforce strict positive requirement: at least one genuine Korean cultural signal
-  if (!_koreanPositiveRe.test(text)) return true;
+  if (!_koreanPositiveRe.test(t)) return true;
+
+  // Drop documentary photo archive rows (esp. LOC via Flickr Commons) that match only on place/people.
+  // These swamp the theme with "Pyeng Yang" / street / class / prince photos.
+  if ((/\b\(loc\)\b|\blibrary of congress\b/i.test(t) || (/\bflickr\b/i.test(t) && /\bcommons\b/i.test(t))) &&
+      /\b(pyeng\s*yang|pyong\s*yang|main\s+street|east\s+gate|village\s+well|girls'?\\s+class|elder\\b|prince\\b|orator\\b|camp\\b|mines?\\b)\b/i.test(t) &&
+      !/\b(painting|print|scroll|screen|calligraphy|buddha|bodhisattva|buddhist|temple|pagoda|mural|celadon|buncheong|porcelain|minhwa|dancheong|sutra|tripitaka)\b/i.test(t)) {
+    return true;
+  }
+
+  // Hard-drop botanical/herbarium clusters that match on "korean" species epithets (koreana/korean fir)
+  // or national demonyms but are not art/Buddhist culture.
+  if (/\b(herbarium|botanical|rbge|royal botanic|abies|buxus|microphylla|wilson|e\.h\.wilson|nakai|var\.)\b/i.test(t) &&
+      /\b(koreana|korean\s+fir|abies\s+koreana|buxus\s+microphylla)\b/i.test(t) &&
+      !/\b(thangka|buddha|bodhisattva|buddhist|mandala|sutra|tripitaka|pagoda|temple|mural|painting|scroll|screen|celadon|buncheong|porcelain|minhwa|dancheong)\b/i.test(t)) {
+    return true;
+  }
+
+  // Additional botany collisions: Pinus koraiensis / arboretum photos.
+  if (/\b(pinus\s+koraiensis|koraiensis|arboretum|koreansembra)\b/i.test(t) &&
+      !/\b(painting|print|scroll|screen|calligraphy|buddha|bodhisattva|buddhist|temple|pagoda|mural|celadon|buncheong|porcelain|minhwa|dancheong|sutra|tripitaka)\b/i.test(t)) {
+    return true;
+  }
+
+  // Hard-drop modern medals/propaganda gifts that match on "Korea"/Pyongyang.
+  if (/\b(ordensmedalje|medal|uniformsstribe|pyangyang|ceaușescu|ceausescu)\b/i.test(t) &&
+      !/\b(buddha|buddhist|bodhisattva|sutra|temple|thangka|mandala|celadon|buncheong|minhwa|dancheong)\b/i.test(t)) {
+    return true;
+  }
+
+  // Hard-drop generic documentary scenes "in Korea" (shops, market stalls, railway, telegraph poles, woodyard)
+  // unless the row has a clear art/ritual object signal.
+  if (/\b(in\s+korea|beside a dusty street|market stalls|sedan chairs|railway track|telegraph poles|woodyard|sawing a baulk of timber)\b/i.test(t) &&
+      !/\b(painting|print|scroll|screen|calligraphy|buddha|bodhisattva|buddhist|temple|pagoda|mural|celadon|buncheong|porcelain|minhwa|dancheong)\b/i.test(t)) {
+    return true;
+  }
+
+  // Drop travel/tourism ephemera: streets/hotels/wedding processions/customs photo-sets (esp. V&A Science).
+  if (/\b(customs of korea|bright customs of korea|chosen hotel|ancient korean pavilion|procession of a wedding|korean women weep|washerwoman|girl with korean doll|street in heij[oō]|korean horseback acrobats)\b/i.test(t) &&
+      !/\b(painting|print|woodblock|lithograph|etching|engraving|screen|scroll|calligraphy|minhwa|dancheong|celadon|buncheong|porcelain)\b/i.test(t)) {
+    return true;
+  }
+
+  // Drop maps/atlases/grammar/linguistics that are "in Korean" but not art objects.
+  if (/\b(map\b|atlas\b|terminations of the verb|grammar|dictionary|lexicon)\b/i.test(t) &&
+      !/\b(painting|print|woodblock|lithograph|etching|engraving|screen|scroll|calligraphy|minhwa|dancheong)\b/i.test(t)) {
+    return true;
+  }
+
+  // Drop food/novelty objects that collide on "korean" but aren't art/buddhism.
+  if (/\b(korean\s+carrot|kimchi)\b/i.test(t) &&
+      !/\b(painting|print|screen|scroll|calligraphy|minhwa|dancheong|celadon|buncheong|porcelain)\b/i.test(t)) {
+    return true;
+  }
+
   // Reject obvious non-Korean content even if a Korean term somehow appears
-  if (/\b(european|flemish|italian|french|german|dutch|spanish|british|american)\b/i.test(text) &&
-      !_koreanPositiveRe.test(text)) return true;
+  if (/\b(european|flemish|italian|french|german|dutch|spanish|british|american)\b/i.test(t) &&
+      !_koreanPositiveRe.test(t)) return true;
   return false;
 }
 
@@ -1427,6 +1742,34 @@ function centralAsianNoiseReject(text) {
   if (!text) return true;
   // Enforce strict positive requirement
   if (!_centralAsianPositiveRe.test(text)) return true;
+  return false;
+}
+
+// ── Eurasian Steppe Cultures: hard-negative junk (Commons concerts, taxonomy, catalog noise) ──
+// Returns true to REJECT. Prefer negatives over strict positive-only so thin Commons titles for
+// legitimate Scythian/Golden Horde objects are not dropped.
+function eurasianSteppeNoiseReject(text) {
+  if (!text) return false;
+  var t = String(text);
+  var low = t.toLowerCase();
+
+  // Music / festival / band promos (not Attila the Hun art)
+  if (/\b(impericon|impericon festival|metal band|\(band\)|rock band|concert photo|festival attila|oberhausen)\b/i.test(t)) return true;
+  if (/\bgolden horde \(band\)|\(band\).*golden horde\b/i.test(low)) return true;
+
+  // Taxonomy / nature plates (American robin, oaks, insect species named attila)
+  if (/\b(turdus migratorius|american robin)\b/i.test(t)) return true;
+  if (/\bquercus\b.*\b(vrinus|migratorius)\b/i.test(low)) return true;
+  if (/\battila rufus\b/i.test(low)) return true;
+  if (/\b(lepidoptera|noctuidae|geometridae)\b.*\battila\b/i.test(low)) return true;
+
+  // Library catalog metadata (Polona / foreign catalog titles)
+  if (/\bcentralny katalog\b/i.test(t)) return true;
+
+  // Generic geograph UK / unrelated European barrows when title is clearly British locality
+  if (/\bgeograph\.org\.uk\b/i.test(low) && /\b(cornwall|devon|somerset|wales|england)\b/i.test(low) &&
+      !/\b(scyth|saka|kurgan|steppe|mongol|nomad|siberia)\b/i.test(low)) return true;
+
   return false;
 }
 
@@ -1479,6 +1822,343 @@ function shintoNoiseReject(text) {
   return false;
 }
 
+// ── Bestiaries & Herbals noise guard ──────────────────────────────────────────
+function bestiariesHerbalsNoiseReject(text) {
+  var t = String(text || '').toLowerCase();
+  if (!t) return false;
+
+  // Hard-drop obvious book-cover / library-metadata items.
+  if (/\b(open library|covers\.openlibrary\.org|volume\b|vol\.\b|in ten volumes|title page|front cover|cover and pages)\b/i.test(t)) return true;
+
+  // Drop generic bible/sermon/theology catalog records unless they explicitly indicate bestiary/herbal content.
+  var bestiarySignal = /\b(bestiary|bestiarium|physiologus|herbal|hortus sanitatis|materia medica|animalium|de animalibus|de animalium|batrachomyomachia|dracaena draco|herbarium)\b/i;
+  if (/\b(bible|psalter|psalms|sermons?|vitae sanctorum|lives of saints|historia ecclesiastica|commentary on the psalms|commentary on the song of songs|theological miscellany)\b/i.test(t) &&
+      !bestiarySignal.test(t)) return true;
+
+  // Drop missionary / devotional documentary photos that leak via "animal" / "herbal" token hits.
+  if (/\b(missionary|devotional literature|statuette of the virgin mary|chapel|cathedral|church)\b/i.test(t) &&
+      !bestiarySignal.test(t)) return true;
+
+  // Drop modern/general history compilations misfiled as "herbal/bestiary".
+  if (/\b(american scenes|principally moral and religious|history of the british dog|natural history of pigeons)\b/i.test(t) &&
+      !bestiarySignal.test(t)) return true;
+
+  return false;
+}
+
+// ── Monsters noise guard ──────────────────────────────────────────────────────
+function monstersNoiseReject(text) {
+  var t = String(text || '').toLowerCase();
+  if (!t) return false;
+
+  // Strong monster / mythical creature signals → keep.
+  var monsterSignal = /\b(monster|sea[- ]monster|sea[- ]monsters|chimera|griffin|gryphon|hydra|cerberus|medusa|gorgon|dragon|basilisk|harpy|sphinx|unicorn|triton|nereid|centaur|satyr|pegasus|andromeda|actaeon)\b/i;
+  if (monsterSignal.test(t)) return false;
+
+  // Wellcome “curiosities” / human anomaly prints are not the Monsters theme intent.
+  if (/\b(siamese twins?|chang and eng|general tom thumb|dwarf\b|giant\b|albino|conjoint twins?|medical curiosit|freak show)\b/i.test(t)) return true;
+
+  // Drop generic mythology/classical gods if no monster signal (common leakage).
+  if (/\b(apollo|ceres|minerva|diana|athena|bacchus|hercules)\b/i.test(t) && !monsterSignal.test(t)) return true;
+
+  return false;
+}
+
+// ── Chinese Sacred & Taoist noise guard ───────────────────────────────────────
+// Goal: prevent "Chinese" documentary photo archives, Western church designs, and generic decorative objects
+// from leaking into the Chinese Sacred & Taoist theme. Require explicit Taoist/Daoist or Chinese sacred signals.
+var _chineseSacredPositiveRe = new RegExp(
+  '\\b(' + [
+    // Taoism / Daoism
+    'taoist','daoist','daoism','taoism','daodejing','dao de jing','tao te ching','laozi','lao\\s*tzu','lao\\s*zi','zhuangzi','zhuang\\s*tzu',
+    'bagua','ba\\s*gua','taiji','tai\\s*ji','yin\\s*-?\\s*yang','yin\\s*yang',
+    'neidan','waidan','immortal\\b','immortals\\b','eight\\s+immortals',
+    'lu\\s*dongbin','zhongli\\s+quan','li\\s*tieguai','han\\s*xiangzi','he\\s*xiangu','lan\\s*caihe','cao\\s*guojiu','zhang\\s*guolao',
+    'zhenwu','xuanwu','jade\\s+emperor','yuhuang','yuhuang\\s+shangdi','celestial\\s+master','zhengyi','lingbao','quanzhen',
+    'daoist\\s+temple','taoist\\s+temple','daoist\\s+priest','taoist\\s+priest','ritual\\s+robe','jiangyi',
+    'talisman','fu\\b','f[uú]\\b','ling\\s*fu','talismanic',
+    // Chinese sacred (Buddhist overlap accepted in this theme)
+    'guanyin','avalokiteshvara','bodhisattva','luohan','arhat','sutra','buddha\\b','buddhist\\b',
+    // Vernacular sacred prints
+    'nianhua','door\\s+gods','menshen','new\\s+year\\s+print'
+  ].join('|') + ')\\b',
+  'i'
+);
+
+function chineseSacredTaoistNoiseReject(text) {
+  if (!text) return true;
+  var t = String(text || '').toLowerCase();
+
+  // Strict positive requirement
+  if (!_chineseSacredPositiveRe.test(t)) return true;
+
+  // Hard-drop recurring unrelated clusters even if a token sneaks in.
+  if (/\b(order of the holy ghost|projected church|church for the order|ranelagh gardens|rotundo|brazil gardens, hull|three blind mice|paula rego)\b/i.test(t)) return true;
+  if (/\b(norigae|korean|samjak|danjak)\b/i.test(t)) return true;
+  // Documentary LOC / parade / army photo dumps
+  if (/\b\(loc\)\b|\blibrary of congress\b/i.test(t) && /\b(sailors?|army|manoeuvres|maneuvers|rr\b|railroad|parade|wreath|grant's tomb)\b/i.test(t)) return true;
+  // Generic museum-building / tourism shots
+  if (/\bbritish museum\b/i.test(t) && !/\b(daoist|taoist|immortal|guanyin|bodhisattva|nianhua|door gods|menshen)\b/i.test(t)) return true;
+  // Wrong-culture demon/angel clusters matched via "demon"
+  if (/\b(d[üu]rer|albrecht d[üu]rer|arjuna|karna|wouwerman)\b/i.test(t)) return true;
+
+  return false;
+}
+
+// ── North American Folk Magic noise guard ────────────────────────────────────
+// Goal: stop "folk" collisions (quilts/barns/plantations) and book-scan dumps (Salem history)
+// while keeping hoodoo/conjure/rootwork, Pow-wow/Braucherei hex signs, charms, bottles, talismans.
+var _naFolkMagicPositiveRe = new RegExp(
+  '\\b(' + [
+    // Hoodoo / conjure / rootwork
+    'hoodoo','rootwork','root\\s*work','conjure','conjuration','root\\s*doctor','mojo\\s*bag','gris[-\\s]?gris','juju\\b','lucky\\s*hand',
+    // Pow-wow / Pennsylvania Dutch / Braucherei
+    'pow[-\\s]?wow\\b','powwow\\b','braucherei','brauchery','powwowing','hex\\s*sign','hex\\s*paint','hexerei',
+    // Folk magic objects & practices
+    'charm\\s*bag','conjure\\s*bag','amulet','talisman','spell\\b','witch\\s*bottle','bottle\\s*spell','conjure\\s*bottle',
+    'protective\\s*charm','ward\\b','apotropaic','mojo\\b',
+    // Gullah / Geechee
+    'gullah','geechee',
+    // Specific traditions/terms
+    'granny\\s*witch','appalachian\\s+folk\\s+magic','ozark\\s+folk\\s+magic'
+  ].join('|') + ')\\b',
+  'i'
+);
+
+function northAmericanFolkMagicNoiseReject(text) {
+  if (!text) return true;
+  var t = String(text || '').toLowerCase();
+  if (!_naFolkMagicPositiveRe.test(t)) return true;
+
+  // Hard reject obvious "folk" collisions unless the row has strong magic signals.
+  if (/\b(quilt|quilt\\s*trail|barn\\s*tour|plantation|main\\s*house|kitchen,\\s*mcleod|dairy\\s*cabin)\\b/i.test(t) &&
+      !/\b(hex\\s*sign|pow[-\\s]?wow|hoodoo|conjure|rootwork|mojo|braucherei)\\b/i.test(t)) return true;
+
+  // Reject generic Salem-history book scans in this theme (keep those in `witchcraft`/`grimoires` instead).
+  if (/\bsalem\\s+witch|witchcraft\\s+trials?\\b|wonders\\s+of\\s+the\\s+invisible\\s+world\\b|cotton\\s+mather\\b/i.test(t) &&
+      !/\b(hoodoo|conjure|rootwork|pow[-\\s]?wow|hex\\s*sign|braucherei)\\b/i.test(t)) return true;
+
+  // Reject generic documentary Christianity/revival photos mistakenly tagged as "folk".
+  if (/\b(baptism|revival\\b|church\\b|sermon\\b)\\b/i.test(t) &&
+      !/\b(conjure|hoodoo|rootwork|gris[-\\s]?gris|mojo|pow[-\\s]?wow|hex\\s*sign)\\b/i.test(t)) return true;
+
+  return false;
+}
+
+// ── Himalayan & Tibetan Buddhist noise guard ──────────────────────────────────
+// Goal: require clear Tibetan/Vajrayana signals and prevent generic Wellcome etchings/anatomy/history
+// from leaking in when terms like "mandala" or "deity" collide.
+var _himalayanPositiveRe = new RegExp(
+  '\\b(' + [
+    // Region / language
+    'tibet','tibetan','lhasa','himalaya','himalayan','nepalese\\b','bhutanese\\b',
+    // Vajrayana / Tibetan Buddhism
+    'vajrayana','tantric\\s+buddh','lama\\b','lamaism','dalai\\s+lama','panchen\\s+lama',
+    'thangka','thankas','mandala','kalachakra','bhavachakra','wheel\\s+of\\s+life',
+    'mahasiddha','siddha\\b','mahamudra','dzogchen','bardo','tulku\\b',
+    'rgyan\\s+tshogs','gter\\s+ma','terma\\b',
+    // Deities / protectors commonly in Tibetan iconography
+    'avalokiteshvara','chenrezig','vajrapani','manjushri','mahakala','palden\\s+lhamo',
+    'yamantaka','yama\\b','dharmaraja','vajrabhairava','bhairava',
+    'aksobhya','amitabha','vairocana','usnisavijaya','lokapala',
+    // Ritual / material culture
+    'ritual\\s+dance','cham\\b','mask\\b.*\\b(cham|lamaist|tibetan)',
+    'amulet','talisman','protective\\s+amulet','fortune\\s+telling\\s+card',
+    'tibetan\\s+medicine','moxa\\b','bloodletting\\b.*\\btibet'
+  ].join('|') + ')\\b',
+  'i'
+);
+
+function himalayanNoiseReject(text) {
+  if (!text) return true;
+  var t = String(text || '').toLowerCase();
+  if (!_himalayanPositiveRe.test(t)) return true;
+
+  // If it matches only generic "mandala"/"amulet" language but has strong Western/anatomy/history cues, drop.
+  if (/\b(etching|engraving|lithograph|goya|callot|tower\\s+hill|saint-denis|henry\\s+iv|fossil|jaw\\s*bones|commerce\\b|champagne|gouty|boots\\b)\\b/i.test(t) &&
+      !/\b(tibet|tibetan|thangka|dalai\\s+lama|vajrayana|kalachakra|bhavachakra|chenrezig|avalokiteshvara|mahakala|palden\\s+lhamo)\\b/i.test(t)) {
+    return true;
+  }
+
+  return false;
+}
+
+// ── Southeast Asian Art & Iconography noise guard ─────────────────────────────
+// Goal: require real Southeast Asian cultural signals (not necessarily religious) while preventing
+// "Champa" (Vietnam) terms colliding with Philippe de Champaigne / Champagne (France) and other junk.
+var _seAsiaArtPositiveRe = new RegExp(
+  '\\b(' + [
+    // Region / cultures
+    'southeast\\s+asia','south[-\\s]?east\\s+asian',
+    'khmer','cambodia','cambodian','angkor','angkor\\s+wat','angkor\\s+thom','bayon','banteay\\s+srei','prasat',
+    'javanese','java\\b','borobudur','prambanan','majapahit','srivijaya','sailendra',
+    'balinese','bali\\b','kamasan',
+    'thai\\b','siam\\b','ayutthaya','sukhothai','dvaravati','lopburi','u\\s*thong',
+    'burmese','myanmar','burma\\b','bagan','pagan\\s+temple','ava\\s+period','nat\\s+spirit',
+    'lao\\b','laos\\b','lan\\s+xang','luang\\s+prabang',
+    'vietnamese','vietnam\\b','nguyen\\s+dynasty','ly\\s+dynasty','tran\\s+dynasty',
+    'malay\\b','malaysia\\b','malaysian','brunei\\b','timor\\b','east\\s+timor','tetum\\b',
+    'indonesia\\b','indonesian','sumatra\\b','borneo\\b','kalimantan','sulawesi\\b','celebes\\b','flores\\b','sumbawa\\b','lombok\\b','komodo\\b',
+    'philippines\\b','filipino','luzon\\b','visayas\\b','mindanao\\b',
+    'singapore\\b',
+    // Cham / Champa — require explicit context words to avoid Champaigne/Champagne collisions
+    'cham\\b','champa\\b','my\\s+son\\s+sanctuary','po\\s+nagar','danang\\b','indrapura','vijaya\\b',
+    // Iconography / objects / media
+    'apsara','devata','devaraja','linga','yoni','garuda','hanuman','naga\\b','ramayana','ramakien','jataka',
+    'mandala','yantra','buddha\\b','buddhist\\b','bodhisattva',
+    'kammavaca','kammavācā','parabaik','samut\\s+khoi','khoi\\s+paper',
+    'wayang','wayang\\s+kulit','topeng','barong','rangda','khon\\b','nang\\s+shadow',
+    'kalaga\\b',
+    // Techniques / material culture (high-yield catalog language)
+    'batik','ikat','songket','tais\\b','lontar','keris\\b','kris\\b','pamor',
+    'lacquer','lai\\s+rot\\s+nam','thayo','shwei\\s+zawa','niello','repousse',
+    'gamelan','saung\\s+gauk','kulintang'
+  ].join('|') + ')\\b',
+  'i'
+);
+
+function southeastAsianArtNoiseReject(text) {
+  if (!text) return true;
+  var t = String(text || '').toLowerCase();
+
+  // Require real Southeast Asian cultural signals.
+  if (!_seAsiaArtPositiveRe.test(t)) return true;
+
+  // Drop obvious non–Southeast Asia false positives that slip through via overly-generic "lao"/"java" query hits
+  // or collection-wide "Asian" labels.
+  // (Observed: Greek vases, Indian epics/miniatures, Japanese Buddhist paintings, generic "tiraz/patolu" textiles.)
+  if (/\b(greek|hellenistic|roman\b|etruscan|bce\b|attic|kylix|amphora|lekythos)\b/i.test(t)) return true;
+  if (/\b(japan|japanese|neh[ae]n[-\s]?zu|nehan[-\s]?zu)\b/i.test(t)) return true;
+  if (/\b(harivamsa|harivaṃsa|krishna\b|balarama|kalki\s+avatar)\b/i.test(t) &&
+      !/\b(thailand|thai|siam|cambodia|khmer|myanmar|burmese|vietnam|vietnamese|indonesia|indonesian|java|javanese|bali|balinese|philippines|filipino|laos|lao|malay|malaysia)\b/i.test(t)) {
+    return true;
+  }
+  if (/\b(tiraz|patolu|sari\b|mashru)\b/i.test(t) &&
+      !/\b(indonesia|indonesian|java|javanese|bali|balinese|thailand|thai|siam|cambodia|khmer|myanmar|burmese|vietnam|vietnamese|philippines|filipino|malay|malaysia|laos|lao)\b/i.test(t)) {
+    return true;
+  }
+
+  // Drop generic travel/tourism/food photos (common Wikimedia/Flickr collisions) unless clearly art/object focused.
+  if (/\b(sunset|beach|hyatt|hotel|food\b|tourist\b|tourism\b|marketplace\b)\b/i.test(t) &&
+      !/\b(sculpture|relief|mural|painting|print|manuscript|lontar|mask|puppet|bas\s*relief|bronze\b|stone\b|lintel|textile|banner|amulet|yantra)\b/i.test(t)) {
+    return true;
+  }
+
+  // Drop modern politics / military / infrastructure documentary rows (common Wikimedia collisions for Vietnam).
+  if (/\b(peace\s+agreement|agreement\s+signing|naval\s+shipyard|usn\s+\d+|provisional\s+government|embassy\s+of\s+vietnam|international\s+aid\s+monument|saigon\b|ho\s+chi\s+minh\s+city|quảng\s+nam|quang\s+nam)\b/i.test(t) &&
+      !/\b(sculpture|relief|mural|painting|print|manuscript|textile|lacquer|woodblock|bronze|stone|temple)\b/i.test(t)) {
+    return true;
+  }
+  // Drop maps/flags/seals unless explicitly presented as an art object (print/painting/manuscript).
+  if (/\b(map\s+of\b|flag\s+of\b|seal\s+of\b)\b/i.test(t) &&
+      !/\b(print|lithograph|engraving|etching|woodcut|woodblock|painting|manuscript|illum|calligraphy)\b/i.test(t)) {
+    return true;
+  }
+
+  // Drop generic ethnographic "people/places" scenes unless the row clearly centers an artwork/object.
+  if (/\b(javanese|java|balinese|bali|burmese|thai|siam|khmer|cambodia|vietnamese|indonesian|philippine|filipino)\b/i.test(t) &&
+      /\b(woman|women|girl|girls|man\b|men\b|people|child|children|seated|standing|procession|carried|litter|plantation|street|market)\b/i.test(t) &&
+      !/\b(mask|puppet|wayang|textile|batik|ikat|songket|sculpture|relief|mural|temple|lintel|bronze|ceramic|lacquer|manuscript|lontar|parabaik|samut\s+khoi|kammav)\b/i.test(t)) {
+    return true;
+  }
+
+  // Drop US/Europe "motor court / court house / post office" postcard clusters that collide on the word "court".
+  if (/\b(motor\s+court|auto\s+court|tourist\s+court|court\s+house|custom\s+house|post\s+office)\b/i.test(t) &&
+      !/\b(thai\b|siam\b|khmer|angkor|javanese|balinese|bali\b|burmese|myanmar|vietnam|cham\b|champa\b)\b/i.test(t)) {
+    return true;
+  }
+
+  // Hard-drop the Champaigne/Champagne collision cluster.
+  if (/\b(champaigne|champagne\\b|champagne\\s+school|veue\\s+du\\s+chasteau|le\\s+charivari)\b/i.test(t) &&
+      !/\b(cham\\b|champa\\b|my\\s+son\\s+sanctuary|po\\s+nagar|danang\\b|angkor|khmer|javanese|balinese|thai\\b|burmese|myanmar|vietnam)\b/i.test(t)) {
+    return true;
+  }
+
+  // Hard-drop generic modern geopolitics/security docs.
+  if (/\b(asean|security\\s*:|critical\\s+assessment)\b/i.test(t) &&
+      !/\b(manuscript|illum|painting|sculpture|relief|mural|thangka|textile|mask|puppet)\b/i.test(t)) {
+    return true;
+  }
+
+  return false;
+}
+
+/**
+ * Arts & Crafts Movement: Renaissance "della Robbia" vs Liverpool Della Robbia Pottery;
+ * Civil War photos; Flemish Ommegang paintings that share exhibition keywords.
+ * @returns {boolean} true → drop row
+ */
+/**
+ * Anatomical & Medical: block celestial/astronomy prints and manuscripts that collide with
+ * search-term / anchor vocabulary ("medical illustration", "diagram", etc.).
+ * @returns {boolean} true → drop row
+ */
+function anatomyNoiseReject(text) {
+  var t = (text || '').toLowerCase();
+  if (!t.trim()) return false;
+
+  var hasStrongAnatomy = /\b(vesalius|ecorche|dissection|anatomical plate|wound man|albinus|cheselden|soemmerring|bartolommeo eustachi|falloppio|valverde)\b/i.test(text);
+  if (hasStrongAnatomy) return false;
+
+  if (/\b(astronomia|astronomer|astronomical (?:atlas|chart|print|table)|celestial (?:sphere|chart|atlas|globe|map)|planetary (?:orbit|diagram)|zodiac (?:sign|belt|constellation))\b/i.test(text)) return true;
+  if (/^\s*astronomia\s*$/i.test(String(text || '').trim())) return true;
+
+  return false;
+}
+
+/**
+ * Drop obvious wrong-continent rows from library APIs (Yale/NYPL/Europeana) for any PACIFIC & OCEANIA theme.
+ * MUST_MATCH alone can pass on "Pacific" in a subject line or generic "island" while the object is India/China/US.
+ * @returns {boolean} true → reject row
+ */
+function pacificOceaniaGeographyNoiseReject(text, themeKey) {
+  if (!text || !themeKey || !THEMES[themeKey] || String(THEMES[themeKey].group || '') !== 'PACIFIC & OCEANIA') {
+    return false;
+  }
+  var tl = String(text).toLowerCase();
+  // Kimberley, Western Australia (rock art / Indigenous) vs Kimberley diamond fields, South Africa — MUST_MATCH
+  // on "Kimberley" alone was admitting Boer War / mine Woodburytypes (user CSV).
+  if (/\bkimberley\b/i.test(tl) && /\b(south africa|south african|griqualand|boer|siege of kimberley|diamond (?:mine|field|office|market)|kimberley club|cape town|pretoria|orange free state|transvaal|johannesburg)\b/i.test(tl)
+    && !/\b(western australia|northern territory|queensland|aboriginal|yolngu|wandjina|arnhem|australian)\b/i.test(tl)) {
+    return true;
+  }
+  // Strong Pacific / Oceania / Indigenous Australia context — keep.
+  var strongPacificRe = /\b(kiribati|tarawa|gilbert islands|solomon islands|vanuatu|new caledonia|fiji|tonga|samoa|wallis|futuna|hawaii|hawaiian|māori|maori|papua|new guinea|sepik|malagan|asmat|marshall|micronesia|melanesia|polynesia|palau|yap|chuuk|truk|pohnpei|ponape|guam|chamorro|northern mariana|caroline islands|tuvalu|niue|tokelau|nauru|rapa nui|easter island|tahiti|marquesas|cook islands|american samoa|west papua|png\b|torres strait|arnhem|yolngu|tiwi|wandjina|kimberley|larrakitj|lapita|outrigger|waka\b|tapa cloth|kava|te papa|aotearoa|new zealand|federated states of micronesia|micronesian|melanesian|polynesian|pacific island|pacific isles|oceanic art|western desert painting|central desert art|australian aboriginal|indigenous australian|missionary station,?\s*kiribati|christian children at tarawa|indigenous (men|women|people).*solomon)\b/i;
+  if (strongPacificRe.test(tl)) {
+    return false;
+  }
+  // Yale / missionary photo projects: "Interior of church/chapel …" worldwide — no Oceanic cue in title.
+  if (/\binterior(?:\s+view)?\s+of\b/i.test(tl) && /\b(church|chapel|cathedral|basilica|mission chapel|baptist church)\b/i.test(tl)) {
+    if (/\b(congo|brazzaville|kinshasa|kisantu|kafubu|kimpako|lubumbashi|senegal|dacca|dakar|rwanda|cameroon|benin|madagascar|algeria|bignona|fianarantsoa|sichuan|chengdu|jinan|nanjing|nanking|qingzhou|shaoxing|wuhan|beijing|shanghai|guangzhou|zhejiang|shandong|hubei|hunan|korea|akono|german east africa|nyundo|tumba|parakou|algiers|kumler memorial|nanjing shi)\b/i.test(tl)) {
+      return true;
+    }
+  }
+  // Wrong-region leakage common in Yale/DPLA/NYPL metadata.
+  if (/\b(india|gond people|west bengal|uttar pradesh|sichuan|mount emei|éméi|emeishan|bas relief panels at temple,?\s*mount)\b/i.test(tl)) return true;
+  if (/\b(south carolina|rice fields in south carolina)\b/i.test(tl)) return true;
+  if (/\bpicasso,?\s*pablo\b/i.test(tl)) return true;
+  if (/\b(george cruikshank|cruikshank).*falstaff/i.test(tl)) return true;
+  if (/\blizars,?\s*w\.\s*h\.\b/i.test(tl) && /\bsouth carolina\b/i.test(tl)) return true;
+  return false;
+}
+
+function artsCraftsNoiseReject(text) {
+  var t = (text || '').toLowerCase();
+  if (!t.trim()) return false;
+
+  // Luca della Robbia (quattrocento) — not British art pottery; allow Liverpool/Birkenhead studio.
+  if (/\bluca\s+della\s+robbia\b/i.test(text) && !/\bdella\s+robbia\s+pottery\b/i.test(t)) return true;
+
+  // US Civil War documentary — "arts" in "Fine Arts" or fair copy should not qualify.
+  if (/\b(camp at cumberland|cumberland landing)\b/i.test(t) && /\b(gardner|union army|federal|confederate|peninsula campaign|civil war)\b/i.test(t)) return true;
+
+  // Denys van Alsloot — Brussels Ommegang 1615; not 19th-c Arts & Crafts.
+  if (/\b(van alsloot|denys van alsloot)\b/i.test(t)) return true;
+  if (/\bommegang\b/i.test(t) && /\b(brussels|1615|senior guilds)\b/i.test(t)) return true;
+
+  return false;
+}
+
 module.exports = {
   astrologyNoiseReject,
   churchOfSatanNoiseReject,
@@ -1487,6 +2167,9 @@ module.exports = {
   grimoiresNoiseReject,
   hermeticNoiseReject,
   alchemyNoiseReject,
+  surrealismNoiseReject,
+  bestiariesHerbalsNoiseReject,
+  monstersNoiseReject,
   ancientEgyptNoiseReject,
   ancientGreekNoiseReject,
   ancientRomanNoiseReject,
@@ -1515,6 +2198,14 @@ module.exports = {
   koreanArtNoiseReject,
   mughalArtNoiseReject,
   centralAsianNoiseReject,
+  eurasianSteppeNoiseReject,
   japaneseArtNoiseReject,
   shintoNoiseReject,
+  chineseSacredTaoistNoiseReject,
+  northAmericanFolkMagicNoiseReject,
+  himalayanNoiseReject,
+  southeastAsianArtNoiseReject,
+  artsCraftsNoiseReject,
+  anatomyNoiseReject,
+  pacificOceaniaGeographyNoiseReject,
 };

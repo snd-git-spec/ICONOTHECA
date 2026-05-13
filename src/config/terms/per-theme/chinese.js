@@ -1,11 +1,9 @@
 'use strict';
 /**
  * Search terms — theme key: chinese
- * Label: Chinese Sacred & Taoist
  * Edit this file, then: node build-themes.js
  */
 module.exports = [
-  "Chinese scroll painting",
   "Chinese landscape ink",
   "Chinese calligraphy",
   "Taoist deity painting",
@@ -157,7 +155,6 @@ module.exports = [
   "chinese silk painting",
   "chinese handscroll",
   "chinese hanging scroll",
-  "chinese album leaf",
   "chinese fan painting",
   "chinese woodblock",
   "chinese print",

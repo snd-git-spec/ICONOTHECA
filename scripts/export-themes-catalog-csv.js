@@ -12,6 +12,7 @@ const ROOT = path.join(__dirname, '..');
 const OUT = path.join(ROOT, 'reports', 'themes-catalog.csv');
 const SNIPPET = path.join(ROOT, 'public', 'themes-snippet.html');
 const CSV_PATH = path.join(ROOT, 'THE ICONOTHECA — Thematic Parameters & Search Terms.csv');
+const { parseIconothecaThemeCsvLines } = require('../src/config/parse-iconotheca-theme-csv.js');
 
 function humanizeKey(k) {
   return String(k)
@@ -54,23 +55,9 @@ function parseSnippet(html) {
 
 function parseSourceCsv() {
   const lines = fs.readFileSync(CSV_PATH, 'utf8').split('\n').filter(Boolean);
+  const parsed = parseIconothecaThemeCsvLines(lines.slice(1));
   const byKey = Object.create(null);
-  for (let i = 1; i < lines.length; i++) {
-    const line = lines[i].trim();
-    if (!line) continue;
-    const quotedMatch = line.match(/,(".*")$/);
-    const front = quotedMatch ? line.slice(0, line.length - quotedMatch[0].length) : line;
-    const countMatch = front.match(/,(\d+)$/);
-    if (!countMatch) continue;
-    const body = front.slice(0, front.length - countMatch[0].length);
-    const firstComma = body.indexOf(',');
-    const secondComma = body.indexOf(',', firstComma + 1);
-    if (firstComma < 0 || secondComma < 0) continue;
-    const section = body.slice(0, firstComma).trim().replace(/^❧\s*/, '');
-    const key = body.slice(firstComma + 1, secondComma).trim();
-    const rawLabel = body.slice(secondComma + 1).trim();
-    const label = rawLabel.replace(/\s+Expanded$/i, '').trim();
-    if (!key || !label) continue;
+  for (const { section, key, label } of parsed) {
     byKey[key] = { section, label };
   }
   return byKey;

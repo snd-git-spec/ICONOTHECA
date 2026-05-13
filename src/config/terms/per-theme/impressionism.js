@@ -1,11 +1,9 @@
 'use strict';
 /**
  * Search terms — theme key: impressionism
- * Label: Impressionism
  * Edit this file, then: node build-themes.js
  */
 module.exports = [
-  // === FRENCH FOUNDERS ===
   "Claude Monet painting",
   "Monet water lilies nymphéas",
   "Monet haystacks series",
@@ -45,8 +43,6 @@ module.exports = [
   "Sisley flood Marly",
   "Sisley snow Louveciennes",
   "Sisley boat canal painting",
-
-  // === ÉDOUARD MANET (proto-impressionist) ===
   "Édouard Manet painting",
   "Manet Olympia painting",
   "Manet déjeuner sur l'herbe",
@@ -57,8 +53,6 @@ module.exports = [
   "Manet execution Maximilian",
   "Manet nana painting",
   "Manet plum brandy",
-
-  // === WOMEN IMPRESSIONISTS ===
   "Berthe Morisot painting",
   "Morisot cradle painting",
   "Morisot summer day",
@@ -72,16 +66,12 @@ module.exports = [
   "Cassatt mother child",
   "Eva Gonzalès painting",
   "Marie Bracquemond painting",
-
-  // === GUSTAVE CAILLEBOTTE ===
   "Gustave Caillebotte painting",
   "Caillebotte Paris street rainy day",
   "Caillebotte floor scrapers",
   "Caillebotte balcony painting",
   "Caillebotte man bathing",
   "Caillebotte rowers Yerres",
-
-  // === OTHER IMPRESSIONISTS ===
   "Frédéric Bazille painting",
   "Bazille family reunion",
   "Bazille studio painting",
@@ -90,8 +80,6 @@ module.exports = [
   "Jean-Baptiste Morot impressionism",
   "Impressionist seascape",
   "Impressionist landscape painting",
-
-  // === INTERNATIONAL IMPRESSIONISM ===
   "Max Liebermann German impressionism",
   "Liebermann swimmer painting",
   "Max Slevogt impressionism",
@@ -123,9 +111,6 @@ module.exports = [
   "Laurits Tuxen impressionism",
   "Christian Krohg impressionism",
   "Frits Thaulow impressionism",
-
-  // === STYLE & TECHNIQUE ===
-  "impressionism painting",
   "impressionist brushwork",
   "plein air painting",
   "en plein air oil sketch",
@@ -141,13 +126,11 @@ module.exports = [
   "impressionist Normandy coast",
   "impressionist Paris street",
   "impressionist boating scene",
-
-  // === EXHIBITIONS & CONTEXT ===
   "Société Anonyme impressionism",
   "impressionist exhibition 1874",
   "impressionist exhibition Paris",
   "Salon des Refusés",
   "Père Tanguy art dealer",
   "Durand-Ruel gallery impressionism",
-  "impressionist collection Caillebotte bequest",
+  "impressionist collection Caillebotte bequest"
 ];

@@ -1,7 +1,6 @@
 'use strict';
 /**
  * Search terms — theme key: hindu
- * Label: Hindu Art & Iconography
  * Edit this file, then: node build-themes.js
  */
 module.exports = [
@@ -197,12 +196,5 @@ module.exports = [
   "mandapa hall",
   "circumambulation path",
   "hindu",
-  "hindu art iconography",
-  "hindu historical illustration",
-  "historical illustration hindu",
-  "hindu museum collection object",
-  "museum collection object hindu",
-  "hindu archaeological find",
-  "archaeological find hindu",
-  "hindu manuscript illumination"
+  "hindu art iconography"
 ];

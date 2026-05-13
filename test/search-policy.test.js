@@ -52,3 +52,27 @@ test('risk policy dry caps map by tier', () => {
   assert.strictEqual(bulkCaps.selected, 2);
   assert.strictEqual(sectionCaps.selected, 4);
 });
+
+test('risk policy: few_multi_wide uses balanced dry tier (not aggressive)', () => {
+  var cfg = buildSearchConfig({
+    keys: ['witchcraft', 'european_folk_magic', 'north_american_folk_magic', 'latin_american_folk_magic'],
+    count: 48,
+    sourcesToQuery: new Array(24).fill(null),
+    srcRaw: 'all',
+    totalArchiveCount: 24,
+  });
+  assert.strictEqual(cfg.riskProfile, 'few_multi_wide');
+  assert.strictEqual(cfg.riskPolicy.dryTier, 'balanced');
+});
+
+test('risk policy: very_few_multi (N=3) uses balanced dry tier', () => {
+  var cfg = buildSearchConfig({
+    keys: ['witchcraft', 'european_folk_magic', 'north_american_folk_magic'],
+    count: 48,
+    sourcesToQuery: new Array(24).fill(null),
+    srcRaw: 'all',
+    totalArchiveCount: 24,
+  });
+  assert.strictEqual(cfg.riskProfile, 'very_few_multi');
+  assert.strictEqual(cfg.riskPolicy.dryTier, 'balanced');
+});

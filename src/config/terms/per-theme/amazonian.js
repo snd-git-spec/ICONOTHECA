@@ -1,11 +1,9 @@
 'use strict';
 /**
  * Search terms — theme key: amazonian
- * Label: Amazonian & Tropical Forest
  * Edit this file, then: node build-themes.js
  */
 module.exports = [
-  "Amazonian ceramic vessel",
   "Marajó island ceramic",
   "Amazonian featherwork",
   "Xingu indigenous art",
@@ -169,40 +167,5 @@ module.exports = [
   "amazonian headdress",
   "amazonian shaman mask",
   "amazonian",
-  "amazonian tropical forest",
-  "amazonian historical illustration",
-  "historical illustration amazonian",
-  "amazonian museum collection object",
-  "museum collection object amazonian",
-  "amazonian archaeological find",
-  "archaeological find amazonian",
-  "amazonian manuscript illumination",
-  "manuscript illumination amazonian",
-  "amazonian printed book illustration",
-  "printed book illustration amazonian",
-  "amazonian albumen photograph",
-  "albumen photograph amazonian",
-  "amazonian woodcut illustration",
-  "woodcut illustration amazonian",
-  "amazonian engraved plate",
-  "engraved plate amazonian",
-  "amazonian etching print",
-  "etching print amazonian",
-  "amazonian lithograph print",
-  "lithograph print amazonian",
-  "amazonian watercolour study",
-  "watercolour study amazonian",
-  "amazonian oil painting portrait",
-  "oil painting portrait amazonian",
-  "amazonian sculpture fragment",
-  "sculpture fragment amazonian",
-  "ceramic vessel amazonian",
-  "amazonian textile fragment",
-  "textile fragment amazonian",
-  "amazonian metalwork object",
-  "metalwork object amazonian",
-  "amazonian ivory carving",
-  "ivory carving amazonian",
-  "amazonian stone relief",
-  "stone relief amazonian"
+  "amazonian tropical forest"
 ];

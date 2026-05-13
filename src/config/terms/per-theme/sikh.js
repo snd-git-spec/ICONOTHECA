@@ -1,7 +1,6 @@
 'use strict';
 /**
  * Search terms — theme key: sikh
- * Label: Sikh Art & Heritage
  * Edit this file, then: node build-themes.js
  */
 module.exports = [
@@ -12,7 +11,6 @@ module.exports = [
   "Nihangs Sikh warriors",
   "Guru Gobind Singh",
   "Guru Granth Sahib manuscript",
-  "Sikh battle scene",
   "Sikh religious painting",
   "Khanda symbol Sikh",
   "Adi Granth illuminated",
@@ -189,20 +187,11 @@ module.exports = [
   "sikh emblem",
   "sikh architecture",
   "sikh shrine",
-  "sikh art",
   "guru nanak",
   "sikhism",
   "gurudwara",
   "sikh scripture",
   "khalsa warrior",
   "punjabi art",
-  "sacred sikh",
-  "sikh historical illustration",
-  "historical illustration sikh",
-  "sikh museum collection object",
-  "museum collection object sikh",
-  "sikh archaeological find",
-  "archaeological find sikh",
-  "sikh manuscript illumination",
-  "manuscript illumination sikh"
+  "sacred sikh"
 ];

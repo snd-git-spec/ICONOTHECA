@@ -1,7 +1,6 @@
 'use strict';
 /**
  * Search terms — theme key: himalayan
- * Label: Himalayan & Tibetan Buddhist
  * Edit this file, then: node build-themes.js
  */
 module.exports = [
@@ -192,17 +191,5 @@ module.exports = [
   "bhutanese paubha painting",
   "newar paubha tradition",
   "himalayan",
-  "himalayan tibetan buddhist",
-  "himalayan historical illustration",
-  "historical illustration himalayan",
-  "himalayan museum collection object",
-  "museum collection object himalayan",
-  "himalayan archaeological find",
-  "archaeological find himalayan",
-  "himalayan manuscript illumination",
-  "manuscript illumination himalayan",
-  "himalayan printed book illustration",
-  "printed book illustration himalayan",
-  "himalayan albumen photograph",
-  "albumen photograph himalayan"
+  "himalayan tibetan buddhist"
 ];

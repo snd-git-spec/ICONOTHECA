@@ -1,7 +1,6 @@
 'use strict';
 /**
  * Search terms — theme key: funerary
- * Label: Funerary & Death Ritual Art
  * Edit this file, then: node build-themes.js
  */
 module.exports = [
@@ -161,48 +160,5 @@ module.exports = [
   "chapel stele",
   "offering table",
   "funerary",
-  "funerary death ritual art",
-  "funerary historical illustration",
-  "historical illustration funerary",
-  "funerary museum collection object",
-  "museum collection object funerary",
-  "funerary archaeological find",
-  "archaeological find funerary",
-  "funerary manuscript illumination",
-  "manuscript illumination funerary",
-  "funerary printed book illustration",
-  "printed book illustration funerary",
-  "funerary albumen photograph",
-  "albumen photograph funerary",
-  "funerary woodcut illustration",
-  "woodcut illustration funerary",
-  "funerary engraved plate",
-  "engraved plate funerary",
-  "funerary etching print",
-  "etching print funerary",
-  "funerary lithograph print",
-  "lithograph print funerary",
-  "funerary watercolour study",
-  "watercolour study funerary",
-  "funerary oil painting portrait",
-  "oil painting portrait funerary",
-  "funerary sculpture fragment",
-  "sculpture fragment funerary",
-  "funerary ceramic vessel",
-  "ceramic vessel funerary",
-  "funerary textile fragment",
-  "textile fragment funerary",
-  "funerary metalwork object",
-  "metalwork object funerary",
-  "funerary ivory carving",
-  "ivory carving funerary",
-  "funerary stone relief",
-  "stone relief funerary",
-  "funerary wall painting fragment",
-  "wall painting fragment funerary",
-  "funerary tomb painting",
-  "tomb painting funerary",
-  "funerary coin type",
-  "coin type funerary",
-  "funerary seal impression"
+  "funerary death ritual art"
 ];

@@ -1,7 +1,6 @@
 'use strict';
 /**
  * Search terms — theme key: allegory
- * Label: Allegory & Personification
  * Edit this file, then: node build-themes.js
  */
 module.exports = [
@@ -276,6 +275,5 @@ module.exports = [
   "gluttony feast allegory",
   "anger sword fire",
   "sloth sleep lazy",
-  "greed gold coins",
-  "allegory personification"
+  "greed gold coins"
 ];

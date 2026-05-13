@@ -1,8 +1,7 @@
 'use strict';
 /**
  * Search terms — theme key: norse_mythology
- * Label: Norse & Germanic Mythology
- * Curated batch 1 expansion — node build-themes.js after edit
+ * Edit this file, then: node build-themes.js
  */
 module.exports = [
   "Eddic poem manuscript Norse",
@@ -186,25 +185,6 @@ module.exports = [
   "asgard painting",
   "freya norse",
   "norse myth engraving",
-  "norse mythology historical illustration",
-  "historical illustration norse mythology",
-  "norse mythology museum collection object",
-  "museum collection object norse mythology",
-  "norse mythology archaeological find",
-  "archaeological find norse mythology",
-  "norse mythology manuscript illumination",
-  "manuscript illumination norse mythology",
-  "norse mythology printed book illustration",
-  "printed book illustration norse mythology",
-  "norse mythology albumen photograph",
-  "albumen photograph norse mythology",
-  "norse mythology woodcut illustration",
-  "woodcut illustration norse mythology",
-  "norse mythology engraved plate",
-  "engraved plate norse mythology",
-  "norse mythology etching print",
-  "etching print norse mythology",
-  "norse mythology lithograph print",
   "Völuspá norns carving stone",
   "Grímnismál Odin disguised hall",
   "Hávamál rune wisdom Odin",

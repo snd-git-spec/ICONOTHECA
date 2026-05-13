@@ -1,6 +1,7 @@
 'use strict';
 
 const { withConcurrency } = require('../orchestration/concurrency');
+const { isCommonsBackedOnlyArchive } = require('../orchestration/commons-only-archive');
 
 /**
  * Optional partial emit + P2 pass for thin themes / breadth.
@@ -54,7 +55,8 @@ async function runPass2Section(ctx) {
   if (!ctx.stopEarly && !ctx.skipP2AndLR && P2_ENABLED && p2Keys.length && _p2shortGate && (totalBuckets() < maxTotal || !singleArchive) && (allowMoreApiWork() || Date.now() < wallBudget.allowWorkAbsoluteEnd)) {
     reshuffleRotSources();
     var p2tasks = [];
-    var p2SkipRel = (!singleArchive && bulkRecallMode) || (ultraFocus && N > 1) || (!singleArchive && (sectionQuick || fewMultiWide));
+    var p2SkipRel = (!singleArchive && bulkRecallMode) || (ultraFocus && N > 1) || (!singleArchive && (sectionQuick || fewMultiWide))
+      || isCommonsBackedOnlyArchive(singleArchive, ctx.sourcesToQuery);
     if (!singleArchive && p2Keys.length > 1) {
       var maxP2 = 0;
       var p2nByKey = {};
@@ -117,11 +119,17 @@ async function runPass2Section(ctx) {
       : (microFocus || (fewThemes && N <= 4)) ? 10
       : sectionQuick ? 40
       : (singleArchive && N <= 64 ? 40 : (multiWideChunk ? 40 : 18)));
-    if (p2tasks.length > p2ChunkSz) {
+    var _sp2 = peekAssemblyState();
+    var _shortP2 = !_sp2.sat;
+    var p2WideStream = !singleArchive && (sectionQuick || fewMultiWide);
+    if (p2tasks.length && p2WideStream) {
+      if (allowMoreApiWork() || (_shortP2 && Date.now() < wallBudget.allowWorkAbsoluteEnd)) {
+        await withConcurrency(p2tasks, CONCURRENCY, shouldAbortTasks);
+        if (emitPartialMaybeShortcutSearch()) return true;
+      }
+    } else if (p2tasks.length > p2ChunkSz) {
       if (await runTasksChunked(p2tasks, CONCURRENCY, p2ChunkSz)) return true;
-    } else {
-      var _sp2 = peekAssemblyState();
-      var _shortP2 = !_sp2.sat;
+    } else if (p2tasks.length) {
       if (allowMoreApiWork() || (_shortP2 && Date.now() < wallBudget.allowWorkAbsoluteEnd)) {
         await withConcurrency(p2tasks, CONCURRENCY, shouldAbortTasks);
         if (emitPartialMaybeShortcutSearch()) return true;

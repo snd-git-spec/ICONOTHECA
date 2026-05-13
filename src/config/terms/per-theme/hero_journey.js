@@ -1,7 +1,6 @@
 'use strict';
 /**
  * Search terms — theme key: hero_journey
- * Label: Hero Myths & Heroic Labours
  * Edit this file, then: node build-themes.js
  */
 module.exports = [
@@ -157,52 +156,5 @@ module.exports = [
   "achilles painting greek",
   "hero battle monster painting",
   "labours hercules series",
-  "gilgamesh hero ancient",
-  "hero journey historical illustration",
-  "historical illustration hero journey",
-  "hero journey museum collection object",
-  "museum collection object hero journey",
-  "hero journey archaeological find",
-  "archaeological find hero journey",
-  "hero journey manuscript illumination",
-  "manuscript illumination hero journey",
-  "hero journey printed book illustration",
-  "printed book illustration hero journey",
-  "hero journey albumen photograph",
-  "albumen photograph hero journey",
-  "hero journey woodcut illustration",
-  "woodcut illustration hero journey",
-  "hero journey engraved plate",
-  "engraved plate hero journey",
-  "hero journey etching print",
-  "etching print hero journey",
-  "hero journey lithograph print",
-  "lithograph print hero journey",
-  "hero journey watercolour study",
-  "watercolour study hero journey",
-  "hero journey oil painting portrait",
-  "oil painting portrait hero journey",
-  "hero journey sculpture fragment",
-  "sculpture fragment hero journey",
-  "hero journey ceramic vessel",
-  "ceramic vessel hero journey",
-  "hero journey textile fragment",
-  "textile fragment hero journey",
-  "hero journey metalwork object",
-  "metalwork object hero journey",
-  "hero journey ivory carving",
-  "ivory carving hero journey",
-  "hero journey stone relief",
-  "stone relief hero journey",
-  "hero journey wall painting fragment",
-  "wall painting fragment hero journey",
-  "hero journey tomb painting",
-  "tomb painting hero journey",
-  "hero journey coin type",
-  "coin type hero journey",
-  "hero journey seal impression",
-  "seal impression hero journey",
-  "hero journey cartographic sheet",
-  "cartographic sheet hero journey",
-  "hero journey architectural drawing"
+  "gilgamesh hero ancient"
 ];

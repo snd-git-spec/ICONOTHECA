@@ -1,7 +1,6 @@
 'use strict';
 /**
  * Search terms — theme key: korean
- * Label: Korean Art & Buddhism
  * Edit this file, then: node build-themes.js
  */
 module.exports = [
@@ -20,7 +19,6 @@ module.exports = [
   "Korean folk art",
   "Korean lacquer inlay",
   "Goryeo Buddhist manuscript",
-  "Korean royal portrait",
   "Joseon landscape painting",
   "Korean ink painting",
   "joseon dynasty painting",
@@ -167,42 +165,5 @@ module.exports = [
   "silla glass bead",
   "silla pottery",
   "korean",
-  "korean art buddhism",
-  "korean historical illustration",
-  "historical illustration korean",
-  "korean museum collection object",
-  "museum collection object korean",
-  "korean archaeological find",
-  "archaeological find korean",
-  "korean manuscript illumination",
-  "manuscript illumination korean",
-  "korean printed book illustration",
-  "printed book illustration korean",
-  "korean albumen photograph",
-  "albumen photograph korean",
-  "korean woodcut illustration",
-  "woodcut illustration korean",
-  "korean engraved plate",
-  "engraved plate korean",
-  "korean etching print",
-  "etching print korean",
-  "korean lithograph print",
-  "lithograph print korean",
-  "korean watercolour study",
-  "watercolour study korean",
-  "korean oil painting portrait",
-  "oil painting portrait korean",
-  "korean sculpture fragment",
-  "sculpture fragment korean",
-  "korean ceramic vessel",
-  "ceramic vessel korean",
-  "korean textile fragment",
-  "textile fragment korean",
-  "korean metalwork object",
-  "metalwork object korean",
-  "korean ivory carving",
-  "ivory carving korean",
-  "korean stone relief",
-  "stone relief korean",
-  "korean wall painting fragment"
+  "korean art buddhism"
 ];

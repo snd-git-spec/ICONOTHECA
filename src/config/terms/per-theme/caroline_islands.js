@@ -18,5 +18,12 @@ module.exports = [
   "chuukese traditional culture",
   "weno chuuk carving",
   "caroline islands photograph",
-  "micronesia lagoon culture"
+  "micronesia lagoon culture",
+  "yap outer islands caroline canoe",
+  "kosrae caroline islands basalt",
+  "ulithi atoll caroline carving",
+  "lamotrek caroline islands navigation",
+  "satawal carolinian wayfinding",
+  "faichuk chuuk carving figure",
+  "kapingamarangi polynesian outlier fsm",
 ];

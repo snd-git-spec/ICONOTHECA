@@ -659,12 +659,6 @@ async function fetchRandomSlideshowWorksBatch(opts) {
     var tm;
     var lb;
     var fn;
-    // Europeana-backed sources use geographic/provider filters that make compound
-    // esoteric terms return 0 results. Give them single terms like Wikimedia/Europeana.
-    var europeanaBackedSources = new Set([
-      s.fetchRijks, s.fetchDPLA, s.fetchNGA, s.fetchBSB,
-      s.fetchRISD, s.fetchOpenverse, s.fetchHarvard, s.fetchDigitalNZ,
-    ]);
     for (ix = 0; ix < fetcherFns.length; ix++) {
       fn = fetcherFns[ix];
       // Use the throttled wrapper for Wikimedia to avoid hitting their rate limit.

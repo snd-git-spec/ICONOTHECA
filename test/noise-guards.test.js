@@ -12,6 +12,7 @@ const {
   ancientGreekNoiseReject,
   gnosticMysteryNoiseReject,
   calimaNoiseReject,
+  pacificOceaniaGeographyNoiseReject,
 } = require('../src/search/relevance/noise-guards');
 
 describe('noise-guards', () => {
@@ -184,6 +185,51 @@ describe('noise-guards', () => {
       assert.strictEqual(
         gnosticMysteryNoiseReject('Costumed performer with trained lion Wirth circus Brisbane 1903'),
         true
+      );
+    });
+  });
+
+  describe('pacificOceaniaGeographyNoiseReject', () => {
+    it('rejects Kimberley + South Africa / Boer-era metadata (not WA rock art)', () => {
+      assert.strictEqual(
+        pacificOceaniaGeographyNoiseReject('Kimberley, South Africa: diamond mine washing gear Woodburytype 1888', 'aboriginal'),
+        true
+      );
+    });
+    it('keeps Australian Kimberley / Queensland cave context', () => {
+      assert.strictEqual(
+        pacificOceaniaGeographyNoiseReject(
+          'Interior limestone cave Chillagoe-Mungana National Park Queensland Australia',
+          'aboriginal'
+        ),
+        false
+      );
+    });
+    it('rejects Yale-style missionary church interior in Africa without Pacific cues', () => {
+      assert.strictEqual(
+        pacificOceaniaGeographyNoiseReject(
+          'Interior of church, Kimpako, Congo, ca. 1920-1940',
+          'aboriginal'
+        ),
+        true
+      );
+    });
+    it('rejects interior view of church in China mission metadata', () => {
+      assert.strictEqual(
+        pacificOceaniaGeographyNoiseReject(
+          'Interior view of Church at Christmas, Nanking',
+          'aboriginal'
+        ),
+        true
+      );
+    });
+    it('keeps PNG church interior when Papua New Guinea is in the title', () => {
+      assert.strictEqual(
+        pacificOceaniaGeographyNoiseReject(
+          'Interior of a church and a path through the forest, Ononge, Papua New Guinea, ca. 1900',
+          'polynesian'
+        ),
+        false
       );
     });
   });

@@ -1,11 +1,9 @@
 'use strict';
 /**
  * Search terms — theme key: arts_crafts
- * Label: Arts & Crafts Movement
  * Edit this file, then: node build-themes.js
  */
 module.exports = [
-  // === WILLIAM MORRIS ===
   "William Morris wallpaper design",
   "Morris willow bough pattern",
   "Morris acanthus wallpaper",
@@ -21,16 +19,12 @@ module.exports = [
   "William Morris embroidery",
   "Morris & Co textile",
   "Morris stained glass cartoon",
-
-  // === BURNE-JONES DECORATIVE WORK ===
   "Edward Burne-Jones tapestry",
   "Burne-Jones Adoration Magi tapestry",
   "Burne-Jones stained glass cartoon",
   "Burne-Jones Holy Grail tapestry",
   "Burne-Jones tile design",
   "Burne-Jones embroidery design",
-
-  // === WALTER CRANE ===
   "Walter Crane illustration",
   "Crane baby's own alphabet",
   "Crane Flora's Feast",
@@ -40,8 +34,6 @@ module.exports = [
   "Crane textile pattern",
   "Crane decorative frieze",
   "Crane picture book Victorian",
-
-  // === C.F.A. VOYSEY & BRITISH DESIGNERS ===
   "Charles Voysey pattern design",
   "Voysey bird tulip wallpaper",
   "Voysey heart tulip textile",
@@ -54,16 +46,12 @@ module.exports = [
   "Arthur Mackmurdo design",
   "Mackmurdo Century Guild",
   "Century Guild Magazine Hobby Horse",
-
-  // === WILLIAM DE MORGAN CERAMICS ===
   "William de Morgan tile",
   "De Morgan lustre pottery",
   "De Morgan fish tile",
   "De Morgan Persian tile",
   "De Morgan creature tile",
   "De Morgan ruby lustre",
-
-  // === C.R. MACKINTOSH & GLASGOW STYLE ===
   "Charles Rennie Mackintosh design",
   "Mackintosh rose motif",
   "Mackintosh watercolour flower",
@@ -75,8 +63,6 @@ module.exports = [
   "Herbert MacNair design",
   "Jessie M. King illustration",
   "Jessie King book ornament",
-
-  // === BOOK ARTS ===
   "Arts Crafts book design",
   "fine press printing",
   "hand press book illustration",
@@ -89,8 +75,6 @@ module.exports = [
   "Charles Ricketts book design",
   "Charles Shannon lithograph book",
   "Lucien Pissarro Eragny woodcut",
-
-  // === EMBROIDERY & TEXTILES ===
   "Arts Crafts embroidery",
   "Royal School Needlework design",
   "crewelwork Arts Crafts",
@@ -98,8 +82,6 @@ module.exports = [
   "Morris & Co woven textile",
   "Merton Abbey textile",
   "Arts Crafts printed fabric",
-
-  // === METALWORK & JEWELLERY ===
   "Arts Crafts metalwork",
   "Arts Crafts silver",
   "enamelled Arts Crafts jewel",
@@ -110,9 +92,6 @@ module.exports = [
   "Artificers Guild metalwork",
   "Omar Ramsden silver",
   "Alwyn Carr silver",
-
-  // === CERAMICS & POTTERY ===
-  "Arts Crafts pottery",
   "Martin Brothers stoneware",
   "Martinware bird jug",
   "Doulton Lambeth pottery",
@@ -120,8 +99,6 @@ module.exports = [
   "Arts Crafts tile",
   "Minton Arts Crafts tile",
   "Della Robbia Pottery",
-
-  // === AMERICAN ARTS & CRAFTS ===
   "American Arts Crafts movement",
   "Gustav Stickley furniture",
   "Rookwood pottery",
@@ -136,8 +113,6 @@ module.exports = [
   "Newcomb College pottery",
   "Marblehead pottery",
   "Hampshire pottery",
-
-  // === MOVEMENT & PHILOSOPHY ===
   "Arts Crafts movement",
   "Arts and Crafts Exhibition Society",
   "handcraft revival",
@@ -147,5 +122,5 @@ module.exports = [
   "Ruskin drawing",
   "Pre-Raphaelite decorative",
   "Arts Crafts guild",
-  "Art Workers Guild",
+  "Art Workers Guild"
 ];

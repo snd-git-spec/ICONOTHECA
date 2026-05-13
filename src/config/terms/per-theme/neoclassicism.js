@@ -1,7 +1,6 @@
 'use strict';
 /**
  * Search terms — theme key: neoclassicism
- * Label: Neoclassical Art
  * Edit this file, then: node build-themes.js
  */
 module.exports = [
@@ -168,7 +167,6 @@ module.exports = [
   "ingres odalisque",
   "canova sculpture",
   "neoclassical allegory",
-  "neoclassicism painting",
   "canova neoclassical",
   "thorvaldsen sculpture",
   "ingres neoclassical",
@@ -178,31 +176,5 @@ module.exports = [
   "homer iliad neoclassical",
   "winckelmann classical",
   "mengs neoclassical",
-  "angelica kauffmann",
-  "neoclassicism historical illustration",
-  "historical illustration neoclassicism",
-  "neoclassicism museum collection object",
-  "museum collection object neoclassicism",
-  "neoclassicism archaeological find",
-  "archaeological find neoclassicism",
-  "neoclassicism manuscript illumination",
-  "manuscript illumination neoclassicism",
-  "neoclassicism printed book illustration",
-  "printed book illustration neoclassicism",
-  "neoclassicism albumen photograph",
-  "albumen photograph neoclassicism",
-  "neoclassicism woodcut illustration",
-  "woodcut illustration neoclassicism",
-  "neoclassicism engraved plate",
-  "engraved plate neoclassicism",
-  "neoclassicism etching print",
-  "etching print neoclassicism",
-  "neoclassicism lithograph print",
-  "lithograph print neoclassicism",
-  "neoclassicism watercolour study",
-  "watercolour study neoclassicism",
-  "neoclassicism oil painting portrait",
-  "oil painting portrait neoclassicism",
-  "neoclassicism sculpture fragment",
-  "sculpture fragment neoclassicism"
+  "angelica kauffmann"
 ];

@@ -4,11 +4,11 @@ const test = require('node:test');
 const assert = require('node:assert');
 const { SearchBudget } = require('../src/search/orchestration/budget');
 
-test('N=1 multi-archive: hard budget is capped around 60s (single-theme, all archives)', () => {
+test('N=1 multi-archive: hard segment stays short (single-theme, all archives)', () => {
   var b = new SearchBudget({ singleArchive: false, N: 1, count: 48 });
   var t0 = b.t0();
   var ms = b.hardUntil - t0;
-  assert.ok(ms >= 55000 && ms <= 65000, 'expect ~60s hard segment for single-theme all-archives, got ' + ms);
+  assert.ok(ms >= 38000 && ms <= 42000, 'expect ~40s hard segment for single-theme all-archives count=48, got ' + ms);
 });
 
 test('N=3 multi-archive: keeps shorter default hard segment', () => {
@@ -106,10 +106,10 @@ test('stretchCompletionFuseFromNow does not extend single-archive (post-cat no-o
 
 test('N=1 all-archives: completion fuse is minutes not tens of minutes (regression vs 579s tail)', () => {
   var b = new SearchBudget({ singleArchive: false, N: 1, count: 48 });
-  assert.ok(b.earlyFuseMs >= 85000 && b.earlyFuseMs <= 95000);
-  assert.ok(b.lateCompletionFuseMs >= 85000 && b.lateCompletionFuseMs <= 95000);
+  assert.ok(b.earlyFuseMs >= 45000 && b.earlyFuseMs <= 50000);
+  assert.ok(b.lateCompletionFuseMs >= 48000 && b.lateCompletionFuseMs <= 52000);
   var span = b.completionFuseLateEnd - b.t0();
-  assert.ok(span >= 170000 && span <= 210000, 'early+late ~3min max, got ' + span);
+  assert.ok(span >= 93000 && span <= 103000, 'early+late ~100s without UX clamp, got ' + span);
 });
 
 test('stretchCompletionFuseFromNow caps N=2 multi-archive (all museums selected)', () => {
@@ -234,6 +234,28 @@ test('allowMoreApiWork does not stop on thin-pool stagnation when wideMultiTight
     bulkRecallMode: false,
     count: 48,
     peekAssemblyState: function() { return { tb: 12, len: 8, sat: false }; },
+    assembleResults: function() { return []; },
+    resultsSatisfied: function() { return false; },
+    allSourcesHaveHadAttempt: function() { return true; },
+    markAssemblyCacheDirty: function() {},
+    wideMultiTightOrchestration: true,
+  });
+  assert.strictEqual(ok, true);
+  assert.strictEqual(b.stoppedAtStagnation, false);
+});
+
+test('allowMoreApiWork: wideMultiTight + tb=0 still defers stagnation past 20s (no zero-pool early kill)', () => {
+  var b = new SearchBudget({ singleArchive: false, N: 5, count: 24, uxWallMs: 100000 });
+  b._searchT0 = Date.now() - 25000;
+  b._lastPoolGrowthAt = b._searchT0;
+  b._lastTbSeen = 0;
+  var ok = b.allowMoreApiWork({
+    relaxMultiFill: false,
+    desperateMode: false,
+    singleArchive: false,
+    bulkRecallMode: false,
+    count: 24,
+    peekAssemblyState: function() { return { tb: 0, len: 0, sat: false }; },
     assembleResults: function() { return []; },
     resultsSatisfied: function() { return false; },
     allSourcesHaveHadAttempt: function() { return true; },

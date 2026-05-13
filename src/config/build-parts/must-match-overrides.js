@@ -62,11 +62,23 @@ const MUST_MATCH_OVERRIDES = {
     'chinese myth','chinese legend','chinese folk tale','taoism deity',
     'xi wang mu','white tiger azure dragon','vermilion bird','black tortoise',
   ],
+  // Slavic (Antiquity · Myth & Early Art): omit bare russia/ukraine/poland — they match Prussia, FSA farm photos,
+  // Getty mis-tags, and unrelated geography; recall stays on slavic, folklore, archaeology phrases.
+  // Avoid bare "bylina"/"rusalka" — substring-match airport placenames (Bylina), ballet costumes ("Rusalka"), etc.
+  slavic: [
+    'slavic','baba yaga','koschei','firebird','leshy','rusalka spirit','rusalka folk','domovoi','perun','veles','mokosh',
+    'slavic folk','bilibin','slavic mythology','ivan bilibin','vasnetsov','vrubel','slavic embroidery',
+    'vyshyvanka','pysanka','slavic ornament','slavic fairy tale','firebird painting','boyar',
+    'russian folk art','lubok print','russian icon old','eastern europe folk',
+    'zhar ptitsa','ivan tsarevich','bylina epic','bogatyr','lesnik','svantevit','svetovit','arkona',
+    'archaeological find slavic','early slavic','slavic pottery','prague type','west slavic','east slavic',
+    'radzivil','radziwiłł','kievan rus','kyivan rus',
+  ],
   slavic_mythology: [
     'baba yaga','koschei','firebird','vasilisa','perun','veles','morozko',
-    'leshy','rusalka','domovoi','kikimora','zhar ptitsa','ivan tsarevich',
+    'leshy','rusalka spirit','rusalka folk','domovoi','kikimora','zhar ptitsa','ivan tsarevich',
     'snegurochka','slavic myth','russian myth','slavic folk','east european myth',
-    'simargl','mokosh','dazbog','stribog','svarog','slavic deity','bylina',
+    'simargl','mokosh','dazbog','stribog','svarog','slavic deity','bylina epic',
     'ivan bilibin','russian folklore illustration','bilibin',
   ],
   mesoamerican_mythology: [
@@ -92,6 +104,26 @@ const MUST_MATCH_OVERRIDES = {
     'fairy ring','enchanted forest','fairy tale illustration','fairy painting',
     'changeling fairy','fairy bower','cottingley','arthur rackham','tolkien',
     'cicely mary barker','flower fairy','fairy queen','seelie unseelie',
+  ],
+
+  // Surrealism (expanded): require genuine surrealist artist/technique/title signal.
+  // Prevents library “text/diagram/leaflet” records from passing on bare “surrealism”.
+  surrealism_expanded: [
+    // Movement words (include French spellings but avoid letting these be the ONLY signal)
+    'surrealist','surrealisme','surréalisme',
+    // Core techniques
+    'automatism','automatic writing','écriture automatique','ecriture automatique',
+    'cadavre exquis','exquisite corpse','decalcomania','frottage','grattage',
+    'photomontage','rayograph','solarization','readymade',
+    // High-recall artists (surnames or distinctive full names)
+    'dali','dalí','magritte','ernst','miró','miro','tanguy','masson','matta','brauner',
+    'arp','giacometti','duchamp','picabia','man ray','oppenheim','bellmer',
+    'tanning','carrington','varo','sage','toyen','fini','cahun','lee miller',
+    'lam','wifredo','wilfredo','dominguez','domínguez','cornell','seligmann',
+    'donati','medková','medkova','maria martins',
+    // Iconic titles (small set, very discriminative)
+    'persistence of memory','treachery of images','ceci n\'est pas une pipe',
+    'breakfast in fur','déjeuner en fourrure','dejeuner en fourrure','burning giraffe'
   ],
   underworld_mythology: [
     'dante inferno','orpheus eurydice','hades persephone','charon river styx',
@@ -141,12 +173,16 @@ const MUST_MATCH_OVERRIDES = {
     'robert fludd cosmic','fludd sphere diagram','alchemical geometric',
   ],
   cosmological_diagrams: [
-    'mappa mundi','world map medieval','cosmological diagram','world diagram',
-    'ptolemaic universe','cosmology illustration','celestial sphere diagram',
+    'mappa mundi','world map medieval','cosmological diagram','world diagram','cosmology diagram',
+    'ptolemaic universe','cosmology illustration','celestial sphere','celestial sphere diagram','cosmography',
     'mount meru diagram','buddhist cosmos','jain loka diagram',
-    'norse cosmology','aztec cosmogram','five suns diagram','babylonian world',
-    'cosmic egg diagram','macrocosm microcosm','alchemical cosmos',
-    'orb sphere celestial','armillary sphere','orrery cosmos',
+    'norse cosmology','norse cosmology nine worlds','aztec cosmogram','five suns diagram','babylonian world','babylonian world map',
+    'cosmic egg diagram','macrocosm microcosm','macrocosm diagram','alchemical cosmos',
+    'orb sphere celestial','armillary sphere','orrery cosmos','orrery solar system',
+    'bhavachakra wheel','three realms diagram','six realms diagram',
+    'zodiac diagram wheel','celestial map chart','star map atlas','planisphere diagram',
+    'cosmographia','atlas coelestis','harmonia cosmica',
+    'de revolutionibus','almagest diagram','universe diagram',
   ],
   sun_moon_art: [
     'apollo sun','sol invictus','ra sun','amaterasu','inti sun',
@@ -183,15 +219,6 @@ const MUST_MATCH_OVERRIDES = {
     'sin personification','virtue personification','bosch seven sins',
     'bruegel vice','allegory sin','vice vice painting','deadly sin illustration',
   ],
-  // ── Bactrian — must match actual Bactrian cultural artefacts, NOT portraits with "Bran" etc
-  bactrian: [
-    'bactrian','bactria','greek bactrian','bactrian gold',
-    'bactrian bronze','oxus treasure','ai khanoum',
-    'tillya tepe','bactrian princess','bactrian figurine',
-    'bactrian culture','bactrian art','bactrian archaeological',
-    'bactriane','bactriana',
-  ],
-
   // ── Emblem Books — require actual emblem-book vocabulary, not generic "emblem" word ──
   emblem: [
     'emblem book','emblema','alciato','alciati','emblematum','emblemes',
@@ -217,37 +244,25 @@ const MUST_MATCH_OVERRIDES = {
 
   // ── Bactrian — require genuine Bactrian/Gandharan cultural terms ─────────────
   bactrian: [
-    'bactrian','gandharan','bactria','bactriane','bactrian gold','oxus treasure',
-    'ai khanoum','tillya tepe','bactrian bronze','bactrian ivory',
+    'bactrian','gandharan','bactria','bactriane','bactriana','greek bactrian','bactrian gold',
+    'bactrian bronze','bactrian ivory','oxus treasure','ai khanoum','tillya tepe',
+    'bactrian princess','bactrian figurine','bactrian culture','bactrian art','bactrian archaeological',
     'greco-bactrian','gandhara sculpture','gandhara relief',
     'kushan bactrian','hellenic bactrian','central asian ancient',
     'afghanistan ancient art','sogdian silk','silk road ancient',
   ],
 
-  // ── Cosmological Diagrams — require actual map/diagram/cosmos vocabulary ──────
-  cosmological_diagrams: [
-    'mappa mundi','world map medieval','cosmological diagram','cosmology diagram',
-    'world diagram','ptolemaic universe','celestial sphere','cosmography',
-    'mount meru diagram','jain loka diagram','aztec cosmogram','five suns diagram',
-    'alchemical cosmos','macrocosm diagram','macrocosm microcosm',
-    'norse cosmology nine worlds','babylonian world map',
-    'bhavachakra wheel','three realms diagram','six realms diagram',
-    'armillary sphere','orrery solar system','zodiac diagram wheel',
-    'celestial map chart','star map atlas','planisphere diagram',
-    'cosmographia','atlas coelestis','harmonia cosmica',
-    'de revolutionibus','almagest diagram','universe diagram',
-  ],
-
   // ── Apocalypse — require actual eschatological/revelation vocabulary ──────────
   apocalypse: [
-    'apocalypse','revelation','four horsemen','last judgment','antichrist',
-    'apocalyptic vision','end of world','angel trumpet revelation',
-    'beast revelation','whore babylon','armageddon','day judgment',
+    'apocalypse','revelation','four horsemen','horsemen','last judgment','antichrist',
+    'apocalyptic vision','apocalyptic','end of world','angel trumpet revelation',
+    'beast revelation','beast','whore babylon','whore of babylon','armageddon','day judgment',
     'seven seals','seven trumpets','seven vials','dies irae',
     'ragnarok','beatus','apocalypse manuscript','illuminated revelation',
     'horsemen death famine war','new jerusalem','second coming',
     'final judgment','great tribulation','biblical prophecy vision',
-    'doomsday scene','doré inferno','dante inferno','dante paradise',
+    'doomsday scene','damned souls','hell fire','dragon revelation',
+    'doré inferno','dante inferno','dante paradise',
   ],
 
   // ── kabbalah (keep existing)
@@ -353,12 +368,6 @@ const MUST_MATCH_OVERRIDES = {
     'ascension','assumption','apostle','evangelist','passion of christ',
     'virgin mary','holy family','reliquary','beatific vision',
   ],
-  apocalypse: [
-    'apocalypse','revelation','horsemen','last judgment','antichrist',
-    'beast','whore of babylon','armageddon','end of world','final judgment',
-    'damned souls','hell fire','angel trumpet','great tribulation',
-    'seven seals','dragon revelation','apocalyptic',
-  ],
 
   // ── Japanese period themes — fix bare period-name matching ──────────────────
   // Bare 'heian' matches Norwegian farm names; bare 'edo' matches aircraft floats;
@@ -403,6 +412,39 @@ const MUST_MATCH_OVERRIDES = {
     'taoist heaven','peach of immortality','daoist mountain',
     'monkey king','journey to west','chinese mythology',
     'daoist immortal','guanyin','buddha chinese',
+  ],
+
+  islamic: [
+    // Islamic art/manuscript: require explicit Islamic / manuscript / dynastic signals.
+    // Prevent generic medical/European portraits or unrelated "Islam in Britain" documentary from passing.
+    'islamic','islam','quran','koran','mushaf','hadith',
+    'arabic calligraphy','calligraphy arabic','kufic','naskh','thuluth','maghribi',
+    'persian miniature','ottoman','mamluk','safavid','timurid','seljuk','abbasid',
+    'mihrab','minbar','arabesque','geometric pattern','girih',
+    'illumination','illuminated manuscript','manuscript folio','scripture',
+    'cairo mamluk','damascus','constantinople','istanbul',
+  ],
+
+  sufi: [
+    // Sufi & Islamic mystical: require strong Sufi / tariqa / devotional signals.
+    // Reject generic gravestones/cemeteries and unrelated architecture named "Rumi" etc.
+    'sufi','tasawwuf','mystic islam','islamic mystic',
+    'rumi','jalal al-din','mawlana','mevlana','shams tabrizi','tabrizi',
+    'dervish','whirling dervish','sama',
+    'mevlevi','naqshbandi','qadiri','chisht','shadhili','rifai',
+    'wali','saint sufi','sufi saint','khanqah','tekke',
+    'dhikr','zikr','zikr',
+  ],
+
+  hindu: [
+    // Hindu art & iconography: require deity/epic/ritual/object signals.
+    // Stops generic ethnography / tools / natural history items from leaking.
+    'hindu','hinduism','shiva','vishnu','krishna','radha','rama','sita','hanuman',
+    'ganesha','ganesh','durga','kali','lakshmi','saraswati','parvati','brahma',
+    'nataraja','lingam','linga','murti','idol','devi','mahadeva',
+    'ramayana','mahabharata','bhagavata','puran','purana',
+    'puja','pooja','mandir','temple hindu','yantra','chakra',
+    'jagannath','puri',
   ],
 
   lao: [
@@ -598,10 +640,12 @@ const MUST_MATCH_OVERRIDES = {
 
   // ── Hungarian Folk Magic — bare 'hungarian' matched political party posters ─────
   hungarian_folk_magic: [
-    'táltos','táltosok','garabonciás','boszorkány',
-    'hungarian folk magic','hungarian shamanism',
+    'táltos','táltosok','taltos','garabonciás','boszorkány','boszorkany','ráolvasás',
+    'hungarian folk magic','hungarian shamanism','hungarian witch',
     'regös','ördöngösség','magyar varázsige',
     'hungarian evil eye','kalotaszeg folk','néphit',
+    'magyar népi magic','hungarian talisman','magyar folk charm',
+    'hungarian magical charm','hungarian folk spell',
   ],
 
   // ── Haitian Vodou — was completely undefined; requires vodou-specific terms ─────
@@ -619,48 +663,60 @@ const MUST_MATCH_OVERRIDES = {
     'shamanistic finland','kalevala sorcery','noita suomalainen',
   ],
 
-  // ── Hungarian Folk Magic — bare 'hungarian' matches political posters ───────────
-  hungarian_folk_magic: [
-    'táltos','táltosok','boszorkány','ráolvasás','garabonciás',
-    'hungarian folk magic','hungarian shamanism','hungarian witch',
-    'magyar népi magic','hungarian talisman','magyar folk charm',
-    'hungarian magical charm','hungarian folk spell',
-  ],
-
   // ── Art movement themes — missing MUST_MATCH or bare single words ────────────────
 
   color_field: [
-    'color field painting','rothko','frankenthaler','morris louis',
-    'kenneth noland','barnett newman','washington color school',
+    'color field painting','rothko','frankenthaler','morris louis','helen frankenthaler',
+    'kenneth noland','barnett newman','washington color school','sam gilliam',
     'color field abstract','stain painting','jules olitski',
   ],
 
   land_art: [
     'land art','earthwork','spiral jetty','robert smithson',
     'walter de maria','andy goldsworthy','christo wrapped',
-    'nancy holt','double negative heizer','earth art',
-    'richard long walk','michael heizer',
+    'nancy holt','double negative heizer','double negative',
+    'earth art','richard long walk','michael heizer',
+  ],
+
+  // Arts & Crafts: bare "arts" matched "fine arts", "liberal arts", exhibition copy, etc.
+  arts_crafts: [
+    'arts and crafts movement','arts & crafts','arts crafts movement',
+    'william morris','morris & co','morris and co','morris co',
+    'kelmscott press','kelmscott chaucer',
+    'walter crane',
+    'edward burne-jones','burne-jones','burne jones',
+    'philip webb','philip speakman webb','speakman webb',
+    'c. f. a. voysey','cfa voysey','charles voysey',
+    'charles rennie mackintosh','mackintosh','glasgow style',
+    'charles robert ashbee','guild of handicraft','birmingham guild of handicraft',
+    'william de morgan','de morgan pottery',
+    'home arts and industries association',
+    'della robbia pottery',
+    'rookwood pottery','newcomb college','doulton art pottery',
+    'christopher dresser','dresser design reform',
+    'lucien pissarro','eragny press',
+    'liberty london','liberty & co',
   ],
 
   bauhaus: [
-    'bauhaus','walter gropius','moholy-nagy','paul klee bauhaus',
+    'bauhaus','bauhaus school','walter gropius','moholy-nagy','paul klee bauhaus',
     'kandinsky bauhaus','oskar schlemmer','herbert bayer',
     'anni albers','mies van der rohe','joost schmidt',
-    'bauhaus school','bauhaus workshop',
+    'bauhaus workshop','bauhaus typography',
   ],
 
   group_of_seven: [
     'group of seven','tom thomson','lawren harris',
     'a.y. jackson','arthur lismer','fredrick varley',
     'j.e.h. macdonald','frank carmichael','emily carr',
-    'canadian wilderness painting','algonquin park art',
+    'canadian wilderness painting','algonquin park art','canadian wilderness',
   ],
 
   high_renaissance: [
     'raphael','michelangelo','leonardo da vinci','titian',
     'high renaissance','bramante','giorgione',
     'veronese','tintoretto','correggio renaissance',
-    'sfumato technique','renaissance italy art',
+    'sfumato technique','sfumato','sistine chapel','renaissance italy art',
   ],
 
   mexican_muralism: [
@@ -671,60 +727,23 @@ const MUST_MATCH_OVERRIDES = {
   ],
 
   academic: [
-    'bouguereau','william-adolphe bouguereau','alexandre cabanel',
+    'bouguereau','william-adolphe bouguereau','alexandre cabanel','cabanel',
     'salon painting','academic painting','ecole des beaux-arts',
     'jean-leon gerome','meissonier','academic realism',
     'salon des refuses','academic nude painting',
     'lord leighton','frederic leighton academic',
+    'salon des beaux','academic figure','ecole des beaux','leighton','gerome',
+    'academic art',
   ],
 
   neoclassicism: [
     'neoclassicism','neoclassical','jacques-louis david',
-    'antonio canova','bertel thorvaldsen','jean-auguste ingres',
-    'angelica kauffmann','john flaxman','anton mengs',
+    'antonio canova','canova','bertel thorvaldsen','thorvaldsen',
+    'jean-auguste ingres','ingres',
+    'angelica kauffmann','john flaxman','flaxman','anton mengs','mengs',
     'winckelmann','neoclassical sculpture','poussin classical',
   ],
 
-  color_field: [
-    'color field painting','rothko','frankenthaler','kenneth noland',
-    'barnett newman','washington color school','helen frankenthaler',
-    'stain painting','jules olitski','sam gilliam','color field abstract',
-  ],
-  land_art: [
-    'land art','spiral jetty','robert smithson','walter de maria',
-    'andy goldsworthy','christo wrapped','nancy holt','double negative',
-    'earth art','earthwork','richard long walk','michael heizer',
-  ],
-  bauhaus: [
-    'bauhaus school','walter gropius','moholy-nagy','paul klee bauhaus',
-    'kandinsky bauhaus','bauhaus workshop','herbert bayer',
-    'anni albers','oskar schlemmer','mies van der rohe','bauhaus typography',
-  ],
-  group_of_seven: [
-    'group of seven','tom thomson','lawren harris','a.y. jackson',
-    'arthur lismer','fredrick varley','j.e.h. macdonald',
-    'frank carmichael','canadian wilderness','emily carr',
-  ],
-  high_renaissance: [
-    'high renaissance','raphael','michelangelo','leonardo da vinci',
-    'titian','bramante','giorgione','veronese','tintoretto',
-    'sfumato','sistine chapel',
-  ],
-  mexican_muralism: [
-    'diego rivera','jose clemente orozco','david siqueiros',
-    'frida kahlo','mexican mural','muralismo','tres grandes',
-    'rufino tamayo','rivera mural','orozco mural',
-  ],
-  academic: [
-    'bouguereau','cabanel','academic painting','salon des beaux',
-    'academic figure','ecole des beaux','leighton','gerome',
-    'meissonier','academic realism','academic art',
-  ],
-  neoclassicism: [
-    'neoclassicism','neoclassical','jacques-louis david','canova',
-    'thorvaldsen','ingres','poussin classical','flaxman',
-    'winckelmann','angelica kauffmann','mengs',
-  ],
   // ── Gnosticism & Mystery Cults — covers Gnostic sects, Mithraic/Eleusinian/Orphic/Manichaean mysteries
   // 'pleroma' excluded — matches botanical genus Pleroma kunthianum
   gnostic: [
@@ -742,6 +761,31 @@ const MUST_MATCH_OVERRIDES = {
     'manichaean manuscript','manichaean painting',
     'mandaean scroll','mandaean ritual',
     'mystery cult','mystery initiation',
+  ],
+
+  // ── Ancient Egypt — keep out modern botany/zoology specimens and generic travel photos
+  ancient_egypt: [
+    'ancient egypt','egyptian','pharaoh','pharaonic','hieroglyph','hieroglyphic',
+    'book of the dead','sarcophagus','ushabti','shabti','cartonnage','fayum',
+    'ptolemaic','ptolemy','saqqara','giza','thebes','luxor','karnak','abu simbel',
+    'osiris','isis','anubis','horus','hathor','amun','amen','ra','aten',
+  ],
+
+  // ── Roman Classical (ancient Rome) — disambiguate from "Roman Catholic"/"Holy Roman Empire"
+  ancient_roman: [
+    'roman','rome',
+    'ancient rome','roman empire','roman republic','roman emperor','roman legion',
+    'roman mosaic','roman fresco','roman sarcophagus','roman relief','roman coin',
+    'pompeii','herculaneum','ostia','colosseum','pantheon','forum romanum',
+    'augustus','hadrian','trajan','julius caesar','cicero','nero','caracalla',
+    'latin inscription','roman inscription',
+  ],
+
+  // ── Norse & Viking — prevent empty MUST_MATCH (which would accept anything)
+  norse: [
+    'norse','viking','scandinavian','icelandic','edda','saga',
+    'odin','thor','loki','freya','freyja','valhalla','yggdrasil',
+    'asgard','ragnarok','valkyrie','mjolnir','mjölnir',
   ],
 
   // Hermeticism — omit bare 'robert fludd' (Rosicrucian / alchemy themes cover Fludd explicitly;
@@ -769,6 +813,25 @@ const MUST_MATCH_OVERRIDES = {
     'bon tibet','bon religion','bon ritual','bon deity',
     'bon cosmolog','bon manuscript','bon thangka',
     'pre-buddhist tibet','tibetan bon',
+  ],
+
+  // ── Southeast Asian Art & Iconography — require strong SEA culture signal ──
+  // Prevent "champa" colliding with Champaigne/Champagne and broad library results.
+  southeast_asian: [
+    'southeast asia','south east asia',
+    'khmer','cambodia','angkor','angkor wat','bayon','apsara','devata',
+    'thailand','thai','siam','sukhothai','ayutthaya','dvaravati',
+    'myanmar','burmese','bagan','pagan temple',
+    'vietnam','vietnamese',
+    'indonesia','indonesian','java','javanese','borobudur','prambanan','majapahit','srivijaya',
+    'bali','balinese','wayang',
+    'philippines','filipino','ifugao','maranao',
+    'malaysia','malay',
+    'laos','lao','lan xang','luang prabang',
+    'cham sculpture','champa kingdom','my son sanctuary','po nagar',
+    'dong son','bronze drum',
+    'batik','ikat','songket','lontar','lacquer',
+    'keris','kris',
   ],
 
   // ── Pacific Island themes — remove bare ambiguous single words ───────────────
@@ -901,7 +964,7 @@ const MUST_MATCH_OVERRIDES = {
   north_american_folk_magic: [
     'hex sign','pow-wow','appalachian folk magic','ozark granny','gullah conjure',
     'hoodoo rootwork','conjure bottle','mojo bag','root doctor',
-    'folk charm american','pennsylvania dutch magic','salem witch','new england witch',
+    'folk charm american','pennsylvania dutch magic','braucherei','gris-gris','lucky hand',
   ],
   latin_american_folk_magic: [
     'curanderismo','brujería','santero','folk catholicism','retablo votive','mexican retablo',
@@ -946,6 +1009,10 @@ const MUST_MATCH_OVERRIDES = {
   eurasian_steppe: [
     'khazar','pecheneg','cuman steppe','siberian nomad art',
     'steppe khanate','eurasian nomadic','half-nomadic culture',
+    'golden horde','scythian','sarmatian','saka','xiongnu','hunnic','hunn',
+    'pazyryk','kurgan','deer stone','tagar','ordos bronze','nomadic belt',
+    'mongol invasion','ilkhanid','crimean khanate','astrakhan','nogai',
+    'altai petroglyph','minusinsk','bosphoran','kerch','animal style',
   ],
 
   // ── Hebrew manuscripts ───────────────────────────────────────────────────
@@ -999,7 +1066,11 @@ const MUST_MATCH_OVERRIDES = {
   // ── Architecture & Decorative Arts ──────────────────────────────────────
   architectural_drawing: ['architectural drawing','architectural design','elevation drawing','floor plan historic','building design'],
   ceramics_pottery: ['ceramic','pottery','earthenware','maiolica','faience','stoneware','porcelain','delftware','lustre ware'],
-  metalwork_goldsmithing: ['goldsmith','repoussé','metalwork','silversmith','bronze casting','enamel metalwork','gilt metal'],
+  metalwork_goldsmithing: [
+    'goldsmith','repoussé','repousse','metalwork','silversmith',
+    'bronze casting','cast bronze','bronze cast','enamel metalwork','gilt metal',
+    'filigree','cloisonné','cloisonne','niello','damascene','chased silver',
+  ],
   islamic_architecture: ['mosque architecture','minaret','muqarnas','arabesque architecture','madrasa','mihrab'],
   art_nouveau_architecture: ['Art Nouveau architecture','Jugendstil','Guimard','Horta','Gaudi','Secessionist building','ornamental façade'],
 

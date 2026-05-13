@@ -1,7 +1,6 @@
 'use strict';
 /**
  * Search terms — theme key: celtic_mythology
- * Label: Celtic & Arthurian Legend
  * Edit this file, then: node build-themes.js
  */
 module.exports = [
@@ -178,31 +177,5 @@ module.exports = [
   "celtic legend",
   "guinevere painting",
   "percival grail",
-  "celtic hero myth",
-  "celtic mythology historical illustration",
-  "historical illustration celtic mythology",
-  "celtic mythology museum collection object",
-  "museum collection object celtic mythology",
-  "celtic mythology archaeological find",
-  "archaeological find celtic mythology",
-  "celtic mythology manuscript illumination",
-  "manuscript illumination celtic mythology",
-  "celtic mythology printed book illustration",
-  "printed book illustration celtic mythology",
-  "celtic mythology albumen photograph",
-  "albumen photograph celtic mythology",
-  "celtic mythology woodcut illustration",
-  "woodcut illustration celtic mythology",
-  "celtic mythology engraved plate",
-  "engraved plate celtic mythology",
-  "celtic mythology etching print",
-  "etching print celtic mythology",
-  "celtic mythology lithograph print",
-  "lithograph print celtic mythology",
-  "celtic mythology watercolour study",
-  "watercolour study celtic mythology",
-  "celtic mythology oil painting portrait",
-  "oil painting portrait celtic mythology",
-  "celtic mythology sculpture fragment",
-  "sculpture fragment celtic mythology"
+  "celtic hero myth"
 ];

@@ -1,8 +1,7 @@
 'use strict';
 /**
  * Search terms — theme key: gnostic
- * Label: Gnosticism & Mystery Cults
- * Curated batch 1 expansion — node build-themes.js after edit
+ * Edit this file, then: node build-themes.js
  */
 module.exports = [
   "abraxas gem engraved",
@@ -185,7 +184,6 @@ module.exports = [
   "demiurge creator",
   "christ descends",
   "bruce codex",
-  "gnostic manuscript",
   "abraxas rooster-headed",
   "orphic bone tablets",
   "gospel truth valentinian",

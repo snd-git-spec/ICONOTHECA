@@ -7,9 +7,11 @@ const {
   fetchMet, fetchChicago, fetchCleveland, fetchHarvard, fetchWellcome, fetchRijks,
   fetchWikimedia, fetchWikimediaCategory, fetchMfa, fetchDPLA, fetchNGA, fetchEuropeana,
   fetchWalters, fetchBHL, fetchFlickrCommons, fetchSmithsonian, fetchMIA, fetchSMK,
-  fetchDigitalNZ, fetchScienceHistory, fetchPolona, fetchBSB, fetchFinna,
-  fetchRISD, fetchOpenverse, fetchInternetArchive, fetchHistorypin, fetchBrooklyn, fetchNypl, fetchVatican, fetchPrinceton, fetchGetty, fetchBritishMuseumGetty, fetchYale, fetchBodleian,
+  fetchDigitalNZ, fetchScienceHistory, fetchPolona, fetchGallica, fetchTePapa, fetchBSB, fetchFinna,
+  fetchRISD, fetchOpenverse, fetchInternetArchive, fetchHistorypin, fetchBrooklyn, fetchNypl, fetchVatican, fetchPrinceton, fetchFitzwilliam, fetchGetty, fetchBritishMuseumGetty, fetchYale, fetchBodleian,
   fetchNationalGalleryUk, fetchTate, fetchHeidelberg, fetchMDS,
+  fetchNdlDigitalCollection, fetchJapanSearch,
+  fetchCrossAsiaDllm,
   setBulkDesperateRelax,
   setApiDebugSink, clearApiDebugSink, setSearchAbortSignal
 } = require('../sources');
@@ -183,11 +185,15 @@ async function doSearch({ themes: keys, count, source: src, onProgress, onPartia
       'data.getty.edu': 'fetchGetty',
       'collections.library.yale.edu': 'fetchYale',
       'data.artmuseum.princeton.edu': 'fetchPrinceton',
+      'data.fitzmuseum.cam.ac.uk': 'fetchFitzwilliam',
       'www.brooklynmuseum.org': 'fetchBrooklyn',
       'data.ng.ac.uk': 'fetchNationalGalleryUk',
       'media.ng-london.org.uk': 'fetchNationalGalleryUk',
       'raw.githubusercontent.com': 'fetchTate',
       'media.tate.org.uk': 'fetchTate',
+      'dl.ndl.go.jp': 'fetchNdlDigitalCollection',
+      'lab.ndl.go.jp': 'fetchNdlDigitalCollection',
+      'jpsearch.go.jp': 'fetchJapanSearch',
     };
     var fnName = ev.host && HOST_TO_FETCHER[ev.host] ? HOST_TO_FETCHER[ev.host] : null;
     if (fnName && (ev.status === 429 || ev.status === 403 || ev.status === 400 || ev.status === 422 || ev.status >= 500)) {
@@ -224,25 +230,33 @@ async function doSearch({ themes: keys, count, source: src, onProgress, onPartia
     fetchChicago, fetchCleveland, fetchHarvard, fetchWellcome, fetchRijks,
     fetchWikimedia, fetchMfa, fetchDPLA, fetchNGA, fetchEuropeana, fetchWalters,
     fetchFlickrCommons, fetchSmithsonian, fetchMIA, fetchSMK, fetchDigitalNZ,
-    fetchScienceHistory, fetchPolona, fetchBSB, fetchBHL,
+    fetchScienceHistory, fetchPolona, fetchGallica, fetchTePapa, fetchBSB, fetchBHL,
     fetchHistorypin, fetchBrooklyn, fetchNypl, fetchVatican, fetchPrinceton, fetchGetty, fetchBritishMuseumGetty, fetchYale, fetchBodleian,
-    fetchNationalGalleryUk, fetchTate, fetchHeidelberg, fetchMDS,
+    fetchNationalGalleryUk, fetchTate, fetchHeidelberg, fetchMDS, fetchFitzwilliam,
+    fetchNdlDigitalCollection, fetchJapanSearch,
+    fetchCrossAsiaDllm,
   ];
   shuffle(ALL_SOURCES);
   // After shuffle, pull “fast” sources to the front in this order:
   // 1) Native / direct museum & library APIs (Getty, IIIF institutions, aggregators with their own backends)
   // 2) Heavier broad crawls (Internet Archive)
   // 3) Europeana-backed stand-ins (retired native APIs — same aggregator, keep distinct labels)
-  // 4) Generic Europeana search last — reduces over-reliance on one API for the first pool slots.
+  // 4) Europeana/Openverse also appear early so few-multi fast-first staging is not Flickr-dominated.
   var FAST_SOURCE_ORDER = [
-    fetchMet, fetchWikimedia, fetchMfa, fetchCleveland, fetchChicago, fetchMIA,
+    // Put proven high-yield museum APIs earlier to guarantee fast first thumbnails,
+    // especially for civilisation themes (Andean/Mesoamerican) where Princeton/Getty/Cleveland
+    // often return many objects quickly, while photo/library backends can be slow + noisy.
+    fetchMet, fetchWikimedia, fetchMfa, fetchCleveland, fetchPrinceton, fetchGetty, fetchMIA, fetchChicago,
+    // Major aggregators + Wellcome before Flickr so few-multi "fast-first" staging (first ~16) is not Flickr-only.
+    fetchEuropeana, fetchOpenverse, fetchWellcome,
     fetchFlickrCommons, fetchHistorypin, fetchSMK, fetchPolona,
-    fetchSmithsonian, fetchWalters, fetchBHL, fetchWellcome, fetchFinna,
+    fetchSmithsonian, fetchWalters, fetchBHL, fetchFinna, fetchGallica, fetchTePapa,
     fetchScienceHistory, fetchBrooklyn, fetchNypl, fetchVatican,
-    fetchPrinceton, fetchGetty, fetchBritishMuseumGetty, fetchYale, fetchBodleian, fetchNationalGalleryUk, fetchTate, fetchHeidelberg, fetchMDS,
+    fetchBritishMuseumGetty, fetchYale, fetchBodleian, fetchNationalGalleryUk, fetchTate, fetchHeidelberg, fetchMDS,
+    fetchFitzwilliam,
+    fetchNdlDigitalCollection, fetchJapanSearch,
     fetchInternetArchive,
-    fetchRijks, fetchNGA, fetchDPLA, fetchHarvard, fetchDigitalNZ, fetchOpenverse, fetchRISD, fetchBSB,
-    fetchEuropeana
+    fetchRijks, fetchNGA, fetchDPLA, fetchHarvard, fetchDigitalNZ, fetchRISD, fetchBSB, fetchCrossAsiaDllm
   ];
   (function reorderFastFirst() {
     var rest = ALL_SOURCES.slice();
@@ -261,12 +275,16 @@ async function doSearch({ themes: keys, count, source: src, onProgress, onPartia
     rijks: fetchRijks, wikimedia: fetchWikimedia, mfa: fetchMfa, dpla: fetchDPLA,
     nga: fetchNGA, europeana: fetchEuropeana, walters: fetchWalters,
     flickr: fetchFlickrCommons, smithsonian: fetchSmithsonian, mia: fetchMIA,
-    smk: fetchSMK, digitalnz: fetchDigitalNZ, sciencehistory: fetchScienceHistory,
-    polona: fetchPolona, bsb: fetchBSB, bhl: fetchBHL,
+    smk: fetchSMK, digitalnz: fetchDigitalNZ, tepapa: fetchTePapa, sciencehistory: fetchScienceHistory,
+    polona: fetchPolona, gallica: fetchGallica, bsb: fetchBSB, bhl: fetchBHL,
     historypin: fetchHistorypin, brooklyn: fetchBrooklyn, nypl: fetchNypl, vatican: fetchVatican, princeton: fetchPrinceton, getty: fetchGetty, britishmuseum: fetchBritishMuseumGetty, yale: fetchYale, bodleian: fetchBodleian,
     nationalgallery: fetchNationalGalleryUk, tate: fetchTate,
     heidelberg: fetchHeidelberg,
     mds: fetchMDS,
+    fitzwilliam: fetchFitzwilliam,
+    ndl: fetchNdlDigitalCollection,
+    jpsearch: fetchJapanSearch,
+    dllm: fetchCrossAsiaDllm,
   };
 
   var sourcesToQuery;
@@ -300,6 +318,216 @@ async function doSearch({ themes: keys, count, source: src, onProgress, onPartia
     }
     sourcesToQuery = picked.length ? picked : ALL_SOURCES;
   }
+
+  // Theme-specific source curation for ultraFocus (single theme, all archives).
+  // Some library/catalog backends return extremely broad "still image" hits for any query term,
+  // which drowns movement themes (e.g. Surrealism) in irrelevant photos and slows pool growth.
+  if ((!srcRaw || srcRaw === 'all') && Array.isArray(keys) && keys.length === 1 && keys[0] === 'surrealism_expanded') {
+    sourcesToQuery = sourcesToQuery.filter(function(fn) {
+      if (!fn || !fn.name) return false;
+      // Drop sources that are high-noise for Surrealism discovery.
+      if (fn.name === 'fetchYale') return false;
+      if (fn.name === 'fetchNypl') return false;
+      if (fn.name === 'fetchInternetArchive') return false;
+      if (fn.name === 'fetchBHL') return false;
+      if (fn.name === 'fetchHistorypin') return false;
+      if (fn.name === 'fetchScienceHistory') return false;
+      if (fn.name === 'fetchGallica') return false;
+      // Bibliotheca Palatina Digital (Heidelberg): always 0 relevant for Surrealism.
+      if (fn.name === 'fetchHeidelberg') return false;
+      // Wikimedia is valuable for some themes but is extremely noisy for Surrealism keywords.
+      if (fn.name === 'fetchWikimedia' || fn.name === 'fetchWikimediaCategory') return false;
+      return true;
+    });
+    if (!sourcesToQuery.length) sourcesToQuery = ALL_SOURCES;
+  }
+
+  // Hermeticism: "hermetic" collides with "hermetically sealed" science texts and name-collision photo archives.
+  // Keep high-yield museum/manuscript sources; drop the noisiest large photo/catalog backends in ultraFocus.
+  if ((!srcRaw || srcRaw === 'all') && Array.isArray(keys) && keys.length === 1 && keys[0] === 'hermetic') {
+    sourcesToQuery = sourcesToQuery.filter(function(fn) {
+      if (!fn || !fn.name) return false;
+      if (fn.name === 'fetchFlickrCommons') return false;
+      if (fn.name === 'fetchHistorypin') return false;
+      if (fn.name === 'fetchNypl') return false;
+      if (fn.name === 'fetchInternetArchive') return false;
+      return true;
+    });
+    if (!sourcesToQuery.length) sourcesToQuery = ALL_SOURCES;
+  }
+
+  // Andean Civilisations: library/photo backends are extremely noisy for broad terms like "andean" / "peru".
+  // Prefer museum/collection sources in ultraFocus to keep the first grid tightly pre-Columbian Andean.
+  if ((!srcRaw || srcRaw === 'all') && Array.isArray(keys) && keys.length === 1 && keys[0] === 'andean') {
+    sourcesToQuery = sourcesToQuery.filter(function(fn) {
+      if (!fn || !fn.name) return false;
+      if (fn.name === 'fetchYale') return false;
+      if (fn.name === 'fetchNypl') return false;
+      if (fn.name === 'fetchInternetArchive') return false;
+      if (fn.name === 'fetchBodleian') return false;
+      if (fn.name === 'fetchHeidelberg') return false;
+      if (fn.name === 'fetchFlickrCommons') return false;
+      if (fn.name === 'fetchHistorypin') return false;
+      return true;
+    });
+    if (!sourcesToQuery.length) sourcesToQuery = ALL_SOURCES;
+  }
+
+  // Chinese Sacred & Taoist: "chinese" collides with massive documentary photo/library catalogs.
+  // In ultraFocus, drop the noisiest high-volume backends to keep results iconographic (temples, deities, ritual prints).
+  if ((!srcRaw || srcRaw === 'all') && Array.isArray(keys) && keys.length === 1 && keys[0] === 'chinese') {
+    sourcesToQuery = sourcesToQuery.filter(function(fn) {
+      if (!fn || !fn.name) return false;
+      if (fn.name === 'fetchFlickrCommons') return false;
+      if (fn.name === 'fetchHistorypin') return false;
+      if (fn.name === 'fetchNypl') return false;
+      if (fn.name === 'fetchInternetArchive') return false;
+      if (fn.name === 'fetchBodleian') return false;
+      if (fn.name === 'fetchHeidelberg') return false;
+      if (fn.name === 'fetchYale') return false;
+      return true;
+    });
+    if (!sourcesToQuery.length) sourcesToQuery = ALL_SOURCES;
+  }
+
+  // North American Folk Magic: "folk" + place words collide badly with photo/library catalogs (quilts, barns, plantations).
+  // Prefer museum/medical/manuscript sources; drop the noisiest high-volume aggregators in ultraFocus.
+  if ((!srcRaw || srcRaw === 'all') && Array.isArray(keys) && keys.length === 1 && keys[0] === 'north_american_folk_magic') {
+    sourcesToQuery = sourcesToQuery.filter(function(fn) {
+      if (!fn || !fn.name) return false;
+      if (fn.name === 'fetchWikimedia' || fn.name === 'fetchWikimediaCategory') return false;
+      if (fn.name === 'fetchFlickrCommons') return false;
+      if (fn.name === 'fetchHistorypin') return false;
+      if (fn.name === 'fetchNypl') return false;
+      if (fn.name === 'fetchInternetArchive') return false;
+      if (fn.name === 'fetchBodleian') return false;
+      if (fn.name === 'fetchHeidelberg') return false;
+      if (fn.name === 'fetchYale') return false;
+      return true;
+    });
+    if (!sourcesToQuery.length) sourcesToQuery = ALL_SOURCES;
+  }
+
+  // Himalayan & Tibetan Buddhist: drop high-noise catalog/photo sources in ultraFocus.
+  if ((!srcRaw || srcRaw === 'all') && Array.isArray(keys) && keys.length === 1 && keys[0] === 'himalayan') {
+    sourcesToQuery = sourcesToQuery.filter(function(fn) {
+      if (!fn || !fn.name) return false;
+      if (fn.name === 'fetchNypl') return false;
+      if (fn.name === 'fetchWikimedia' || fn.name === 'fetchWikimediaCategory') return false;
+      if (fn.name === 'fetchFlickrCommons') return false;
+      if (fn.name === 'fetchHistorypin') return false;
+      if (fn.name === 'fetchInternetArchive') return false;
+      if (fn.name === 'fetchBodleian') return false;
+      if (fn.name === 'fetchHeidelberg') return false;
+      if (fn.name === 'fetchYale') return false;
+      return true;
+    });
+    if (!sourcesToQuery.length) sourcesToQuery = ALL_SOURCES;
+  }
+
+  // Eurasian Steppe Cultures: "Attila", "Siberian", "Amazon" collide with concerts, taxonomy, Greek vases.
+  // Prefer museums + aggregators; keep Wikimedia (strong Scythian/Golden Horde imagery). Drop open-photo and manuscript floods.
+  if ((!srcRaw || srcRaw === 'all') && Array.isArray(keys) && keys.length === 1 && keys[0] === 'eurasian_steppe') {
+    sourcesToQuery = sourcesToQuery.filter(function(fn) {
+      if (!fn || !fn.name) return false;
+      if (fn.name === 'fetchHistorypin') return false;
+      if (fn.name === 'fetchFlickrCommons') return false;
+      if (fn.name === 'fetchInternetArchive') return false;
+      if (fn.name === 'fetchBHL') return false;
+      if (fn.name === 'fetchOpenverse') return false;
+      return true;
+    });
+    if (!sourcesToQuery.length) sourcesToQuery = ALL_SOURCES;
+  }
+
+  // Korean Art & Buddhism: drop herbarium/library/catalog sources in ultraFocus that collide on "korean" species/demonyms.
+  if ((!srcRaw || srcRaw === 'all') && Array.isArray(keys) && keys.length === 1 && keys[0] === 'korean') {
+    sourcesToQuery = sourcesToQuery.filter(function(fn) {
+      if (!fn || !fn.name) return false;
+      if (fn.name === 'fetchBSB') return false;
+      if (fn.name === 'fetchGallica') return false;
+      if (fn.name === 'fetchTePapa') return false;
+      if (fn.name === 'fetchEuropeana') return false;
+      if (fn.name === 'fetchBodleian') return false;
+      if (fn.name === 'fetchNypl') return false;
+      if (fn.name === 'fetchInternetArchive') return false;
+      if (fn.name === 'fetchYale') return false;
+      if (fn.name === 'fetchHeidelberg') return false;
+      if (fn.name === 'fetchHistorypin') return false;
+      if (fn.name === 'fetchFlickrCommons') return false;
+      if (fn.name === 'fetchWikimedia' || fn.name === 'fetchWikimediaCategory') return false;
+      return true;
+    });
+    if (!sourcesToQuery.length) sourcesToQuery = ALL_SOURCES;
+  }
+
+  // Southeast Asian Art & Iconography: broad regional terms collide heavily with library/catalog sources.
+  // In ultraFocus, prefer museum/IIIF art sources; drop high-volume library/metadata backends.
+  if ((!srcRaw || srcRaw === 'all') && Array.isArray(keys) && keys.length === 1 && keys[0] === 'southeast_asian') {
+    sourcesToQuery = sourcesToQuery.filter(function(fn) {
+      if (!fn || !fn.name) return false;
+      if (fn.name === 'fetchNypl') return false;
+      if (fn.name === 'fetchYale') return false;
+      if (fn.name === 'fetchInternetArchive') return false;
+      if (fn.name === 'fetchBodleian') return false;
+      if (fn.name === 'fetchHeidelberg') return false;
+      if (fn.name === 'fetchBSB') return false;
+      if (fn.name === 'fetchPolona') return false;
+      if (fn.name === 'fetchGallica') return false;
+      if (fn.name === 'fetchFlickrCommons') return false;
+      if (fn.name === 'fetchHistorypin') return false;
+      return true;
+    });
+    if (!sourcesToQuery.length) sourcesToQuery = ALL_SOURCES;
+  }
+
+  // Folk Magic & Shamanism: broad location words + "magic" collide heavily with library/photo sources,
+  // and many museum APIs have sparse tagging. For multi-theme section runs, prioritize the archives that
+  // produce relevant hits quickly (Wellcome, Europeana, Wikimedia, Met) and drop the noisiest/slowest.
+  if ((!srcRaw || srcRaw === 'all') && Array.isArray(keys) && keys.length >= 3) {
+    var FOLK_MAGIC_SECTION = new Set([
+      'european_folk_magic',
+      'north_american_folk_magic',
+      'latin_american_folk_magic',
+      'afro_brazilian_traditions',
+      'caribbean_diaspora_spirit_traditions',
+    ]);
+    var allFolk = true;
+    for (var fk = 0; fk < keys.length; fk++) {
+      if (!FOLK_MAGIC_SECTION.has(keys[fk])) { allFolk = false; break; }
+    }
+    if (allFolk) {
+      sourcesToQuery = sourcesToQuery.filter(function(fn) {
+        if (!fn || !fn.name) return false;
+        // Drop high-noise / low-yield for these themes.
+        if (fn.name === 'fetchNypl') return false;
+        if (fn.name === 'fetchYale') return false;
+        if (fn.name === 'fetchBodleian') return false;
+        if (fn.name === 'fetchHeidelberg') return false;
+        if (fn.name === 'fetchInternetArchive') return false;
+        if (fn.name === 'fetchFlickrCommons') return false;
+        if (fn.name === 'fetchHistorypin') return false;
+        if (fn.name === 'fetchScienceHistory') return false;
+        if (fn.name === 'fetchBSB') return false;
+        if (fn.name === 'fetchBHL') return false;
+        return true;
+      });
+      if (!sourcesToQuery.length) sourcesToQuery = ALL_SOURCES;
+    }
+  }
+
+  // Te Papa is not a general art-history backend — only wire it when a theme is explicitly tier 1/2 in
+  // tepapa-theme-entry-points (Pacific or curated NZ/Pacific-adjacent). Otherwise it still consumed rotation
+  // budget and confused grids (e.g. Expressionism) even when queries were empty.
+  if ((!srcRaw || srcRaw === 'all') && Array.isArray(keys) && keys.length) {
+    var tepapaThemeGate = require('../config/tepapa-theme-entry-points');
+    if (!tepapaThemeGate.tepapaFetcherAllowedForThemeKeys(keys)) {
+      sourcesToQuery = sourcesToQuery.filter(function(fn) {
+        return fn && fn.name !== 'fetchTePapa';
+      });
+    }
+  }
+
   var singleArchive = sourcesToQuery.length === 1;
   var primaryFetcher = singleArchive ? sourcesToQuery[0] : null;
 
@@ -572,7 +800,9 @@ async function doSearch({ themes: keys, count, source: src, onProgress, onPartia
   }
   function allSourcesHaveHadAttempt() {
     for (var ai = 0; ai < sourcesToQuery.length; ai++) {
-      if (!fetcherAttempted[sourcesToQuery[ai].name]) return false;
+      var sq = sourcesToQuery[ai];
+      if (!sq || !sq.name) continue;
+      if (!fetcherAttempted[sq.name]) return false;
     }
     return true;
   }
@@ -588,7 +818,7 @@ async function doSearch({ themes: keys, count, source: src, onProgress, onPartia
     if (singleArchive) return true;
     if (bulkRecallMode) return true;
     if (sectionQuick && gridAssemblyFull()) {
-      var minShortCircuitSources = sourcesToQuery.length >= 6 ? 3 : 2;
+      var minShortCircuitSources = sourcesToQuery.length >= 6 ? 4 : 2;
       if (!allSourcesHaveHadAttempt()) return false;
       if (currentAssemblyDistinctSources() < minShortCircuitSources) return false;
       var minThemedPool = sectionQuickMinThemesWithPoolRows();
@@ -612,6 +842,9 @@ async function doSearch({ themes: keys, count, source: src, onProgress, onPartia
     searchStats.timedQueryCalls++;
     var wallMs = capMs;
     var qn = fn && fn.name;
+    // When a fetcher is skipped (cooldown/circuit), avoid a tight CPU spin loop by
+    // adding a tiny delay before resolving.
+    var SKIP_DELAY_MS = 70;
     // If a fetcher has already tripped its circuit, do not spend more wall time on it.
     // Note: there may still be in-flight calls scheduled before the trip; this prevents additional ones.
     if (qn && fetcherCircuitTrippedAt[qn]) {
@@ -619,7 +852,7 @@ async function doSearch({ themes: keys, count, source: src, onProgress, onPartia
       bumpFetcherQueryStat(qn, 'empty');
       noteFetcherOutcome(qn, 'empty');
       searchStats.timedQueryEmpty++;
-      return Promise.resolve([]);
+      return new Promise(function(resolve) { setTimeout(function() { resolve([]); }, SKIP_DELAY_MS); });
     }
     var cdUntil = qn ? (fetcherCooldownUntil[qn] || 0) : 0;
     if (qn && cdUntil && Date.now() < cdUntil && fetcherAttempted[qn]) {
@@ -627,7 +860,7 @@ async function doSearch({ themes: keys, count, source: src, onProgress, onPartia
       bumpFetcherQueryStat(qn, 'empty');
       noteFetcherOutcome(qn, 'empty');
       searchStats.timedQueryEmpty++;
-      return Promise.resolve([]);
+      return new Promise(function(resolve) { setTimeout(function() { resolve([]); }, SKIP_DELAY_MS); });
     }
     if (bulkRecallMode && !singleArchive) {
       // Queued / slow JSON sources used to get 120–150s floors → dozens of concurrent slots each burning
@@ -678,6 +911,9 @@ async function doSearch({ themes: keys, count, source: src, onProgress, onPartia
       } else if ((sectionQuick || fewMultiWide) && qn === 'fetchHistorypin') {
         // Often slow or unresponsive; long walls × many cells dominated section-wide timedQueryTimeouts (search-debug).
         wallMs = fewMultiWide ? Math.min(12000, Math.max(8000, Math.min(capMs, 12000))) : Math.min(14000, Math.max(capMs, 8000));
+      } else if (qn === 'fetchTePapa') {
+        // fetchTePapa fires queries in parallel (Promise.all); ~2×TE_PAPA_HTTP_MS worst case, not sum — keep outer wall modest.
+        wallMs = Math.min(22000, Math.max(capMs, 12000));
       } else if (wideMultiTightOrchestration && (
         qn === 'fetchInternetArchive'
         || qn === 'fetchEuropeana'
@@ -685,7 +921,9 @@ async function doSearch({ themes: keys, count, source: src, onProgress, onPartia
         || qn === 'fetchHarvard'
         || qn === 'fetchBHL'
       )) {
-        wallMs = Math.min(52000, Math.max(capMs, 16000));
+        // fewMultiWide: 16s floors × many parallel waves dominated wall time before the pool looked “multi-source”.
+        var _aggFloor = fewMultiWide ? 10000 : 16000;
+        wallMs = Math.min(52000, Math.max(capMs, _aggFloor));
       } else if (microFocus && (
         qn === 'fetchInternetArchive'
         || qn === 'fetchEuropeana'
@@ -751,10 +989,18 @@ async function doSearch({ themes: keys, count, source: src, onProgress, onPartia
     singleArchive: singleArchive,
     microFocus: microFocus,
     fewThemesMultiSystematic: !bulkRecallMode && !singleArchive && fewThemes,
-    sectionQuickSystematic: !bulkRecallMode && !singleArchive && sectionQuick,
+    // Treat ultraFocus (single theme × all archives) like sectionQuick for sampler cursor bias:
+    // otherwise a random start can land deep in low-yield merged vocab and stall the first paint.
+    // fewMultiWide (3–8 themes, e.g. whole RECURRING FORMS row): same — without this, randTerm/jitter can
+    // open on niche lines → first ~10s return almost nothing while APIs are “working”.
+    sectionQuickSystematic: !bulkRecallMode && !singleArchive && (sectionQuick || (ultraFocus && N === 1) || fewMultiWide),
     /** First N random/jitter term draws use anchors only (single-archive thin-start; section row: jitter hits expanded pool less). */
     anchorWarmupDraws:
-      singleArchive && !bulkRecallMode ? 3 : !singleArchive && sectionQuick && !bulkRecallMode ? 5 : 0,
+      singleArchive && !bulkRecallMode ? 3
+        : !singleArchive && sectionQuick && !bulkRecallMode ? 5
+          : (!singleArchive && ultraFocus && N === 1 && !bulkRecallMode) ? 6
+            : (!singleArchive && fewMultiWide && !bulkRecallMode) ? 4
+              : 0,
   });
   sampler.setKeys(keys);
   // Every run: shuffled merged term pools + systematic cursors so all modes (single/multi archive,
@@ -796,6 +1042,10 @@ async function doSearch({ themes: keys, count, source: src, onProgress, onPartia
     // Wide multi-archive: once a source has stayed globally dry for several attempts and has never
     // produced a row in this run, stop rotating it through every theme.
     if (!singleArchive && wideMultiTightOrchestration && !sectionQuick) {
+      // IMPORTANT: do not prune the source ring while only 1–2 fetchers have produced rows; that can
+      // collapse the mosaic to the same two “fast responders” repeatedly even for rich themes.
+      // Wait until several distinct fetchers have contributed before we start omitting dry sources.
+      if (Object.keys(fetcherContributed || {}).length < 4) return false;
       var dry = fetcherConsecutiveDryAdds[fn.name] || 0;
       var accepted = fetcherRowsAccepted[fn.name] || 0;
       var qs = fetcherQueryStats[fn.name] || null;
@@ -839,16 +1089,15 @@ async function doSearch({ themes: keys, count, source: src, onProgress, onPartia
     recentUrlKeys: recentUrlSet,
     getRelaxFlags: function() {
       var tb = typeof totalBuckets === 'function' ? totalBuckets() : 0;
-      // Section-wide: skipRelevance P1 still ends in isRelevant() when token/glossary bridges miss — museum
-      // metadata often lacks niche query phrases → tens of seconds with pool 0. Accept ranked API rows once
-      // common filters passed; tighten again after the pool has enough rows to diversify.
-      // (Do not extend to single-theme / few-themes — that bypasses isRelevant and floods unrelated hits.)
+      // Multi-archive cold start: P1 uses skipRelevance; token/glossary bridges often miss museum metadata →
+      // pool 0 for 20–40s on single-theme, 2-theme, and few-multi (3–8) runs — not only section rows.
+      // Accept ranked API rows once common filters passed; tb<14 keeps this a liftoff phase only.
       var zeroPoolRelevanceBypass =
-        sectionQuick &&
         !singleArchive &&
         !bulkRecallMode &&
         tb < 14 &&
-        (Date.now() - _searchT0) > 400;
+        (Date.now() - _searchT0) > 400 &&
+        (sectionQuick || ultraFocus || fewMultiWide || N === 2);
       return {
         relaxMultiFill: relaxMultiFill,
         desperateMode: desperateMode,
@@ -865,9 +1114,28 @@ async function doSearch({ themes: keys, count, source: src, onProgress, onPartia
   /** Rows already bundled into progress `streamPeek` (separate from partial SSE ack). */
   var lastProgressPeekIdx = 0;
   /** Rows per SSE `partial` chunk — keep moderate so each line stays parseable. */
-  var STREAM_PARTIAL_BITE = 14;
+  var STREAM_PARTIAL_BITE = 20;
   /** How many bites to push synchronously per flushStreamPartials call (avoid 100+ setImmediate rounds for deep pools). */
   var STREAM_PARTIAL_SYNC_ROUNDS = 32;
+  /** Debounce SSE partial flushes so concurrent bucketAdds can batch into larger chunks. */
+  var PARTIAL_FLUSH_DEBOUNCE_MS = 40;
+  var partialFlushTimer = null;
+  function flushPartialStreamNow() {
+    if (partialFlushTimer != null) {
+      try {
+        clearTimeout(partialFlushTimer);
+      } catch (e) {}
+      partialFlushTimer = null;
+    }
+    flushStreamPartials();
+  }
+  function schedulePartialFlush() {
+    if (partialFlushTimer != null) return;
+    partialFlushTimer = setTimeout(function() {
+      partialFlushTimer = null;
+      flushStreamPartials();
+    }, PARTIAL_FLUSH_DEBOUNCE_MS);
+  }
   function streamRowStableKey(w) {
     if (!w || typeof w !== 'object') return '';
     var u = (w.downloadUrl || w.thumbnailUrl) ? String(w.downloadUrl || w.thumbnailUrl) : '';
@@ -941,8 +1209,8 @@ async function doSearch({ themes: keys, count, source: src, onProgress, onPartia
     pool.add(w, themeKey, term, skipRelevance);
     if (pool.totalBuckets() > before) {
       streamRowsInOrder.push(w);
-      // SSE only — incremental bites in flushStreamPartials (do not sync-dump hundreds of rows at once).
-      flushStreamPartials();
+      // SSE only — debounced bites so concurrent adds batch before onPartial.
+      schedulePartialFlush();
       if (fetcherFn && fetcherFn.name) {
         fetcherContributed[fetcherFn.name] = true;
       }
@@ -1079,7 +1347,7 @@ async function doSearch({ themes: keys, count, source: src, onProgress, onPartia
     var tb = totalBuckets();
     // Partial SSE first (small bites) so the grid paints before the progress line + streamPeek JSON.
     if (tb > 0) {
-      flushStreamPartials();
+      schedulePartialFlush();
     }
     return emitProgressBase.call(progress, fn_, themeKey, termStr, added, querySeq, ingestMeta);
   };
@@ -1098,6 +1366,7 @@ async function doSearch({ themes: keys, count, source: src, onProgress, onPartia
       return !!(fn && fn.name && fetcherContributed[fn.name]);
     },
     shouldOmitFetcher: shouldOmitFetcherFromRing,
+    pinTePapaFirst: false,
   });
   function reshuffleRotSources() {
     sourceRing.reshuffleRotSources();
@@ -1134,12 +1403,27 @@ async function doSearch({ themes: keys, count, source: src, onProgress, onPartia
         // Single-theme ultra (N=1 ⇒ microFocus): zero-bucket-first spreads every wave across slow archives before
         // Met/Wikimedia return rows — pool stays ~single digits for a minute. Defer diversity ordering until the
         // pool is deep enough that fast producers have had room to run.
+        // Old window (60s / 96 rows) kept zero-bucket-first off — one or two fast museums owned the first minute.
         var ultraDeferDiversity =
           ultraFocus &&
           N === 1 &&
-          elapsed < 60000 &&
-          totalBuckets() < Math.max(96, Math.ceil(count * 1.2));
-        if (!ultraDeferDiversity && distinctSourcesInBuckets() < minDistinctSourcesForGrid()) {
+          elapsed < 9000 &&
+          totalBuckets() < Math.max(28, Math.ceil(count * 0.38));
+        if (ultraFocus && N === 1 && elapsed > 5000 && totalBuckets() < Math.max(16, Math.ceil(count * 0.2))) {
+          ultraDeferDiversity = false;
+        }
+        // Section runs (e.g. 16–28 themes): diversity-first can starve the pool early by fanning out to
+        // slow/empty archives — but a 42s / 64-row defer let Met+one aggregator own the first ~30s of every run.
+        // Shorter defer + lower bucket floor so we rotate in a 4th+ collection before ~30s when the grid is wide.
+        var sectionDeferDiversity =
+          sectionQuick &&
+          N >= 12 &&
+          elapsed < (N <= 16 ? 9000 : 8000) &&
+          totalBuckets() < Math.max(28, Math.ceil(count * 0.5));
+        if (elapsed >= 6500 && distinctSourcesInBuckets() < 4) {
+          sectionDeferDiversity = false;
+        }
+        if (!ultraDeferDiversity && !sectionDeferDiversity && distinctSourcesInBuckets() < minDistinctSourcesForGrid()) {
           base = sourceRing.sourcesForThemeZeroBucketFirst(k);
         }
       } catch (e) {}
@@ -1172,8 +1456,8 @@ async function doSearch({ themes: keys, count, source: src, onProgress, onPartia
       var sectionLiftoffMin = Math.max(12, Math.ceil(count * 0.18));
       var fastFirstOkInSection =
         !manyThemesStillBare || totalBuckets() < sectionLiftoffMin;
-      if ((wideMulti && elapsed < 12000 && totalBuckets() < Math.max(count * 1.1, count + 12))
-        || (sectionBootstrap && elapsed < 24000 && poolStillCriticallyLow && fastFirstOkInSection)) {
+      if ((wideMulti && elapsed < 6500 && totalBuckets() < Math.max(count * 1.1, count + 12))
+        || (sectionBootstrap && elapsed < 52000 && poolStillCriticallyLow && fastFirstOkInSection)) {
         var limit = (N >= 96) ? 10 : (N >= 40) ? 12 : (N >= 16) ? 14 : 16;
         var keepByName = Object.create(null);
         for (var fi = 0; fi < FAST_SOURCE_ORDER.length && Object.keys(keepByName).length < limit; fi++) {
@@ -1183,39 +1467,51 @@ async function doSearch({ themes: keys, count, source: src, onProgress, onPartia
         if (staged.length >= Math.min(6, base.length)) base = staged;
       }
     }
-    // Once the run has some evidence, strongly prefer sources that are producing for this theme,
-    // then sources that are producing anywhere in this run, and demote dry/global-dead sources.
+    // Once the run has some evidence, prefer sources that are producing — but while the pool still has
+    // very few record sources, strict score-sort + "producers only" collapse makes every theme schedule
+    // the same 1–2 fast APIs (mosaic never diversifies). Shuffle until diversity exists, then score.
     if (!singleArchive && wideMultiTightOrchestration && elapsed >= 8000 && base.length > 1) {
-      var scored = base.slice().sort(function(a, b) {
-        function score(fn) {
-          if (!fn || !fn.name) return -9999;
-          var name = fn.name;
-          var key = name + '::' + k;
-          var themeAccepted = fetcherThemeRowsAccepted[key] || 0;
-          var themeAttempts = fetcherThemeAttempts[key] || 0;
-          var globalAccepted = fetcherRowsAccepted[name] || 0;
-          var dry = fetcherConsecutiveDryAdds[name] || 0;
-          var themeDry = fetcherThemeDryAdds[key] || 0;
-          var bucketBonus = fetcherHasAnyBucket(fn) ? 25 : 0;
-          var wikiBonus = (name === 'fetchWikimedia' || name === 'fetchWikimediaCategory' || name === 'fetchMfa') ? 8 : 0;
-          return (
-            themeAccepted * 1000 +
-            globalAccepted * 40 +
-            bucketBonus +
-            wikiBonus -
-            (themeAttempts * 3) -
-            (themeDry * 60) -
-            (dry * 25)
-          );
-        }
-        return score(b) - score(a);
-      });
-      base = scored;
-      // If this theme is still empty after several attempts, stop fanning it out across dead/global-empty
-      // sources and stick to proven producers plus Wikimedia.
+      var _distB = distinctSourcesInBuckets();
+      if (_distB < 6) {
+        shuffle(base);
+      } else {
+        var scored = base.slice().sort(function(a, b) {
+          function score(fn) {
+            if (!fn || !fn.name) return -9999;
+            var name = fn.name;
+            var key = name + '::' + k;
+            var themeAccepted = fetcherThemeRowsAccepted[key] || 0;
+            var themeAttempts = fetcherThemeAttempts[key] || 0;
+            var globalAccepted = fetcherRowsAccepted[name] || 0;
+            var dry = fetcherConsecutiveDryAdds[name] || 0;
+            var themeDry = fetcherThemeDryAdds[key] || 0;
+            var bucketBonus = fetcherHasAnyBucket(fn) ? 25 : 0;
+            var wikiBonus = (name === 'fetchWikimedia' || name === 'fetchWikimediaCategory' || name === 'fetchMfa') ? 8 : 0;
+            return (
+              themeAccepted * 1000 +
+              globalAccepted * 40 +
+              bucketBonus +
+              wikiBonus -
+              (themeAttempts * 3) -
+              (themeDry * 60) -
+              (dry * 25)
+            );
+          }
+          return score(b) - score(a);
+        });
+        base = scored;
+      }
+      // If this theme is still empty after several attempts, narrow to proven producers — but not while
+      // the overall pool is still source-starved, or we lock onto the same two globals forever.
       var themeAcc = themeRowsAccepted[k] || 0;
       var themeAtt = themeTaskAttempts[k] || 0;
-      if (themeAcc <= 0 && themeAtt >= Math.max(14, Math.min(22, sourcesToQuery.length * 2)) && elapsed >= 42000 && !sectionQuick) {
+      if (
+        distinctSourcesInBuckets() >= 6 &&
+        themeAcc <= 0 &&
+        themeAtt >= Math.max(14, Math.min(22, sourcesToQuery.length * 2)) &&
+        elapsed >= 42000 &&
+        !sectionQuick
+      ) {
         var focused = base.filter(function(fn) {
           if (!fn || !fn.name) return false;
           var name = fn.name;
@@ -1259,14 +1555,15 @@ async function doSearch({ themes: keys, count, source: src, onProgress, onPartia
         }
       } catch (e) {}
     }
-    // Endgame: when we're still short late in the UX wall, stop rotating through dead sources and
-    // prioritize fetchers that have produced (globally or for this theme) in this run.
+    // Endgame: prioritize proven producers — but not while the pool still has fewer than 6 record sources,
+    // or we never give slower archives a fair slice of the remaining wall.
     if (
       !singleArchive &&
       wideMultiTightOrchestration &&
       base.length > 1 &&
       gridStillShortApprox() &&
-      (desperateMode || wallBudget.lateSaturationPhase || Date.now() + 14000 >= wallBudget.uxHardEnd)
+      (desperateMode || wallBudget.lateSaturationPhase || Date.now() + 14000 >= wallBudget.uxHardEnd) &&
+      distinctSourcesInBuckets() >= 6
     ) {
       var producers = base.filter(function(fn) {
         if (!fn || !fn.name) return false;
@@ -1371,6 +1668,7 @@ async function doSearch({ themes: keys, count, source: src, onProgress, onPartia
     singleArchive: singleArchive,
     bulkRecallMode: bulkRecallMode,
     microFocus: microFocus,
+    ultraFocus: ultraFocus,
     fewThemes: fewThemes,
     sectionQuick: sectionQuick,
     fewMultiWide: fewMultiWide,
@@ -1457,6 +1755,7 @@ async function doSearch({ themes: keys, count, source: src, onProgress, onPartia
       desperateMode: desperateMode,
       singleArchive: singleArchive,
       bulkRecallMode: bulkRecallMode,
+      fewMultiWide: !!fewMultiWide,
       count: count,
       peekAssemblyState: peekAssemblyState,
       assembleResults: assembleResults,
@@ -1622,7 +1921,7 @@ async function doSearch({ themes: keys, count, source: src, onProgress, onPartia
     }
     var usedFrozenGrid = !!(frozenGrid && frozenGrid.length >= count && allResults === frozenGrid);
     if (!complete) {
-      var _never = sourcesToQuery.filter(function(f) { return !fetcherAttempted[f.name]; }).map(function(f) { return f.name; });
+      var _never = sourcesToQuery.filter(function(f) { return f && f.name && !fetcherAttempted[f.name]; }).map(function(f) { return f.name; });
       console.log('[doSearch] incomplete', JSON.stringify({
         assembledCount: allResults.length,
         totalBuckets: _tb,
@@ -1642,8 +1941,8 @@ async function doSearch({ themes: keys, count, source: src, onProgress, onPartia
         timeCapHit: wallBudget.stoppedAtFuse || wallBudget.stoppedAtDiversityChase || wallBudget.stoppedAtStagnation || wallBudget.stoppedAtUxWall,
       }));
     }
-    var _neverAtt = sourcesToQuery.filter(function(f) { return !fetcherAttempted[f.name]; }).map(function(f) { return f.name; });
-    var _fetcherStats = sourcesToQuery.map(function(f) {
+    var _neverAtt = sourcesToQuery.filter(function(f) { return f && f.name && !fetcherAttempted[f.name]; }).map(function(f) { return f.name; });
+    var _fetcherStats = sourcesToQuery.filter(function(f) { return f && f.name; }).map(function(f) {
       var nm = f.name;
       var q = fetcherQueryStats[nm] || { calls: 0, nonEmpty: 0, empty: 0, timeouts: 0, errors: 0 };
       return {
@@ -1757,6 +2056,7 @@ async function doSearch({ themes: keys, count, source: src, onProgress, onPartia
   }
 
   function doneResult() {
+    flushPartialStreamNow();
     if (_partialStreamPumpIv) {
       try { clearInterval(_partialStreamPumpIv); } catch (e) {}
       _partialStreamPumpIv = null;
@@ -1816,7 +2116,7 @@ async function doSearch({ themes: keys, count, source: src, onProgress, onPartia
   /** @returns {boolean} true when resultsSatisfied (same bar as final `done`) — caller may return doneResult() */
   function emitPartialIfBetter() {
     if (totalBuckets() === 0) return false;
-    flushStreamPartials();
+    flushPartialStreamNow();
     var partial = [];
     var fullAndDiverse = false;
     try {
@@ -1844,7 +2144,7 @@ async function doSearch({ themes: keys, count, source: src, onProgress, onPartia
     _partialStreamPumpIv = setInterval(function() {
       if (totalBuckets() <= 0) return;
       try {
-        flushStreamPartials();
+        flushPartialStreamNow();
       } catch (e) {
         if (typeof console !== 'undefined' && console.error) console.error('[doSearch] partial pump', e);
       }
@@ -1961,6 +2261,7 @@ async function doSearch({ themes: keys, count, source: src, onProgress, onPartia
     extendHardBudgetOnce: extendHardBudgetOnce,
     totalBuckets: totalBuckets,
     assembledShortOfCount: assembledShortOfCount,
+    THEMES: THEMES,
   });
 
   async function runMandatoryStragglersIfNeeded() {

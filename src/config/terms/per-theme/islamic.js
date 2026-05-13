@@ -1,7 +1,6 @@
 'use strict';
 /**
  * Search terms — theme key: islamic
- * Label: Islamic Art & Manuscript
  * Edit this file, then: node build-themes.js
  */
 module.exports = [
@@ -179,30 +178,10 @@ module.exports = [
   "vizier portrait",
   "poet portrait",
   "sufi illustrated",
-  "islamic art",
   "arabic calligraphy",
   "islamic geometric art",
   "arabesque ornament",
   "mughal miniature",
   "ottoman illuminated",
-  "safavid painting",
-  "islamic historical illustration",
-  "historical illustration islamic",
-  "islamic museum collection object",
-  "museum collection object islamic",
-  "islamic archaeological find",
-  "archaeological find islamic",
-  "islamic manuscript illumination",
-  "manuscript illumination islamic",
-  "islamic printed book illustration",
-  "printed book illustration islamic",
-  "islamic albumen photograph",
-  "albumen photograph islamic",
-  "islamic woodcut illustration",
-  "woodcut illustration islamic",
-  "islamic engraved plate",
-  "engraved plate islamic",
-  "islamic etching print",
-  "etching print islamic",
-  "islamic lithograph print"
+  "safavid painting"
 ];

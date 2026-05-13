@@ -1,7 +1,6 @@
 'use strict';
 /**
  * Search terms — theme key: mandaean
- * Label: Mandaean Art
  * Edit this file, then: node build-themes.js
  */
 module.exports = [
@@ -36,7 +35,6 @@ module.exports = [
   "mandaean holy book",
   "mandaean diwan abatur",
   "diwan ascent soul",
-  "mandaean scroll painting",
   "mandaean cosmological diagram",
   "mandaean universe map",
   "manda d hayye",
@@ -197,12 +195,5 @@ module.exports = [
   "kerbela battle art",
   "mandaean diwan",
   "mandaean baptism",
-  "mandaean",
-  "mandaean art",
-  "mandaean historical illustration",
-  "historical illustration mandaean",
-  "mandaean museum collection object",
-  "museum collection object mandaean",
-  "mandaean archaeological find",
-  "archaeological find mandaean"
+  "mandaean"
 ];

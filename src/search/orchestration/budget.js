@@ -51,8 +51,11 @@ class SearchBudget {
     // Single-theme + all archives: keep a much shorter hard segment; long multi-minute segments
     // were overkill once the pool was already deep and diverse.
     if (!singleArchive && N === 1) {
-      softMs = 42000;
-      hardMs = 60000;
+      // Interactive UX: a single-theme query should return quickly.
+      // Scale with requested grid size, but keep the default far below 60s.
+      var quickTarget = 16000 + Math.min(24000, Math.floor((count || 24) * 650));
+      softMs = Math.min(25000, Math.max(12000, Math.floor(quickTarget * 0.7)));
+      hardMs = Math.min(42000, Math.max(20000, quickTarget));
     }
     this._softUntil = this._searchT0 + softMs;
     this._hardUntil = this._searchT0 + hardMs;
@@ -64,7 +67,9 @@ class SearchBudget {
     // 1–3 themes × all archives: was 5min early + 10min late + unbounded fuse bumps + 7min stretch each post-cat wave → 8–15+ min
     // runs with pool already deep (e.g. one theme + Openverse-heavy progress line). Tighten like single-museum discipline.
     var earlyFuseMs = !singleArchive
-      ? (N === 1 ? 90000 : N <= 3 ? 120000 : 1200000)
+      ? (N === 1
+          ? (22000 + Math.min(26000, Math.floor((count || 24) * 750)))
+          : N <= 3 ? 120000 : 1200000)
       : (function earlyFuseSingle() {
           // One museum / one section: a 10-minute API fuse was yielding 8–12+ minute runs while the pool was
           // already huge (e.g. Openverse → mostly V&A) but assembly stayed short — stagnation never fires when tb≥count.
@@ -92,7 +97,9 @@ class SearchBudget {
     // 4–56 themes: saturation must not stack a 10-minute late fuse on top of stragglers (360s+ rubbish UX).
     this._lateCompletionFuseMs = singleArchive
       ? (N <= 14 ? 60000 : 120000)
-      : N <= 3
+      : N === 1
+        ? (24000 + Math.min(26000, Math.floor((count || 24) * 700)))
+        : N <= 3
         ? 90000
         : N <= 8
           ? 120000
@@ -242,6 +249,7 @@ class SearchBudget {
     var now = Date.now();
     this._completionFuseEarlyEnd = Math.max(this._completionFuseEarlyEnd, now + earlyMs);
     this._completionFuseLateEnd = Math.max(this._completionFuseLateEnd, now + lateMs);
+    this._clampFusesToUxWall();
   }
 
   ensureBulkSaturationClock(bulkRecallMode, singleArchive) {
@@ -338,12 +346,15 @@ class SearchBudget {
     // would set stagnationOk=true but then this method would override it to false — user saw
     // 33s with pool 2 on a 25-theme search that should have terminated at ~25s.
     var critThinCeil = Math.max(10, Math.floor(count * 0.28));
-    if (snap.tb <= critThinCeil && elapsedMs >= 20000) return false;
+    // Only when the pool already has rows: allow stagnation to fire after 20s if still critically short.
+    // If tb===0, never disable defer here — otherwise combined with `criticalThin && beyondGrace` in
+    // allowMoreApiWork, stagnation stops all API work ~20s with zero accepts (strict relevance / slow first wave).
+    if (snap.tb > 0 && snap.tb <= critThinCeil && elapsedMs >= 20000) return false;
     // Do not defer for the full 90–110s UX window when the pool is stuck at a small fraction of `count`
     // (MUST_MATCH / sparse APIs → tens of seconds of empty timedQuery). Let stagnation fire so the run
     // ends with whatever rows exist instead of burning ~78s at pool≈7 (user report).
     var thinCeil = Math.max(18, Math.min(count, Math.floor(count * 0.42)));
-    if (snap.tb < count && elapsedMs >= 40000 && snap.tb < thinCeil) return false;
+    if (snap.tb > 0 && snap.tb < count && elapsedMs >= 40000 && snap.tb < thinCeil) return false;
     // While total bucket rows are still short of the grid target, defer stagnation for the whole UX window.
     // Previous logic used uxMs-5s and few-multi branches that disabled defer after ~14–40s — stagnation then
     // killed scheduling with pool≪count (user: 6 rows @ 45s).
@@ -460,6 +471,10 @@ class SearchBudget {
       var nThemes = this._N;
       var deepEnough = snap0.tb >= Math.max(c * 2, c + 48);
       var satDeepStopMs = ctx.sectionQuick && !ctx.bulkRecallMode ? 28000 : 45000;
+      if (!ctx.bulkRecallMode && ctx.fewMultiWide && nThemes >= 3 && nThemes <= 8) {
+        satDeepStopMs = 52000;
+        deepEnough = snap0.tb >= Math.max(c * 2, c + 56);
+      }
       if (!ctx.bulkRecallMode && nThemes >= 9 && deepEnough && elapsed > satDeepStopMs) return false;
       if (ctx.bulkRecallMode && nThemes > 56 && snap0.tb >= Math.max(c * 3, c + 160) && elapsed > 60000) return false;
     }
@@ -489,7 +504,11 @@ class SearchBudget {
     var stagnationOk =
       !((wideTight && snap0.tb < count) && !(criticalThin && beyondGrace)) && this._stagnationTimeExceeded(snap0, count);
     if (awaitingFirstWave) stagnationOk = false;
-    if (this._wideMultiTightDeferStagnation(ctx, snap0, count, elapsed)) stagnationOk = false;
+    if (this._wideMultiTightDeferStagnation(ctx, snap0, count, elapsed)) {
+      stagnationOk = false;
+      // _stagnationTimeExceeded sets this when it returns true; defer means we are not stopping the run for stagnation.
+      this._stoppedAtStagnation = false;
+    }
     if (!inLateFuse && stagnationOk) {
       return false;
     }
@@ -630,7 +649,10 @@ class SearchBudget {
       var stAb =
         !((wideTightAb && snapDiv.tb < count) && !(criticalThinAb && beyondGraceAb)) && this._stagnationTimeExceeded(snapDiv, count);
       if (awaitingFirstWaveAb) stAb = false;
-      if (this._wideMultiTightDeferStagnation(ctx, snapDiv, count, elapsedAb)) stAb = false;
+      if (this._wideMultiTightDeferStagnation(ctx, snapDiv, count, elapsedAb)) {
+        stAb = false;
+        this._stoppedAtStagnation = false;
+      }
       if (!inLateFuseAb && stAb) return true;
     }
     var singleArchive = ctx.singleArchive;
