@@ -34,7 +34,7 @@ test('risk policy: bulk recall allows close-enough accept and deeper phase set',
   assert.strictEqual(cfg.riskPolicy.postLRDeepEnabled, true);
 });
 
-test('risk policy: single theme ultra enables bootstrap when multi-archive', () => {
+test('risk policy: single theme multi-archive uses fast wave then anchor bootstrap (band A)', () => {
   var cfg = buildSearchConfig({
     keys: ['astrology'],
     count: 12,
@@ -43,7 +43,9 @@ test('risk policy: single theme ultra enables bootstrap when multi-archive', () 
     totalArchiveCount: 24,
   });
   assert.strictEqual(cfg.ultraFocus, true);
+  assert.strictEqual(cfg.riskPolicy.discoverFastWaveEnabled, true);
   assert.strictEqual(cfg.riskPolicy.bootstrapEnabled, true);
+  assert.ok(cfg.discoverProfile.poolLiftoffThreshold <= 6);
 });
 
 test('risk policy dry caps map by tier', () => {

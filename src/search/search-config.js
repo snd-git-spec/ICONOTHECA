@@ -1,6 +1,7 @@
 'use strict';
 
 const { buildRiskPolicy } = require('./orchestration/search-policy');
+const { applyDiscoverProfile } = require('./orchestration/discover-profile');
 
 /**
  * Pure tuning: theme count, grid size, which archives are selected, and full catalog size.
@@ -12,6 +13,7 @@ function buildSearchConfig(p) {
   var sourcesToQuery = p.sourcesToQuery;
   var srcRaw = p.srcRaw;
   var totalArchiveCount = p.totalArchiveCount;
+  var continuation = !!p.continuation;
   var N = keys.length;
   var singleArchive = sourcesToQuery.length === 1;
   var perTheme = Math.ceil(count / Math.max(keys.length, 1)) + 4;
@@ -349,12 +351,16 @@ function buildSearchConfig(p) {
     }
   }
   // 3–8 themes × 48 cells: many terms × rounds × all sources for pool depth + diversity.
-  if (fewMultiWide && !microFocus && count >= 48) {
+  if (fewMultiWide && !microFocus && count >= 48 && !continuation) {
     P1_ROUNDS = Math.min(8, Math.max(6, P1_ROUNDS));
     P1_TERMS_PER_ROUND = Math.max(4, Math.min(6, Math.max(P1_TERMS_PER_ROUND, 4)));
   }
   if (fewMultiWide && !microFocus && count >= 24 && count < 48) {
     P1_ROUNDS = Math.min(6, Math.max(P1_ROUNDS, 4));
+  }
+  if (continuation && fewMultiWide && !microFocus && count >= 48) {
+    P1_ROUNDS = Math.min(6, Math.max(P1_ROUNDS, 4));
+    P1_TERMS_PER_ROUND = Math.max(3, Math.min(4, Math.max(P1_TERMS_PER_ROUND, 3)));
   }
   // 3–8 themes, grid < 48: base P1_TERMS_PER_ROUND was 1 (N≤8 branch) — one random term × full source roster → sparse pool + slow first paint (e.g. 4 themes, tens of seconds for first rows).
   if (fewMultiWide && !microFocus && !singleArchive && count < 48) {
@@ -395,10 +401,13 @@ function buildSearchConfig(p) {
   if (sectionQuick && !microFocus && count >= 48) {
     LR_ROUNDS_USE = Math.min(8, Math.max(5, LR_ROUNDS_USE));
   }
-  if (fewMultiWide && !microFocus && count >= 48) {
+  if (fewMultiWide && !microFocus && count >= 48 && !continuation) {
     LR_ROUNDS_USE = Math.min(8, Math.max(6, LR_ROUNDS_USE));
   }
   if (fewMultiWide && !microFocus && count >= 24 && count < 48) {
+    LR_ROUNDS_USE = Math.min(7, Math.max(5, LR_ROUNDS_USE));
+  }
+  if (continuation && fewMultiWide && !microFocus && count >= 48) {
     LR_ROUNDS_USE = Math.min(7, Math.max(5, LR_ROUNDS_USE));
   }
   // 9–22 themes × all archives: previously slashed P1 to 2 rounds (sparse pools, 1–2 APIs). Prefer depth + speed via concurrency.
@@ -478,7 +487,7 @@ function buildSearchConfig(p) {
     // 48-cell single-theme needs time for many P1/LR waves + slow museums / wiki queue (was 60s fuse at ~62s empty APIs).
     // Small single-theme grids should never take ~1 minute.
     // Keep larger grids permissive, but cap small interactive runs much lower.
-    uxSearchWallMs = count >= 48 ? 120000 : (count <= 24 ? 28000 : 42000);
+    uxSearchWallMs = count >= 48 ? 120000 : (count <= 24 ? 56000 : 42000);
     riskProfile = 'ultra_focus_wide';
   } else if (microFocus) {
     // N=2 × all archives: 30s completion fuse was stopping while timedQuery was still ~97% empty
@@ -505,35 +514,43 @@ function buildSearchConfig(p) {
     riskProfile = 'default_multi';
   }
 
-  var riskPolicy = buildRiskPolicy({
-    N: N,
-    count: count,
-    singleArchive: singleArchive,
-    ultraFocus: ultraFocus,
-    microFocus: microFocus,
-    veryFewThemes: veryFewThemes,
-    fewMultiWide: fewMultiWide,
-    sectionQuick: sectionQuick,
-    bulkRecallMode: bulkRecallMode,
-    riskProfile: riskProfile,
-    uxSearchWallMs: uxSearchWallMs,
-    hardCeilingMs: uxSearchWallMs,
-    LATTICE_WAVES: LATTICE_WAVES,
-  });
-
-  return {
-    N, singleArchive, fewThemes, veryFewThemes, microFocus, ultraFocus, sectionQuick, bulkRecallMode,
+  var cfgOut = {
+    N, singleArchive, continuation, fewThemes, veryFewThemes, microFocus, ultraFocus, sectionQuick, bulkRecallMode,
     fewMultiWide, wideMultiTightOrchestration,
     riskProfile,
     hardCeilingMs: uxSearchWallMs,
-    riskPolicy,
-    uxSearchWallMs,
+    uxSearchWallMs: uxSearchWallMs,
     perTheme, perSource, fetchN, fetchN_P1, bucketCapPerSource,
     CONCURRENCY, P1_ROUNDS, P1_TERMS_PER_ROUND, P1_CAP, P1_PASS_CAP,
     LR_ROUNDS, LR_ROUNDS_USE, LR_CAP, WIKI_CAP, wikiCapEffective, wikiTimedQueryCap,
     SRCS_PER_THEME, P2_ENABLED, LATTICE_WAVES, maxTotal,
     skipGlobalUrlDedup: true,
   };
+
+  applyDiscoverProfile(cfgOut, { N: N, count: count, singleArchive: singleArchive, continuation: continuation });
+
+  var riskPolicy = buildRiskPolicy({
+    N: N,
+    count: count,
+    continuation: continuation,
+    singleArchive: singleArchive,
+    ultraFocus: ultraFocus,
+    microFocus: microFocus,
+    fewThemes: fewThemes,
+    veryFewThemes: veryFewThemes,
+    fewMultiWide: fewMultiWide,
+    sectionQuick: sectionQuick,
+    bulkRecallMode: bulkRecallMode,
+    riskProfile: riskProfile,
+    uxSearchWallMs: cfgOut.uxSearchWallMs,
+    hardCeilingMs: cfgOut.hardCeilingMs,
+    LATTICE_WAVES: LATTICE_WAVES,
+    discoverProfile: cfgOut.discoverProfile,
+  });
+
+  cfgOut.riskPolicy = riskPolicy;
+  cfgOut.hardCeilingMs = cfgOut.uxSearchWallMs;
+  return cfgOut;
 }
 
 module.exports = { buildSearchConfig };

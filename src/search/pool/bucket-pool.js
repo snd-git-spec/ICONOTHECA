@@ -19,6 +19,7 @@ const {
   churchOfSatanNoiseReject,
   freemasonryNoiseReject,
   witchcraftNoiseReject,
+  divinationNoiseReject,
   hermeticNoiseReject,
   alchemyNoiseReject,
   surrealismNoiseReject,
@@ -110,6 +111,28 @@ var PACIFIC_MUST_MATCH_THEMES = new Set([
   // Hermeticism: "hermetic" collides with "hermetically sealed" science texts; must enforce MUST_MATCH.
   'hermetic',
 ]);
+
+/** Occult / folk-magic themes: MUST_MATCH even during zero-pool liftoff (Flickr surname collisions). */
+var OCCULT_MUST_MATCH_THEMES = new Set([
+  'divination', 'witchcraft', 'demonology', 'apocalypse', 'ceremonial', 'grimoires',
+  'theosophy', 'kabbalah', 'astrology', 'church_of_satan', 'freemasonry',
+]);
+
+function isOccultMustMatchTheme(themeKey) {
+  return OCCULT_MUST_MATCH_THEMES.has(themeKey);
+}
+
+function occultBypassMustMatchOk(w, themeKey) {
+  var re = getMustMatchRe(themeKey);
+  if (re) {
+    var txt = rowCombinedText(w).toLowerCase();
+    if (!re.test(txt)) return false;
+  }
+  var comb = rowCombinedText(w);
+  if (themeKey === 'witchcraft' && witchcraftNoiseReject(comb)) return false;
+  if (themeKey === 'divination' && divinationNoiseReject(comb)) return false;
+  return true;
+}
 
 function isPacificOceaniaGroupTheme(themeKey) {
   return !!(themeKey && THEMES[themeKey] && String(THEMES[themeKey].group || '') === 'PACIFIC & OCEANIA');
@@ -299,6 +322,9 @@ function passesMultiArchiveRelevance(w, themeKey, term, skipRelevance, bulkRecal
     // Asian cultural themes: enforce noise guard even during cold-start bypass so that
     // a MUST_MATCH match on a broad term (e.g. "india", "japan") doesn't flood the pool
     // with unrelated Met Drawings/Paintings/Prints department results.
+    if (isOccultMustMatchTheme(themeKey)) {
+      if (!occultBypassMustMatchOk(w, themeKey)) return false;
+    }
     if (PACIFIC_MUST_MATCH_THEMES.has(themeKey)) {
       var _asianTxt = rowCombinedText(w);
       if (themeKey === 'mughal' && mughalArtNoiseReject(_asianTxt)) return false;
@@ -381,6 +407,8 @@ function passesMultiArchiveRelevance(w, themeKey, term, skipRelevance, bulkRecal
         if (themeKey === 'surrealism_expanded' && surrealismNoiseReject(combPlain)) break;
         if (themeKey === 'bestiaries' && bestiariesHerbalsNoiseReject(combPlain)) break;
         if (themeKey === 'monsters' && monstersNoiseReject(combPlain)) break;
+        if (themeKey === 'witchcraft' && witchcraftNoiseReject(combPlain)) break;
+        if (themeKey === 'divination' && divinationNoiseReject(combPlain)) break;
         return true;
       }
     }
@@ -440,6 +468,7 @@ class GlobalUrlDedup {
  * @param {Set<string>} opts.historicalThemes
  * @param {function(): { relaxMultiFill: boolean, desperateMode: boolean }} opts.getRelaxFlags
  * @param {Set<string>|null} opts.recentUrlKeys fingerprints from prior client session searches
+ * @param {function(): number|null} [opts.getTotalBuckets] liftoff cap helper
  */
 class BucketPool {
   constructor(opts) {
@@ -456,6 +485,7 @@ class BucketPool {
     this._historicalThemes = opts.historicalThemes;
     this._getRelaxFlags = opts.getRelaxFlags;
     this._recentUrlKeys = opts.recentUrlKeys && opts.recentUrlKeys.size ? opts.recentUrlKeys : null;
+    this._getTotalBuckets = typeof opts.getTotalBuckets === 'function' ? opts.getTotalBuckets : null;
     /** Number of themes in this search (for stricter dedupe when many themes × Commons). */
     this._selectedThemeCount = typeof opts.selectedThemeCount === 'number' ? opts.selectedThemeCount : 1;
 
@@ -578,6 +608,9 @@ class BucketPool {
     if (this._singleArchive) return Infinity;
     var n = Math.max(1, this._count | 0);
     var N = Math.max(1, this._selectedThemeCount | 0);
+    var liftoffTarget = Math.min(24, n);
+    var tb = this._getTotalBuckets ? (this._getTotalBuckets() | 0) : liftoffTarget;
+    if (tb < liftoffTarget) return 2;
     var c = Math.max(4, Math.ceil(n * 0.12));
     if (this._sectionQuick && N >= 9) {
       c = Math.min(c, Math.max(4, Math.ceil(n * 0.09)));
@@ -708,6 +741,10 @@ class BucketPool {
     if (themeKey === 'witchcraft' && witchcraftNoiseReject(comb)) {
       recordBucketEarly('witchcraft', 'witchcraftNoiseReject');
       return 'theme_witchcraft_noiseReject';
+    }
+    if (themeKey === 'divination' && divinationNoiseReject(comb)) {
+      recordBucketEarly('divination', 'divinationNoiseReject');
+      return 'theme_divination_noiseReject';
     }
     if (themeKey === 'hermetic' && hermeticNoiseReject(comb)) {
       recordBucketEarly('hermetic', 'hermeticNoiseReject');
@@ -876,6 +913,8 @@ class BucketPool {
           var _aggKey = 'agg~title::' + (themeKey || '') + '::' + _aggTk;
           var _aggMax = this._sectionQuick && this._selectedThemeCount >= 9 ? 1 : 2;
           if (this._bulkRecallMode) _aggMax = Math.min(_aggMax, 2);
+          var _tbAgg = this._getTotalBuckets ? (this._getTotalBuckets() | 0) : 999;
+          if (_tbAgg < Math.min(24, this._count | 0)) _aggMax = Math.min(_aggMax, 1);
           if ((seen[_aggKey] || 0) >= _aggMax) {
             poolStats.duplicateRejectAggregatorTitle = (poolStats.duplicateRejectAggregatorTitle || 0) + 1;
             this._rejectBump(w, 'duplicate');
@@ -1107,4 +1146,6 @@ module.exports = {
   BucketPool,
   normalizedSeriesWorkTitle,
   normalizeAggregatorTitleKey,
+  passesMultiArchiveRelevance,
+  isOccultMustMatchTheme,
 };

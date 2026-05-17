@@ -66,11 +66,13 @@ function createMakeTask(d) {
       var dryCapWiki = tightDry ? caps.wiki : bulkWideDry ? 3 : caps.wiki;
       var dryCapOther = tightDry ? caps.other : bulkWideDry ? 2 : caps.other;
       var dryCap = (fnName === 'fetchWikimedia' || fnName === 'fetchWikimediaCategory' || fnName === 'fetchMfa') ? dryCapWiki : dryCapOther;
-      // Single-theme: balanced tier allows 4–6 dry waves per fetcher — too slow when 20+ museums never add rows.
+      // Single-theme: balanced tier allows 4–6 dry waves per fetcher. Fast wave uses a single narrow term
+      // so many sources return empty there; with dryCap=2 they were hard-skipped by P1 round 2, leaving only
+      // 2–3 active sources for the entire run. Raised to 6/4 so sources get real attempts across P1 rounds.
       if (singleThemeUltraTight) {
         dryCap = (fnName === 'fetchWikimedia' || fnName === 'fetchWikimediaCategory' || fnName === 'fetchMfa')
-          ? Math.min(dryCap, 3)
-          : Math.min(dryCap, 2);
+          ? Math.min(dryCap, 4)
+          : Math.min(dryCap, 6);
       }
   // Count-critical section-wide runs should deprioritize dry sources via ring ordering, not skip them.
   // Hard skipping after a handful of misses is a direct cause of underfilled grids.

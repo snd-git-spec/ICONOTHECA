@@ -307,6 +307,11 @@ function witchcraftNoiseReject(text) {
   // --- Photography of geographic feature "Witch Seat" (Vale of Neath) ---
   if (/\bwitch seat\b/i.test(t) && /\b(vale|neath|frith|photograph|landscape)\b/i.test(t)) return true;
 
+  // Surname / placename collisions on bare "witch" (Flickr Commons).
+  if (/\bwitcher\b/i.test(t)) return true;
+  if (/\bwitch rocks\b/i.test(t) && !/\b(witch trial|sabbath|folk magic|hexen|sorcery)\b/i.test(t)) return true;
+  if (/\b(astor)\b/i.test(t) && !/\b(witch trial|sabbath|sorcery|hexen|malefic|malleus)\b/i.test(t)) return true;
+
   // --- Children's marionette toy ---
   if (/\bpelham puppets?\b/i.test(t)) return true;
 
@@ -320,6 +325,20 @@ function witchcraftNoiseReject(text) {
   if (/\b(netsuke|okimono)\b/i.test(t)) return true;
   if (/\boccult\b/i.test(t) && !/(witch|sabbath|spell|grimoire|demon|devil|conjur|curse|hex|necromanc|sorcery)/i.test(t)) return true;
 
+  return true;
+}
+
+/**
+ * Divination & Tarot: reject military/fashion/library junk without cartomancy/palmistry signals.
+ * @returns {boolean} true → drop row
+ */
+function divinationNoiseReject(text) {
+  var t = (text || '').toLowerCase();
+  if (/(tarot|palmistry|chiromancy|divination|cartomancy|scrying|crystal ball|fortune.?tell|lenormand|oracle|geomancy|sibyl|soothsayer|augury|omen|prophetic|visconti|minchiate|playing card|tarot card|astrologer|tea leaf reading)/i.test(t))
+    return false;
+  if (/\b(fleet review|destroyer|frigate|submarine|naval parade|warship|jubilee fleet|hr\.?ms\.|hms\s+[a-z]{3,}|onderzeeboot)\b/i.test(t)) return true;
+  if (/^\s*hat\s*$/i.test(String(text || '').trim())) return true;
+  if (/\bhat\b/i.test(t) && !/(tarot|palmistry|motion_tarot|divination|fortune|card|oracle)/i.test(t)) return true;
   return true;
 }
 
@@ -2164,6 +2183,7 @@ module.exports = {
   churchOfSatanNoiseReject,
   freemasonryNoiseReject,
   witchcraftNoiseReject,
+  divinationNoiseReject,
   grimoiresNoiseReject,
   hermeticNoiseReject,
   alchemyNoiseReject,

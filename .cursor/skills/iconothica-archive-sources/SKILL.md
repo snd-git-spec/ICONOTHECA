@@ -1,4 +1,4 @@
----
+ installed ---
 name: iconothica-archive-sources
 description: Adds or fixes Iconothica museum and library archive adapters in src/sources.js—fetch functions, module exports, env vars from .env.example, Te Papa gating, Wikimedia and Smithsonian rate queues. Use when wiring a new source, broken archive, NYPL, Te Papa, Fitzwilliam tokens, rate limits, or empty results from one backend.
 disable-model-invocation: true

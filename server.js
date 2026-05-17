@@ -10,7 +10,8 @@
  *   GET  /api/search/stream    → SSE; `done` includes clientDisconnected (true if client closed before completion)
  *                                Deploy behind nginx: set proxy_read_timeout above the longest search (this server uses requestTimeout=0).
  *   GET  /api/mosaic/next?exclude=fp1,fp2,... → random image; optional URL fingerprints to skip repeats
- *   GET  /api/mosaic/batch?n=40&exclude=... → many random images in one response (parallel server-side)
+ *   GET  /api/mosaic/batch?n=40&exclude=...&fresh=1&slot=0 → many random images (parallel server-side)
+ *   GET  /api/mosaic/stream?n=24&exclude=...&fresh=1&slot=0 → SSE; emits {kind:'work', work} then {kind:'done'}
  *   GET  /api/mosaic/random-term → { themeKey, term, label } from full merged theme pools (browser helpers)
  *   GET  /api/slideshow/next   → same as /api/mosaic/next (legacy alias)
  *   GET  /api/themes           → returns theme catalogue for UI dropdowns
@@ -502,9 +503,24 @@ async function handleMosaicBatch(req, res) {
       }).filter(Boolean).slice(0, 1200);
       if (parts.length) excludeSet = new Set(parts);
     }
+    let slot = parseInt(qs.slot, 10);
+    if (!Number.isFinite(slot)) slot = 0;
+    slot = Math.max(0, Math.min(2, slot));
+    const themeSession =
+      qs.themeSession != null && String(qs.themeSession).trim()
+        ? String(qs.themeSession).trim().slice(0, 128)
+        : '';
+    const themeProgress = {};
     const slideshow = require('./src/slideshow-random');
-    const works = await slideshow.fetchRandomSlideshowWorksBatch({ n, exclude: excludeSet, fresh });
-    return jsonOk(res, { ok: true, works });
+    const works = await slideshow.fetchRandomSlideshowWorksBatch({
+      n,
+      exclude: excludeSet,
+      fresh,
+      slot,
+      themeSession,
+      themeProgressOut: themeProgress,
+    });
+    return jsonOk(res, Object.assign({ ok: true, works }, themeProgress));
   } catch (e) {
     log.error('api_mosaic_batch_fn', { err: String(e && e.message) });
     jsonErr(res, 500, e.message || 'mosaic batch failed');
@@ -521,6 +537,123 @@ function handleMosaicRandomTerm(req, res) {
   } catch (e) {
     log.error('api_mosaic_random_term', { err: String(e && e.message) });
     jsonErr(res, 500, e.message || 'random-term failed');
+  }
+}
+
+/** Plain JSON-safe work row for mosaic SSE (matches lightbox needs). */
+function pickWorkForMosaicStream(w) {
+  if (!w || typeof w !== 'object') return {};
+  return {
+    downloadUrl: w.downloadUrl || w.imageUrl || w.imgUrl || w.url || w.previewUrl || w.representativeImageUrl || w.edmPreview,
+    thumbnailUrl: w.thumbnailUrl || w.thumbnail || w.thumbUrl || w.smallUrl || w.mediumUrl,
+    sourceUrl: w.sourceUrl || w.objectUrl || w.link,
+    source: w.source,
+    title: w.title == null ? '' : String(w.title).slice(0, 2000),
+    artist: w.artist == null ? '' : String(w.artist).slice(0, 800),
+    date: w.date == null ? '' : String(w.date),
+    description: w.description == null ? '' : String(w.description).slice(0, 480),
+    _themeLabel: w._themeLabel,
+    _theme: w._theme,
+    _slideshowTerm: w._slideshowTerm,
+    _slideshowFetcher: w._slideshowFetcher,
+  };
+}
+
+async function handleMosaicStream(req, res) {
+  if (req.method !== 'GET') return jsonErr(res, 405, 'method not allowed');
+  if (req.socket && typeof req.socket.setTimeout === 'function') req.socket.setTimeout(0);
+  if (typeof req.setTimeout === 'function') req.setTimeout(0);
+
+  const parsed = urlMod.parse(req.url, true);
+  const qs = parsed.query || {};
+  let n = parseInt(qs.n, 10);
+  if (!Number.isFinite(n) || n < 1) n = 24;
+  if (n > 64) n = 64;
+  const fresh = qs.fresh === '1' || qs.fresh === 'true';
+  let slot = parseInt(qs.slot, 10);
+  if (!Number.isFinite(slot)) slot = 0;
+  slot = Math.max(0, Math.min(2, slot));
+  const excludeSet = parseExcludeFingerprints(qs);
+  const themeSession =
+    qs.themeSession != null && String(qs.themeSession).trim()
+      ? String(qs.themeSession).trim().slice(0, 128)
+      : '';
+  const themeProgress = {};
+
+  cors(res);
+  res.writeHead(200, {
+    'Content-Type':    'text/event-stream; charset=utf-8',
+    'Cache-Control':   'no-cache',
+    'Connection':      'keep-alive',
+    'X-Accel-Buffering':'no',
+  });
+  if (typeof res.flushHeaders === 'function') res.flushHeaders();
+  res.write('retry: 15000\n\n');
+  if (req.socket && typeof req.socket.setNoDelay === 'function') {
+    req.socket.setNoDelay(true);
+  }
+
+  let closed = false;
+  req.on('close', () => { closed = true; });
+
+  const heartbeat = setInterval(() => { if (!closed) res.write(':ping\n\n'); }, 5000);
+
+  function sseData(obj) {
+    if (closed) return false;
+    try {
+      const line = JSON.stringify(obj);
+      res.write('data: ' + line + '\n\n');
+      if (typeof res.flush === 'function') res.flush();
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  const sapi = require('./src/sources');
+  const sentFp = new Set();
+  function emitWork(w) {
+    if (!w || closed) return;
+    const a = sapi.imageUrlFingerprint(w.downloadUrl || '');
+    const b = sapi.imageUrlFingerprint(w.thumbnailUrl || '');
+    const key = a || b || '';
+    if (key && sentFp.has(key)) return;
+    if (key) sentFp.add(key);
+    sseData({ kind: 'work', work: pickWorkForMosaicStream(w) });
+  }
+
+  try {
+    sseData({ kind: 'progress', phase: 'mosaic' });
+    const slideshow = require('./src/slideshow-random');
+    const works = await slideshow.fetchRandomSlideshowWorksBatch({
+      n,
+      exclude: excludeSet,
+      fresh,
+      slot,
+      themeSession,
+      themeProgressOut: themeProgress,
+      onStreamWork: emitWork,
+    });
+    let wi;
+    for (wi = 0; wi < works.length; wi++) {
+      emitWork(works[wi]);
+    }
+    const dist = {};
+    for (wi = 0; wi < works.length; wi++) {
+      const df = works[wi]._slideshowFetcher || '?';
+      dist[df] = (dist[df] || 0) + 1;
+    }
+    clearInterval(heartbeat);
+    sseData(Object.assign(
+      { kind: 'done', count: works.length, distinctSources: Object.keys(dist).length, sourceCounts: dist, clientDisconnected: closed },
+      themeProgress
+    ));
+    res.end();
+  } catch (e) {
+    clearInterval(heartbeat);
+    log.error('mosaic_stream_error', { err: String(e && e.message) });
+    sseData({ kind: 'error', message: e.message || 'mosaic stream failed' });
+    res.end();
   }
 }
 
@@ -722,6 +855,7 @@ async function handleSearchStream(req, res) {
     sseData({ kind: 'tick', elapsedMs: 0, note: 'search in progress' });
     const { doSearch } = getSearch();
     const recentUrlKeys = parseExcludeFingerprints(qs);
+    const continuation = qs.continuation === '1' || qs.continuation === 'true' || recentUrlKeys.size >= 8;
     const result = await doSearch({
       themes,
       count,
@@ -730,6 +864,7 @@ async function handleSearchStream(req, res) {
       onPartial,
       traceApi,
       recentUrlKeys,
+      continuation,
       searchSeq: qs.seq,
       signal: reqAbort.signal,
     });
@@ -778,6 +913,11 @@ const server = http.createServer({ maxHeaderSize: 262144 }, (req, res) => {
   });
   if (pathname === '/api/mosaic/random-term') {
     return handleMosaicRandomTerm(req, res);
+  }
+  if (pathname === '/api/mosaic/stream') {
+    return handleMosaicStream(req, res).catch((e) => {
+      log.error('api_mosaic_stream_route', { err: String(e && e.message) });
+    });
   }
   if (pathname === '/api/mosaic/batch') {
     return handleMosaicBatch(req, res).catch((e) => {

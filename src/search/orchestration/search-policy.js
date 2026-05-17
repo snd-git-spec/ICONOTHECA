@@ -32,7 +32,17 @@ function buildRiskPolicy(cfg) {
     closeEnoughRatio: closeEnoughRatio,
     stragglerThemeCap: stragglerThemeCap,
     p2TailMs: cfg.sectionQuick ? 36000 : (cfg.singleArchive ? 16000 : 70000),
-    bootstrapEnabled: !cfg.singleArchive && (cfg.bulkRecallMode || cfg.sectionQuick || cfg.fewMultiWide || cfg.ultraFocus),
+    discoverFastWaveEnabled: !cfg.continuation && !cfg.singleArchive && cfg.N >= 1,
+    bootstrapEnabled:
+      cfg.discoverProfile && cfg.discoverProfile.bootstrapEnabledOverride != null
+        ? cfg.discoverProfile.bootstrapEnabledOverride
+        : !cfg.continuation &&
+          !cfg.singleArchive &&
+          (cfg.bulkRecallMode ||
+            cfg.sectionQuick ||
+            cfg.fewMultiWide ||
+            (cfg.ultraFocus && cfg.N >= 1) ||
+            (cfg.fewThemes && cfg.N >= 2)),
     latticeEnabled: !!cfg.LATTICE_WAVES,
     preP1VocabEnabled: !!(cfg.bulkRecallMode && !cfg.singleArchive && cfg.N <= 14),
     labelSweepEnabled: !(cfg.bulkRecallMode && !cfg.singleArchive && cfg.N > 14),

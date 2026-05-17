@@ -44,9 +44,12 @@ async function runBulkMandatoryBootstrapPass(ctx) {
 
   if (singleArchive || stopEarly) return false;
   var fewMultiWide = !singleArchive && N >= 3 && N <= 8;
+  var fewThemesBootstrap = !singleArchive && ctx.fewThemes && N >= 2 && N <= 8;
   /** One theme × all archives: seed with systematic terms before P1 — otherwise niche rand picks strand pool=0. */
   var ultraSingleAllArchives = !singleArchive && N === 1;
-  if (!bulkRecallMode && !sectionQuick && !fewMultiWide && !ultraSingleAllArchives) return false;
+  if (!bulkRecallMode && !sectionQuick && !fewMultiWide && !ultraSingleAllArchives && !fewThemesBootstrap) {
+    return false;
+  }
   if (gridAssemblyFull()) return false;
   if (Date.now() >= wallBudget.allowWorkAbsoluteEnd) return false;
   reshuffleRotSources();
@@ -54,8 +57,9 @@ async function runBulkMandatoryBootstrapPass(ctx) {
   var maxLenB = sourcesToQuery.length;
   var bootKeyOrder = keys.slice();
   shuffle(bootKeyOrder);
-  // SectionQuick/fewMultiWide: anchors first, **interleaved per theme** (see anchor loop below).
-  if (sectionQuick || fewMultiWide) {
+  // SectionQuick / fewMultiWide / 2–8 themes: anchors first, **interleaved per theme** (see anchor loop below).
+  var anchorTaskCount = 0;
+  if (sectionQuick || fewMultiWide || fewThemesBootstrap || ultraSingleAllArchives) {
     var anchorByName = Object.create(null);
     for (var ax = 0; ax < sourcesToQuery.length; ax++) {
       var sfx = sourcesToQuery[ax];
@@ -81,6 +85,7 @@ async function runBulkMandatoryBootstrapPass(ctx) {
         bootTasks.push(makeTask(aFn, aKey, qA, P1_PASS_CAP, true, fetchN_P1, true));
       }
     }
+    anchorTaskCount = bootTasks.length;
     var perThemeBootstrap = countBootstrapPerTheme(N);
     for (var kb = 0; kb < bootKeyOrder.length; kb++) {
       var key = bootKeyOrder[kb];
@@ -128,16 +133,38 @@ async function runBulkMandatoryBootstrapPass(ctx) {
     countTarget > 0 &&
     typeof ctx.totalBuckets === 'function' &&
     ctx.totalBuckets() < countTarget;
-  var bootWideStream = sectionQuick || fewMultiWide;
+  var bootWideStream = sectionQuick || fewMultiWide || fewThemesBootstrap || ultraSingleAllArchives;
   /** Stop spawning more bootstrap HTTP once the raw pool is deep enough — Pass1 continues the run. */
   function shouldStopBootstrap() {
     if (shouldAbortTasks()) return true;
-    if (!bootWideStream || !wideBoot) return false;
     if (typeof ctx.totalBuckets !== 'function') return false;
     var tb = ctx.totalBuckets();
+    if (ctx.discoverProfile && ctx.discoverProfile.skipBootstrapIfPoolAtLiftoff) {
+      var liftoff = ctx.discoverProfile.poolLiftoffThreshold || 12;
+      if (tb >= liftoff) return true;
+    }
+    if (!bootWideStream || !wideBoot) return false;
     var ct = typeof countTarget === 'number' && countTarget > 0 ? countTarget : 24;
     var enough = Math.min(280, Math.max(96, ct * 4));
     if (tb >= enough) return true;
+    return false;
+  }
+  // Single-theme × all archives: run anchor tasks (Flickr/Europeana/Met/Wiki/DPLA) unconditionally
+  // so they always get a systematic term query before the liftoff-gated perThemeBootstrap runs.
+  // Without this split, fast-wave adding 4+ rows caused liftoff=6 to fire after 2 anchor tasks,
+  // leaving the remaining 3 anchors + all per-theme sources without any bootstrap query.
+  if (ultraSingleAllArchives && anchorTaskCount > 0) {
+    var anchorSlice = bootTasks.slice(0, anchorTaskCount);
+    var perThemeSlice = bootTasks.slice(anchorTaskCount);
+    var ultraConc = Math.min(14, Math.max(10, CONCURRENCY));
+    if (anchorSlice.length && (allowMoreApiWork() || !peekAssemblyState().sat || poolStillShortOfGrid)) {
+      await withConcurrency(anchorSlice, ultraConc, shouldAbortTasks);
+      if (emitPartialMaybeShortcutSearch()) return true;
+    }
+    if (perThemeSlice.length && (allowMoreApiWork() || !peekAssemblyState().sat || poolStillShortOfGrid)) {
+      await withConcurrency(perThemeSlice, ultraConc, shouldStopBootstrap);
+      if (emitPartialMaybeShortcutSearch()) return true;
+    }
     return false;
   }
   if (bootTasks.length > bChunk && !bootWideStream) {

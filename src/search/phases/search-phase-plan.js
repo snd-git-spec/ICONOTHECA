@@ -1,6 +1,8 @@
 'use strict';
 
+const { runDiscoverFastWave } = require('./discover-fast-wave');
 const { runBulkMandatoryBootstrapPass } = require('./bootstrap');
+const { poolAtOrAboveLiftoff } = require('../orchestration/discover-profile');
 const { runLatticeWaves } = require('./lattice');
 const { runBulkVocabFileSweep } = require('./vocab-sweep');
 const { runBulkLabelCoverageSweep } = require('./label-sweep');
@@ -9,7 +11,17 @@ const { runPass2Section } = require('./pass2');
 const { runLastResortRounds } = require('./last-resort');
 
 async function runSeedPhase(ctx) {
-  if (ctx.phasePlan.bootstrapEnabled && !ctx.stopEarly) {
+  if (!ctx.continuation && ctx.phasePlan.discoverFastWaveEnabled && !ctx.stopEarly) {
+    if (await runDiscoverFastWave(ctx)) return true;
+    // Fast wave uses one narrow systematic term per source; empty returns should not count against
+    // sources in P1 where fresh terms are used. Reset dry-add counters so P1 starts clean.
+    if (typeof ctx.resetFetcherDryAdds === 'function') ctx.resetFetcherDryAdds();
+  }
+  var runBootstrap = !ctx.continuation && ctx.phasePlan.bootstrapEnabled && !ctx.stopEarly;
+  if (runBootstrap && ctx.discoverProfile && ctx.discoverProfile.skipBootstrapIfPoolAtLiftoff && poolAtOrAboveLiftoff(ctx)) {
+    runBootstrap = false;
+  }
+  if (runBootstrap) {
     if (await runBulkMandatoryBootstrapPass(ctx)) return true;
   }
   if (ctx.phasePlan.latticeEnabled) {

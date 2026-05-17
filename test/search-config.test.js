@@ -16,14 +16,18 @@ describe('buildSearchConfig', () => {
     assert.strictEqual(cfg.N, 1);
     assert.strictEqual(cfg.ultraFocus, true);
     assert.strictEqual(cfg.singleArchive, false);
-    assert.ok(cfg.P1_TERMS_PER_ROUND >= 2 && cfg.P1_TERMS_PER_ROUND <= 4, 'single-theme all-archives: shallow wide P1');
-    assert.ok(cfg.P1_ROUNDS >= 2 && cfg.P1_ROUNDS <= 3, 'single-theme all-archives: minimal P1 rounds');
+    assert.ok(cfg.P1_TERMS_PER_ROUND >= 4 && cfg.P1_TERMS_PER_ROUND <= 6, 'single-theme all-archives: band A G1 P1 depth');
+    assert.ok(cfg.P1_ROUNDS >= 3 && cfg.P1_ROUNDS <= 5, 'single-theme all-archives: band A G1 P1 rounds');
+    assert.ok(cfg.fetchN_P1 >= 150, 'band A: fetchN_P1 not clamped to 96 by N=2 else-branch');
     assert.ok(cfg.LR_ROUNDS_USE >= 3 && cfg.LR_ROUNDS_USE <= 5, 'single-theme all-archives: capped LR waves');
     assert.ok(cfg.CONCURRENCY >= 50 && cfg.CONCURRENCY <= 80, 'single-theme all-archives: high concurrency');
     assert.ok(cfg.wikiTimedQueryCap >= 48000 && cfg.wikiTimedQueryCap <= 95000, '1–2 themes × all archives: wiki cap allows queue drain');
-    assert.strictEqual(cfg.uxSearchWallMs, 28000, 'ultraFocus multi-archive count≤24: short interactive UX wall');
+    assert.ok(cfg.uxSearchWallMs >= 52000, 'ultraFocus multi-archive count≤24: band A G1 wall');
     assert.strictEqual(cfg.riskProfile, 'ultra_focus_wide');
-    assert.strictEqual(cfg.hardCeilingMs, 28000);
+    assert.strictEqual(cfg.hardCeilingMs, cfg.uxSearchWallMs);
+    assert.strictEqual(cfg.discoverProfile.themeBand, 'A');
+    assert.strictEqual(cfg.riskPolicy.bootstrapEnabled, true, 'band A: fast wave then anchor bootstrap when pool short');
+    assert.ok(cfg.discoverProfile.poolLiftoffThreshold <= 6);
   });
 
   it('N=1 count=48 all archives: deep P1 + long wall — not 2×3 term starvation (debug 19)', () => {
@@ -56,7 +60,7 @@ describe('buildSearchConfig', () => {
     });
     assert.strictEqual(cfg.ultraFocus, true);
     assert.ok(cfg.maxTotal <= 200, 'small single-theme grid must not chase count×120 maxTotal');
-    assert.ok(cfg.LR_ROUNDS_USE <= 3);
+    assert.ok(cfg.LR_ROUNDS_USE <= 5);
   });
 
   it('N=1 single archive: singleArchive and ultraFocus', () => {

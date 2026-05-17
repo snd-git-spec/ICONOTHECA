@@ -49,7 +49,7 @@ function timedQuery(fn, args, capMs) {
 }
 
 // ── doSearch ──────────────────────────────────────────────────────────────────
-async function doSearch({ themes: keys, count, source: src, onProgress, onPartial, onGridReady, traceApi: traceApiOpt, recentUrlKeys: recentUrlKeysOpt, searchSeq: searchSeqOpt, signal: externalSignal }) {
+async function doSearch({ themes: keys, count, source: src, onProgress, onPartial, onGridReady, traceApi: traceApiOpt, recentUrlKeys: recentUrlKeysOpt, searchSeq: searchSeqOpt, signal: externalSignal, continuation: continuationOpt }) {
   var sampler = new TermSampler({ shuffle: shuffle, keys: keys });
   sampler.reset();
   count = Math.max(1, Math.min(888, parseInt(count, 10) || 24));
@@ -73,6 +73,7 @@ async function doSearch({ themes: keys, count, source: src, onProgress, onPartia
   } else if (Array.isArray(recentUrlKeysOpt) && recentUrlKeysOpt.length) {
     recentUrlSet = new Set(recentUrlKeysOpt.filter(Boolean));
   }
+  var continuation = !!continuationOpt || !!(recentUrlSet && recentUrlSet.size >= 8);
 
   /** Per (themeKey, term, fetcher) outcomes for tuning term lists — in-memory for this search only. */
   var termQueryStats = Object.create(null);
@@ -539,6 +540,7 @@ async function doSearch({ themes: keys, count, source: src, onProgress, onPartia
     sourcesToQuery: sourcesToQuery,
     srcRaw: srcRaw,
     totalArchiveCount: ALL_SOURCES.length,
+    continuation: continuation,
   });
   var fewThemes = cfg.fewThemes;
   var sectionQuick = cfg.sectionQuick;
@@ -546,6 +548,7 @@ async function doSearch({ themes: keys, count, source: src, onProgress, onPartia
   var wideMultiTightOrchestration = cfg.wideMultiTightOrchestration;
   var riskProfile = cfg.riskProfile;
   var riskPolicy = cfg.riskPolicy;
+  var discoverProfile = cfg.discoverProfile;
   var phasePlan = riskPolicy;
   var veryFewThemes = cfg.veryFewThemes;
   var microFocus = cfg.microFocus;
@@ -585,7 +588,7 @@ async function doSearch({ themes: keys, count, source: src, onProgress, onPartia
   }
   if (!singleArchive && microFocus && !bulkRecallMode) {
     // Large single-theme grids: search-config sets deep P1/LR — do not crush back to 2×3 (debug 19: fuse at 2 rows).
-    if (ultraFocus) {
+    if (ultraFocus && !(discoverProfile && discoverProfile.suppressIndexUltraFocusClamp)) {
       if (count < 48) {
         P1_ROUNDS = Math.min(2, P1_ROUNDS);
         P1_TERMS_PER_ROUND = Math.min(count <= 12 ? 2 : 3, P1_TERMS_PER_ROUND);
@@ -605,7 +608,9 @@ async function doSearch({ themes: keys, count, source: src, onProgress, onPartia
         P1_CAP = Math.max(P1_CAP, 12000);
         LR_CAP = Math.max(LR_CAP, 12000);
       }
-    } else {
+    } else if (!ultraFocus) {
+      // N=2 (microFocus but not ultraFocus): moderate clamp to keep wall time reasonable.
+      // ultraFocus + suppressIndexUltraFocusClamp: search-config + applyDiscoverProfile own all values.
       P1_ROUNDS = Math.min(P1_ROUNDS, 6);
       P1_TERMS_PER_ROUND = Math.min(P1_TERMS_PER_ROUND, 5);
       LR_ROUNDS_USE = Math.min(LR_ROUNDS_USE, 5);
@@ -830,6 +835,11 @@ async function doSearch({ themes: keys, count, source: src, onProgress, onPartia
     if (fewMultiWide && gridAssemblyFull()) {
       if (!allSourcesHaveHadAttempt()) return false;
       return currentAssemblyDistinctSources() >= 2;
+    }
+    if (ultraFocus && N === 1) {
+      var minUltraPool = Math.min(8, Math.max(4, Math.ceil(count * 0.35)));
+      if (totalBuckets() < minUltraPool) return false;
+      if (Date.now() < wallBudget.uxHardEnd - 15000) return false;
     }
     return allSourcesHaveHadAttempt();
   }
@@ -1073,7 +1083,8 @@ async function doSearch({ themes: keys, count, source: src, onProgress, onPartia
     'medieval','byzantine','jewish','kabbalah','chivalric','funerary','prehistoric'
   ]);
 
-  var pool = new BucketPool({
+  var pool;
+  pool = new BucketPool({
     singleArchive: singleArchive,
     primaryFetcher: primaryFetcher,
     perThemeBulkPoolDedup: perThemeBulkPoolDedup,
@@ -1087,6 +1098,7 @@ async function doSearch({ themes: keys, count, source: src, onProgress, onPartia
     bulkRecallMode: bulkRecallMode,
     historicalThemes: HISTORICAL_THEMES,
     recentUrlKeys: recentUrlSet,
+    getTotalBuckets: function() { return pool ? pool.totalBuckets() : 0; },
     getRelaxFlags: function() {
       var tb = typeof totalBuckets === 'function' ? totalBuckets() : 0;
       // Multi-archive cold start: P1 uses skipRelevance; token/glossary bridges often miss museum metadata →
@@ -1118,7 +1130,7 @@ async function doSearch({ themes: keys, count, source: src, onProgress, onPartia
   /** How many bites to push synchronously per flushStreamPartials call (avoid 100+ setImmediate rounds for deep pools). */
   var STREAM_PARTIAL_SYNC_ROUNDS = 32;
   /** Debounce SSE partial flushes so concurrent bucketAdds can batch into larger chunks. */
-  var PARTIAL_FLUSH_DEBOUNCE_MS = 40;
+  var PARTIAL_FLUSH_DEBOUNCE_MS = 16;
   var partialFlushTimer = null;
   function flushPartialStreamNow() {
     if (partialFlushTimer != null) {
@@ -1210,7 +1222,11 @@ async function doSearch({ themes: keys, count, source: src, onProgress, onPartia
     if (pool.totalBuckets() > before) {
       streamRowsInOrder.push(w);
       // SSE only — debounced bites so concurrent adds batch before onPartial.
-      schedulePartialFlush();
+      if (pool.totalBuckets() <= 3) {
+        flushPartialStreamNow();
+      } else {
+        schedulePartialFlush();
+      }
       if (fetcherFn && fetcherFn.name) {
         fetcherContributed[fetcherFn.name] = true;
       }
@@ -1409,7 +1425,8 @@ async function doSearch({ themes: keys, count, source: src, onProgress, onPartia
           N === 1 &&
           elapsed < 9000 &&
           totalBuckets() < Math.max(28, Math.ceil(count * 0.38));
-        if (ultraFocus && N === 1 && elapsed > 5000 && totalBuckets() < Math.max(16, Math.ceil(count * 0.2))) {
+        var ultraDiversityFloor = Math.min(8, Math.max(4, Math.ceil(count * 0.35)));
+        if (ultraFocus && N === 1 && elapsed > 12000 && totalBuckets() < ultraDiversityFloor) {
           ultraDeferDiversity = false;
         }
         // Section runs (e.g. 16–28 themes): diversity-first can starve the pool early by fanning out to
@@ -1431,7 +1448,8 @@ async function doSearch({ themes: keys, count, source: src, onProgress, onPartia
     // Ultra single-theme: same as below but microFocus used to skip this block — every wave fanned out to ~28 APIs.
     if (!singleArchive && ultraFocus && N === 1 && !relaxMultiFill && !desperateMode && !wallBudget.lateSaturationPhase) {
       var poolU = totalBuckets();
-      if (elapsed < 55000 && poolU < Math.max(120, Math.ceil(count * 1.35))) {
+      var ultraStageMinPool = Math.min(8, Math.max(4, Math.ceil(count * 0.35)));
+      if (elapsed < 55000 && poolU < Math.max(120, Math.ceil(count * 1.35)) && (poolU >= ultraStageMinPool || elapsed >= 12000)) {
         var limitU = 20;
         var keepU = Object.create(null);
         for (var ui = 0; ui < FAST_SOURCE_ORDER.length && Object.keys(keepU).length < limitU; ui++) {
@@ -1708,6 +1726,7 @@ async function doSearch({ themes: keys, count, source: src, onProgress, onPartia
     uxSearchWallMs: cfg.uxSearchWallMs,
     hardCeilingMs: cfg.hardCeilingMs,
     phasePlan: {
+      discoverFastWaveEnabled: !!phasePlan.discoverFastWaveEnabled,
       bootstrapEnabled: !!phasePlan.bootstrapEnabled,
       latticeEnabled: !!phasePlan.latticeEnabled,
       preP1VocabEnabled: !!phasePlan.preP1VocabEnabled,
@@ -2245,6 +2264,8 @@ async function doSearch({ themes: keys, count, source: src, onProgress, onPartia
     microFocus: microFocus,
     fewThemes: fewThemes,
     fewMultiWide: !!fewMultiWide,
+    continuation: continuation,
+    discoverProfile: discoverProfile,
     multiWideChunk: multiWideChunk,
     chunkSzMicroMulti: chunkSzMicroMulti,
     P1_CAP: P1_CAP,
@@ -2260,8 +2281,17 @@ async function doSearch({ themes: keys, count, source: src, onProgress, onPartia
     searchHardOverBudget: searchHardOverBudget,
     extendHardBudgetOnce: extendHardBudgetOnce,
     totalBuckets: totalBuckets,
+    distinctSourcesInBuckets: function() {
+      return assembler.distinctSourcesInBuckets();
+    },
     assembledShortOfCount: assembledShortOfCount,
     THEMES: THEMES,
+    resetFetcherDryAdds: function() {
+      var ks = Object.keys(fetcherConsecutiveDryAdds);
+      for (var _ri = 0; _ri < ks.length; _ri++) fetcherConsecutiveDryAdds[ks[_ri]] = 0;
+      var tks = Object.keys(fetcherThemeDryAdds);
+      for (var _rti = 0; _rti < tks.length; _rti++) fetcherThemeDryAdds[tks[_rti]] = 0;
+    },
   });
 
   async function runMandatoryStragglersIfNeeded() {

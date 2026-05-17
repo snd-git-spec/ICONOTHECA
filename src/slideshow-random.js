@@ -121,22 +121,42 @@ var MOSAIC_WAVE_MUSEUMS = [
 var _mosaicMuseumRingIdx = 0;
 
 /**
- * Return `n` distinct museums advancing the shared ring.  When the ring
- * completes a full revolution it is re-shuffled (keeps the broad ordering
- * constraint while varying the exact rotation each pass).
+ * Return `n` museums — copy ring, sort by ascending global hit count (underrepresented first),
+ * then rotate by shared index so parallel batch requests still land on different slices.
  */
-function pickMuseumRingSlice(n) {
-  var ring = MOSAIC_WAVE_MUSEUMS;
+function pickMuseumRingSlice(n, maxBookHeavy) {
+  if (maxBookHeavy == null) maxBookHeavy = 2;
+  var ring = MOSAIC_WAVE_MUSEUMS.slice();
+  ring.sort(function(a, b) {
+    var na = a && a.name ? a.name : '';
+    var nb = b && b.name ? b.name : '';
+    var ca = _mosaicFetcherCounts[na] || 0;
+    var cb = _mosaicFetcherCounts[nb] || 0;
+    if (ca !== cb) return ca - cb;
+    return randBelow(3) - 1;
+  });
   var len = ring.length;
   var result = [];
-  for (var i = 0; i < n; i++) {
-    var idx = _mosaicMuseumRingIdx % len;
-    _mosaicMuseumRingIdx++;
-    // Full reshuffle on each complete revolution so order varies across sessions.
-    if (_mosaicMuseumRingIdx % len === 0) {
-      mosaicShuffle(ring);
-    }
-    result.push(ring[idx]);
+  var bookHeavyCount = 0;
+  var rot = randBelow(Math.max(1, len));
+  var scan = 0;
+  var maxScan = Math.max(n * 4, len * 2);
+  while (result.length < n && scan < maxScan) {
+    var idx = (rot + _mosaicMuseumRingIdx + scan) % len;
+    scan++;
+    var fn = ring[idx];
+    var nm = fn && fn.name ? fn.name : '';
+    if (mosaicFetcherIsBookHeavy(nm) && bookHeavyCount >= maxBookHeavy) continue;
+    if (mosaicFetcherIsBookHeavy(nm)) bookHeavyCount++;
+    result.push(fn);
+  }
+  for (; result.length < n; scan++) {
+    var idx2 = (rot + _mosaicMuseumRingIdx + scan) % len;
+    result.push(ring[idx2]);
+  }
+  _mosaicMuseumRingIdx += n;
+  if (_mosaicMuseumRingIdx % len === 0) {
+    mosaicShuffle(MOSAIC_WAVE_MUSEUMS);
   }
   return result;
 }
@@ -172,7 +192,187 @@ function workMatchesExclude(w, excludeSet) {
 var MOSAIC_SERVER_RECENT_FP = [];
 var MOSAIC_SERVER_RECENT_MAX = 220;
 
-function mergeBatchExcludeWithServerRecent(clientSet) {
+/** Warm pool of annotated works — drained first on batch requests for sub-ms first tiles. */
+var MOSAIC_WARM_POOL = [];
+var MOSAIC_WARM_MAX = 140;
+var MOSAIC_WARM_REFILLING = false;
+/** In-flight coalesce: same (fetcher, term) within TTL shares one promise. */
+var MOSAIC_INFLIGHT = Object.create(null);
+
+function mosaicInflightKey(fn, term) {
+  var nm = fn && fn.name ? fn.name : 'fn';
+  return nm + '|' + String(term || '').slice(0, 160);
+}
+
+function getOrRunMosaicInflight(key, factory) {
+  var existing = MOSAIC_INFLIGHT[key];
+  if (existing) return existing;
+  var p = factory().finally(function() {
+    setTimeout(function() {
+      if (MOSAIC_INFLIGHT[key] === p) delete MOSAIC_INFLIGHT[key];
+    }, 14000);
+  });
+  MOSAIC_INFLIGHT[key] = p;
+  return p;
+}
+
+function mosaicThemeAnchorToken(themeKey) {
+  var raw = String(themeKey || '').replace(/_/g, ' ').trim();
+  if (!raw) return 'art';
+  return raw.split(/\s+/)[0];
+}
+
+function themeKeyLooksManuscriptHeavy(themeKey) {
+  return /(manuscript|codex|haggadah|psalter|breviary|scroll|grimoire|parchment|vellum|inscription|palimpsest|missal|antiphonary|folio|book_of_hours)/i.test(
+    String(themeKey || '')
+  );
+}
+
+function mosaicVisualTermsFromPool(pool) {
+  if (!pool || !pool.length) return [];
+  var vis = [];
+  var i;
+  for (i = 0; i < pool.length; i++) {
+    if (!mosaicTermLooksDocumentary(pool[i])) vis.push(pool[i]);
+  }
+  return vis;
+}
+
+function poolDistinctFetcherCount(pl) {
+  if (!pl || !pl.length) return 0;
+  var seen = Object.create(null);
+  var i;
+  var f;
+  for (i = 0; i < pl.length; i++) {
+    f = pl[i]._slideshowFetcher || '?';
+    seen[f] = true;
+  }
+  return Object.keys(seen).length;
+}
+
+function mosaicWarmDrain(want, excludeSet, seenFp, outWorks) {
+  mosaicShuffle(MOSAIC_WARM_POOL);
+  var i;
+  var w;
+  var a;
+  var b;
+  for (i = MOSAIC_WARM_POOL.length - 1; i >= 0 && outWorks.length < want; i--) {
+    w = MOSAIC_WARM_POOL[i];
+    if (workMatchesExclude(w, excludeSet)) continue;
+    a = s.imageUrlFingerprint(w.downloadUrl || '');
+    b = s.imageUrlFingerprint(w.thumbnailUrl || '');
+    if ((a && seenFp[a]) || (b && seenFp[b])) continue;
+    if (!rowHasImage(w)) continue;
+    MOSAIC_WARM_POOL.splice(i, 1);
+    if (a) seenFp[a] = true;
+    if (b && b !== a) seenFp[b] = true;
+    outWorks.push(w);
+  }
+}
+
+var MOSAIC_BOOK_HEAVY_FETCHERS = {
+  fetchBHL: true,
+  fetchHeidelberg: true,
+  fetchPolona: true,
+  fetchBodleian: true,
+  fetchInternetArchive: true,
+};
+
+function mosaicFetcherIsBookHeavy(fetcherName) {
+  return !!(fetcherName && MOSAIC_BOOK_HEAVY_FETCHERS[fetcherName]);
+}
+
+var MOSAIC_DOCUMENTARY_TERM_RE =
+  /(manuscript|folio|codex|parchment|vellum|palimpsest|missal|breviary|psalter|haggadah|notarial|ledger|antiphonary|book of hours|illuminated manuscript|inscription|calligraphy|scribal|handwriting|grimoire|scroll|text page|medieval text|codicolog|charter|diploma)/i;
+
+var MOSAIC_TEXT_PAGE_TITLE_RE =
+  /(manuscript folio|manuscript page|illuminated manuscript|parchment|vellum|palimpsest|codex|missal|breviary|psalter|haggadah|notarial|ledger|account book|folio [0-9]{1,4}|f\. ?[0-9]{1,4}[rv]?|leaf [0-9]{1,4}|verso|recto|antiphonary|gradual \(manuscript|book of hours|calligraphy|handwriting|scribal|text page|writing sample|charter|diploma|grimoire|scroll fragment)/i;
+
+function mosaicTermLooksDocumentary(term) {
+  return MOSAIC_DOCUMENTARY_TERM_RE.test(String(term || ''));
+}
+
+function mosaicRowLikelyTextPage(w) {
+  if (!w) return false;
+  var blob = ((w.title || '') + ' ' + (w.description || '')).toLowerCase();
+  return MOSAIC_TEXT_PAGE_TITLE_RE.test(blob);
+}
+
+/** ~80% skip when pool is healthy; ~95% on fresh Clear batches (always). */
+function mosaicShouldSkipTextPageRow(w, poolLen, want, strictFresh) {
+  if (!mosaicRowLikelyTextPage(w)) return false;
+  if (strictFresh) return randBelow(20) > 0;
+  if (poolLen < Math.max(1, Math.floor(want / 2))) return false;
+  return randBelow(10) < 8;
+}
+
+function mosaicSurplusToWarmPool(pool, seenFp, maxPush, skipBookHeavy) {
+  var pushed = 0;
+  var i;
+  var w;
+  var a;
+  var b;
+  var fnm;
+  for (i = 0; i < pool.length && MOSAIC_WARM_POOL.length < MOSAIC_WARM_MAX && pushed < maxPush; i++) {
+    w = pool[i];
+    if (skipBookHeavy) {
+      fnm = w._slideshowFetcher || '';
+      if (mosaicFetcherIsBookHeavy(fnm) || mosaicRowLikelyTextPage(w)) continue;
+    }
+    a = s.imageUrlFingerprint(w.downloadUrl || '');
+    b = s.imageUrlFingerprint(w.thumbnailUrl || '');
+    if ((a && seenFp[a]) || (b && seenFp[b])) continue;
+    if (!rowHasImage(w)) continue;
+    if (a) seenFp[a] = true;
+    if (b && b !== a) seenFp[b] = true;
+    MOSAIC_WARM_POOL.push(w);
+    pushed++;
+  }
+}
+
+function scheduleWarmPoolRefill() {
+  if (MOSAIC_WARM_REFILLING) return;
+  if (MOSAIC_WARM_POOL.length >= MOSAIC_WARM_MAX * 0.55) return;
+  MOSAIC_WARM_REFILLING = true;
+  var run = function() {
+    MOSAIC_WARM_REFILLING = false;
+    refillMosaicWarmPoolBackground().catch(function() {});
+  };
+  if (typeof setImmediate === 'function') setImmediate(run);
+  else setTimeout(run, 0);
+}
+
+async function refillMosaicWarmPoolBackground() {
+  if (MOSAIC_WARM_POOL.length >= MOSAIC_WARM_MAX * 0.75) return;
+  try {
+    var chunk = await fetchRandomSlideshowWorksBatch({
+      n: 28,
+      exclude: new Set(),
+      fresh: false,
+      slot: randBelow(3),
+      _warmRefill: true,
+    });
+    var ci;
+    if (chunk && chunk.length) {
+      for (ci = 0; ci < chunk.length && MOSAIC_WARM_POOL.length < MOSAIC_WARM_MAX; ci++) {
+        MOSAIC_WARM_POOL.push(chunk[ci]);
+      }
+    }
+  } catch (e) {
+    /* ignore */
+  }
+}
+
+function mergeBatchExcludeWithServerRecent(clientSet, fresh) {
+  if (fresh) {
+    var outFresh = new Set();
+    if (clientSet && clientSet.size) {
+      clientSet.forEach(function(x) {
+        outFresh.add(x);
+      });
+    }
+    return outFresh;
+  }
   var merged = new Set();
   if (clientSet && clientSet.size) {
     clientSet.forEach(function(x) {
@@ -194,6 +394,9 @@ function mosaicServerRecentPush(fp) {
   }
 }
 
+/** Rolling counts per fetcher name — bias museum ring toward underrepresented sources. */
+var _mosaicFetcherCounts = Object.create(null);
+
 function recordMosaicBatchReturnedWorks(works) {
   if (!works || !works.length) return;
   var i;
@@ -206,10 +409,162 @@ function recordMosaicBatchReturnedWorks(works) {
     b = s.imageUrlFingerprint(w.thumbnailUrl || '');
     if (a) mosaicServerRecentPush(a);
     if (b && b !== a) mosaicServerRecentPush(b);
+    var fnm = w._slideshowFetcher || '?';
+    _mosaicFetcherCounts[fnm] = (_mosaicFetcherCounts[fnm] || 0) + 1;
   }
 }
 
 var THEME_KEYS = Object.keys(THEMES);
+var MOSAIC_THEME_COUNT = THEME_KEYS.length;
+
+/** Shuffled deck — pop without replacement so Clears cycle themes more evenly. */
+var _mosaicThemeDeck = [];
+
+/** Recently used theme keys (global deck path only). */
+var _mosaicRecentThemeKeys = [];
+var MOSAIC_RECENT_THEME_MAX = 48;
+
+/** Per-browser marathon sessions (`themeSession` query param). */
+var MOSAIC_THEME_SESSION_TTL_MS = 2 * 60 * 60 * 1000;
+var MOSAIC_THEME_SESSIONS = new Map();
+var _mosaicThemeSessionChains = Object.create(null);
+
+function mosaicRecentThemePush(themeKey) {
+  if (!themeKey) return;
+  var i = _mosaicRecentThemeKeys.indexOf(themeKey);
+  if (i >= 0) _mosaicRecentThemeKeys.splice(i, 1);
+  _mosaicRecentThemeKeys.push(themeKey);
+  while (_mosaicRecentThemeKeys.length > MOSAIC_RECENT_THEME_MAX) {
+    _mosaicRecentThemeKeys.shift();
+  }
+}
+
+function mosaicRandomThemeKeyExcludingRecent() {
+  var tries = 0;
+  var recentSet = new Set(_mosaicRecentThemeKeys);
+  while (tries < 80) {
+    tries++;
+    var k = randomThemeKey();
+    if (!recentSet.has(k)) return k;
+  }
+  return randomThemeKey();
+}
+
+function mosaicThemeDeckRefill() {
+  _mosaicThemeDeck = mosaicShuffle(THEME_KEYS.slice());
+  if (_mosaicRecentThemeKeys.length) {
+    var recentSet = new Set(_mosaicRecentThemeKeys);
+    var early = [];
+    var late = [];
+    var di;
+    for (di = 0; di < _mosaicThemeDeck.length; di++) {
+      var dk = _mosaicThemeDeck[di];
+      if (recentSet.has(dk)) late.push(dk);
+      else early.push(dk);
+    }
+    _mosaicThemeDeck = early.concat(late);
+  }
+}
+
+function mosaicThemeDeckPop(count) {
+  var n = Math.max(0, count | 0);
+  var out = [];
+  while (out.length < n) {
+    if (!_mosaicThemeDeck.length) mosaicThemeDeckRefill();
+    var key;
+    if (randBelow(100) < 15) {
+      key = mosaicRandomThemeKeyExcludingRecent();
+      var ri = _mosaicThemeDeck.lastIndexOf(key);
+      if (ri >= 0) _mosaicThemeDeck.splice(ri, 1);
+    } else {
+      key = _mosaicThemeDeck.pop();
+    }
+    out.push(key);
+    mosaicRecentThemePush(key);
+  }
+  return out;
+}
+
+function mosaicThemeSessionPrune() {
+  var now = Date.now();
+  MOSAIC_THEME_SESSIONS.forEach(function(rec, id) {
+    if (now - rec.touchedAt > MOSAIC_THEME_SESSION_TTL_MS) {
+      MOSAIC_THEME_SESSIONS.delete(id);
+      delete _mosaicThemeSessionChains[id];
+    }
+  });
+}
+
+function mosaicThemeSessionEnsure(id) {
+  mosaicThemeSessionPrune();
+  var sid = String(id || '').slice(0, 128);
+  if (!sid) return null;
+  var rec = MOSAIC_THEME_SESSIONS.get(sid);
+  if (!rec) {
+    rec = {
+      queue: mosaicShuffle(THEME_KEYS.slice()),
+      lap: 1,
+      touchedAt: Date.now(),
+    };
+    MOSAIC_THEME_SESSIONS.set(sid, rec);
+  } else {
+    rec.touchedAt = Date.now();
+  }
+  return rec;
+}
+
+function mosaicThemeSessionTakeUnlocked(id, count) {
+  var n = Math.max(0, count | 0);
+  var out = [];
+  if (!n) return out;
+  var rec = mosaicThemeSessionEnsure(id);
+  if (!rec) return mosaicThemeDeckPop(n);
+  while (out.length < n) {
+    if (!rec.queue.length) {
+      rec.queue = mosaicShuffle(THEME_KEYS.slice());
+      rec.lap = (rec.lap || 1) + 1;
+    }
+    out.push(rec.queue.pop());
+  }
+  rec.touchedAt = Date.now();
+  return out;
+}
+
+function mosaicThemeSessionTake(id, count) {
+  var sid = String(id || '').slice(0, 128);
+  if (!sid) return Promise.resolve(mosaicThemeDeckPop(count));
+  var prev = _mosaicThemeSessionChains[sid] || Promise.resolve();
+  var chain = prev.then(function() {
+    return mosaicThemeSessionTakeUnlocked(sid, count);
+  });
+  _mosaicThemeSessionChains[sid] = chain.then(
+    function() {},
+    function() {}
+  );
+  return chain;
+}
+
+function mosaicThemeSessionStatus(id) {
+  var total = MOSAIC_THEME_COUNT;
+  var sid = String(id || '').slice(0, 128);
+  if (!sid) {
+    return { themesRemaining: total, themesInLap: total, lap: 1 };
+  }
+  var rec = MOSAIC_THEME_SESSIONS.get(sid);
+  if (!rec) {
+    return { themesRemaining: total, themesInLap: total, lap: 1 };
+  }
+  return {
+    themesRemaining: rec.queue.length,
+    themesInLap: total,
+    lap: rec.lap || 1,
+  };
+}
+
+function mosaicPickWaveThemes(count, themeSession) {
+  if (themeSession) return mosaicThemeSessionTake(themeSession, count);
+  return Promise.resolve(mosaicThemeDeckPop(count));
+}
 
 function pickRandom(arr) {
   if (!arr || !arr.length) return undefined;
@@ -286,36 +641,57 @@ function mosaicBatchRandomSearchString(usedLower) {
  * These archives return 0 for esoteric terms like 'sigil' or 'tarot' but respond
  * well to mainstream historical-art vocabulary.
  */
-var MOSAIC_BROAD_ART_TERMS = [
-  'painting','drawing','engraving','etching','miniature','manuscript','illuminated',
-  'portrait','landscape','ornament','decoration','emblem','tapestry','fresco',
+var MOSAIC_BROAD_VISUAL_TERMS = [
+  'painting','drawing','engraving','etching','portrait','landscape','ornament',
+  'decoration','emblem','tapestry','fresco','sculpture','miniature painting',
   'medieval','renaissance','baroque','rococo','gothic','classical','antique',
   'celestial','mythological','allegory','symbol','sacred','botanical','heraldry',
-  'zodiac','astrology','devotional','ritual','ancient','icon','inscription',
+  'zodiac','astrology','devotional','ritual','ancient','icon',
   'astronomy','cosmology','geometry','alchemy','occult','mystical','esoteric',
 ];
-function mosaicBatchBroadArtTerm(usedLower) {
+var MOSAIC_BROAD_DOCUMENTARY_TERMS = [
+  'manuscript','illuminated','inscription','miniature',
+];
+
+function mosaicBatchBroadArtTerm(usedLower, visualOnly) {
   var tries = 0;
+  var pool;
+  var q;
+  var low;
   while (tries < 50) {
     tries++;
-    var q = MOSAIC_BROAD_ART_TERMS[randBelow(MOSAIC_BROAD_ART_TERMS.length)];
-    var low = q.toLowerCase();
-    if (!usedLower[low]) { usedLower[low] = true; return q; }
+    var useDoc = !visualOnly && randBelow(100) < 5;
+    pool = useDoc ? MOSAIC_BROAD_DOCUMENTARY_TERMS : MOSAIC_BROAD_VISUAL_TERMS;
+    q = pool[randBelow(pool.length)];
+    if (useDoc && (q === 'manuscript' || q === 'illuminated')) {
+      if (randBelow(10) < 6) q = q + ' illustration';
+    }
+    low = String(q || '').toLowerCase();
+    if (!usedLower[low]) {
+      usedLower[low] = true;
+      return q;
+    }
   }
-  return MOSAIC_BROAD_ART_TERMS[randBelow(MOSAIC_BROAD_ART_TERMS.length)];
+  q = MOSAIC_BROAD_VISUAL_TERMS[randBelow(MOSAIC_BROAD_VISUAL_TERMS.length)];
+  low = String(q || '').toLowerCase();
+  if (!usedLower[low]) usedLower[low] = true;
+  return q;
 }
 
-function mosaicBatchSingleRandomTerm(usedLower) {
+function mosaicBatchSingleRandomTerm(usedLower, visualOnly) {
   var flat = getAllExpandedSearchTermsDeduped();
   if (!flat.length) return 'art';
   var poolLen = flat.length;
   var tries = 0;
   var q;
   var low;
+  var preferVisual = true;
   while (tries < 200) {
     tries++;
+    if (!visualOnly && tries > 30) preferVisual = false;
     q = String(flat[randBelow(poolLen)] || '').trim();
     if (!q) continue;
+    if (preferVisual && mosaicTermLooksDocumentary(q)) continue;
     if (q.length > 118) {
       q = q.slice(0, 115) + '…';
     }
@@ -324,7 +700,68 @@ function mosaicBatchSingleRandomTerm(usedLower) {
     usedLower[low] = true;
     return q;
   }
+  if (visualOnly) {
+    return mosaicBatchBroadArtTerm(usedLower, true);
+  }
   return String(flat[randBelow(poolLen)] || 'art').trim();
+}
+
+function mosaicBatchTermForTheme(themeKey, usedLower, visualOnly) {
+  var pool = mosaicTermPoolForTheme(themeKey);
+  var src = pool;
+  if (visualOnly) {
+    var vis = mosaicVisualTermsFromPool(pool);
+    if (vis.length >= 4) src = vis;
+  }
+  var tries = 0;
+  var q;
+  var low;
+  while (tries < 28) {
+    tries++;
+    q = String(pickRandom(src) || '').trim();
+    if (!q) continue;
+    if (visualOnly && mosaicTermLooksDocumentary(q)) continue;
+    if (q.length > 118) {
+      q = q.slice(0, 115) + '…';
+    }
+    low = q.toLowerCase();
+    if (usedLower[low]) continue;
+    usedLower[low] = true;
+    return q;
+  }
+  return mosaicBatchSingleRandomTerm(usedLower, visualOnly);
+}
+
+/** Theme-scoped term for any fetcher; manuscript-heavy themes → broad visual only. */
+function mosaicBatchTermForSlot(themeKey, usedLower, isFresh) {
+  if (themeKeyLooksManuscriptHeavy(themeKey)) {
+    return mosaicBatchBroadArtTerm(usedLower, true);
+  }
+  return mosaicBatchTermForTheme(themeKey, usedLower, isFresh);
+}
+
+function mosaicMaxTilesPerTheme(want, marathon) {
+  if (marathon) return 1;
+  return Math.max(2, Math.ceil(want / 6));
+}
+
+function mosaicDistinctThemeCount(pool, works) {
+  var seen = Object.create(null);
+  var i;
+  var w;
+  if (pool && pool.length) {
+    for (i = 0; i < pool.length; i++) {
+      w = pool[i];
+      if (w && w._theme) seen[w._theme] = true;
+    }
+  }
+  if (works && works.length) {
+    for (i = 0; i < works.length; i++) {
+      w = works[i];
+      if (w && w._theme) seen[w._theme] = true;
+    }
+  }
+  return Object.keys(seen).length;
 }
 
 /**
@@ -476,31 +913,38 @@ var MOSAIC_FAST_WAVE_MORE_MS = 5500;
 var MOSAIC_BATCH_RESCUE_TIMEOUT_MS = 5200;
 
 /**
- * @param {{ sr?: number, eu?: number }} [slotBumps] — mosaic batch only: jitter Wikimedia sr offset + Europeana start.
+ * @param {{ sr?: number, eu?: number, signal?: AbortSignal }} [slotBumps] — mosaic batch: jitter + optional wave abort.
  */
 function runSourceWithTimeout(fn, term, count, timeoutMs, slotBumps) {
   var cap = timeoutMs || MOSAIC_BATCH_SOURCE_TIMEOUT_MS;
   slotBumps = slotBumps || {};
-  return new Promise(function(resolve) {
-    var timer = setTimeout(function() { resolve([]); }, cap);
-    var p;
-    if (fn === s.fetchWikimedia) {
-      p = fn(term, count, { mosaicSrOffsetBump: slotBumps.sr | 0, mosaicBatch: true });
-    } else if (fn === s.fetchEuropeana) {
-      p = fn(term, count, { euStartBump: slotBumps.eu | 0, mosaicBatch: true });
-    } else {
-      p = fn(term, count);
-    }
-    p
-      .then(function(r) {
-        clearTimeout(timer);
-        resolve(Array.isArray(r) ? r : []);
-      })
-      .catch(function() {
-        clearTimeout(timer);
-        resolve([]);
-      });
-  });
+  var waveSig = slotBumps.signal || null;
+  function runCore() {
+    return new Promise(function(resolve) {
+      var timer = setTimeout(function() { resolve([]); }, cap);
+      var p;
+      if (fn === s.fetchWikimedia) {
+        p = fn(term, count, { mosaicSrOffsetBump: slotBumps.sr | 0, mosaicBatch: true, mosaicWaveSignal: waveSig });
+      } else if (fn === s.fetchEuropeana) {
+        p = fn(term, count, { euStartBump: slotBumps.eu | 0, mosaicBatch: true, mosaicWaveSignal: waveSig });
+      } else {
+        p = fn(term, count);
+      }
+      p
+        .then(function(r) {
+          clearTimeout(timer);
+          resolve(Array.isArray(r) ? r : []);
+        })
+        .catch(function() {
+          clearTimeout(timer);
+          resolve([]);
+        });
+    });
+  }
+  if (fn !== s.fetchWikimedia && fn !== s.fetchEuropeana) {
+    return getOrRunMosaicInflight(mosaicInflightKey(fn, term), runCore);
+  }
+  return runCore();
 }
 
 /**
@@ -535,16 +979,48 @@ function mosaicSrcTierCap(fetcherName, want) {
   return Math.max(4, Math.ceil(want / 5));
 }
 
-function fillWorksFromPool(pool, want, excludeSet, seenFp) {
+function fillWorksFromPool(pool, want, excludeSet, seenFp, strictVisual, themeMarathon) {
   var works = [];
   var i;
   var w;
   var a;
   var b;
-  var srcCnt = Object.create(null);
+  var stratLimit = Math.max(1, Math.ceil(want / 3));
+  var takenSrc = Object.create(null);
+  var themeCap = mosaicMaxTilesPerTheme(want, themeMarathon);
+  var themeCnt = Object.create(null);
+  function themeOverCap(row) {
+    var th = row && row._theme ? row._theme : '';
+    if (!th) return false;
+    return (themeCnt[th] || 0) >= themeCap;
+  }
+  function themeTake(row) {
+    var th = row && row._theme ? row._theme : '';
+    if (th) themeCnt[th] = (themeCnt[th] || 0) + 1;
+  }
   mosaicShuffle(pool);
+  for (i = 0; i < pool.length && Object.keys(takenSrc).length < stratLimit && works.length < want; i++) {
+    w = pool[i];
+    var src0 = w._slideshowFetcher || 'unknown';
+    if (takenSrc[src0]) continue;
+    if (themeOverCap(w)) continue;
+    if (strictVisual && mosaicRowLikelyTextPage(w)) continue;
+    if (workMatchesExclude(w, excludeSet)) continue;
+    if (!rowHasImage(w)) continue;
+    a = s.imageUrlFingerprint(w.downloadUrl || '');
+    b = s.imageUrlFingerprint(w.thumbnailUrl || '');
+    if ((a && seenFp[a]) || (b && seenFp[b])) continue;
+    takenSrc[src0] = true;
+    if (a) seenFp[a] = true;
+    if (b && b !== a) seenFp[b] = true;
+    themeTake(w);
+    works.push(w);
+  }
+  var srcCnt = Object.create(null);
   for (i = 0; i < pool.length && works.length < want; i++) {
     w = pool[i];
+    if (themeOverCap(w)) continue;
+    if (strictVisual && mosaicRowLikelyTextPage(w)) continue;
     if (workMatchesExclude(w, excludeSet)) continue;
     a = s.imageUrlFingerprint(w.downloadUrl || '');
     b = s.imageUrlFingerprint(w.thumbnailUrl || '');
@@ -554,20 +1030,34 @@ function fillWorksFromPool(pool, want, excludeSet, seenFp) {
     if (a) seenFp[a] = true;
     if (b) seenFp[b] = true;
     srcCnt[src] = (srcCnt[src] || 0) + 1;
+    themeTake(w);
     works.push(w);
   }
-  /* Second pass: fill any slots still empty after the diversity cap.
-   * Items accepted in pass 1 are already in seenFp and are skipped naturally;
-   * items skipped only because of srcCap are still available here. */
+  /* Third pass: fill remaining slots — prefer non–text-page rows; apply source caps only when
+   * stratify + capped passes already delivered a full batch. */
   if (works.length < want) {
-    for (i = 0; i < pool.length && works.length < want; i++) {
-      w = pool[i];
+    var pass12Count = works.length;
+    var ordered = pool.slice();
+    ordered.sort(function(a, b) {
+      var sa = mosaicRowLikelyTextPage(a) ? 1 : 0;
+      var sb = mosaicRowLikelyTextPage(b) ? 1 : 0;
+      return sa - sb;
+    });
+    for (i = 0; i < ordered.length && works.length < want; i++) {
+      w = ordered[i];
+      if (themeOverCap(w) && pass12Count >= want) continue;
+      if (strictVisual && mosaicRowLikelyTextPage(w)) continue;
       if (workMatchesExclude(w, excludeSet)) continue;
+      if (!rowHasImage(w)) continue;
       a = s.imageUrlFingerprint(w.downloadUrl || '');
       b = s.imageUrlFingerprint(w.thumbnailUrl || '');
       if ((a && seenFp[a]) || (b && seenFp[b])) continue;
+      var src2 = w._slideshowFetcher || 'unknown';
+      if (pass12Count >= want && (srcCnt[src2] || 0) >= mosaicSrcTierCap(src2, want)) continue;
       if (a) seenFp[a] = true;
-      if (b) seenFp[b] = true;
+      if (b && b !== a) seenFp[b] = true;
+      if (pass12Count >= want) srcCnt[src2] = (srcCnt[src2] || 0) + 1;
+      themeTake(w);
       works.push(w);
     }
   }
@@ -620,40 +1110,62 @@ async function fetchRandomSlideshowWorksBatch(opts) {
   if (!Number.isFinite(want) || want < 1) want = 32;
   if (want > 64) want = 64;
   var excludeClient = opts.exclude instanceof Set && opts.exclude.size ? opts.exclude : null;
-  var excludeEffective = mergeBatchExcludeWithServerRecent(excludeClient);
+  var isFresh = !!opts.fresh;
+  var excludeEffective = mergeBatchExcludeWithServerRecent(excludeClient, isFresh);
+  var clientSlotRaw = Number(opts.slot);
+  if (!Number.isFinite(clientSlotRaw)) clientSlotRaw = 0;
+  var clientSlot = Math.max(0, Math.min(2, clientSlotRaw | 0));
+  var streamWorkCb = typeof opts.onStreamWork === 'function' ? opts.onStreamWork : null;
 
-  // Wider first wave: one round-trip should fill the grid; client pumps again at ~0ms if short.
   var waveSize = Math.min(mosaicBatchAllFetchers().length, Math.min(24, Math.max(16, Math.ceil(want * 0.58))));
   var perCallN = Math.max(9, Math.min(18, Math.ceil(want / Math.max(6, waveSize * 0.4)) + 2));
   var rowCapPerFetcher = Math.max(5, Math.min(16, Math.ceil((want * 0.9) / Math.max(8, waveSize))));
 
   var pool = [];
-  /**
-   * Cross-wave pool cap: prevents any single museum source from flooding the
-   * shared pool across multiple rescue waves (e.g. when Wikimedia times out and
-   * AIC reliably returns results every time).  Wikimedia / Europeana are exempt —
-   * they are intentionally used for bulk fill in fast waves.
-   */
   var poolFetcherCnt = Object.create(null);
-  /** Cross-wave pool caps — slightly above the assembly caps so the pool always has
-   *  enough rows to fill the grid after diversity filtering. */
   var poolPerFetcherCap = Math.max(5, Math.ceil(want / 4));
-  /** Pool caps — slightly above the assembly caps so diversity filtering in
-   *  fillWorksFromPool still has items to pick from when some sources time out. */
   var poolHvMuseumCap = Math.max(3, Math.ceil(want / 7));
-  var poolBookHeavyCap = Math.max(3, Math.ceil(want / 8));
+  var poolBookHeavyCap = isFresh
+    ? Math.max(1, Math.ceil(want / 14))
+    : Math.max(2, Math.ceil(want / 10));
+  var batchUsedTerms = Object.create(null);
+  var museumBookHeavyCap = isFresh ? 1 : 2;
+  var themeSession =
+    opts.themeSession != null && String(opts.themeSession).trim()
+      ? String(opts.themeSession).trim().slice(0, 128)
+      : '';
+  var themeMarathon = !!themeSession;
+  var themeProgressOut =
+    opts.themeProgressOut && typeof opts.themeProgressOut === 'object'
+      ? opts.themeProgressOut
+      : null;
+
+  function publishThemeProgress() {
+    if (!themeProgressOut) return;
+    var st = mosaicThemeSessionStatus(themeSession);
+    themeProgressOut.themesRemaining = st.themesRemaining;
+    themeProgressOut.themesInLap = st.themesInLap;
+    themeProgressOut.lap = st.lap;
+  }
 
   async function runWave(fetcherFns, timeoutOverrideMs) {
     var waveCap = timeoutOverrideMs != null && timeoutOverrideMs > 0 ? timeoutOverrideMs : MOSAIC_BATCH_SOURCE_TIMEOUT_MS;
     var fastOnly = fetcherFns.every(function(f) {
       return f === s.fetchWikimedia || f === s.fetchEuropeana;
     });
-    var usedTermLower = Object.create(null);
+    var usedTermLower = batchUsedTerms;
     var perFetcherRowCount = Object.create(null);
+    var srBandLo = [0, 2667, 5334][clientSlot];
+    var srBandHi = [2666, 5333, 8000][clientSlot];
+    var srSpan = srBandHi - srBandLo + 1;
+    var euBandLo = [0, 8334, 16667][clientSlot];
+    var euBandHi = [8333, 16666, 25000][clientSlot];
+    var euSpan = euBandHi - euBandLo + 1;
+    var waveSr = srBandLo + randBelow(srSpan);
+    var waveEu = euBandLo + randBelow(euSpan);
+    var waveAbort = new AbortController();
+    var themePick = await mosaicPickWaveThemes(fetcherFns.length, themeSession);
     var meta = [];
-    var promises = [];
-    var waveSr = randBelow(0x3fffffff);
-    var waveEu = randBelow(0x3fffffff);
     var ix;
     var tk;
     var tm;
@@ -661,64 +1173,23 @@ async function fetchRandomSlideshowWorksBatch(opts) {
     var fn;
     for (ix = 0; ix < fetcherFns.length; ix++) {
       fn = fetcherFns[ix];
-      // Use the throttled wrapper for Wikimedia to avoid hitting their rate limit.
-      var callFn = (fn === s.fetchWikimedia) ? mosaicFetchWikimedia : fn;
-      tk = randomThemeKey();
-      if (fn === s.fetchWikimedia || fn === s.fetchEuropeana) {
-        // Fast aggregators: single esoteric term from the full theme catalog.
-        tm = mosaicBatchSingleRandomTerm(usedTermLower);
-      } else {
-        // ALL museum/library sources — whether Europeana-backed or native API — return 0
-        // for compound esoteric strings like "hermetic alchemical manuscript".
-        // Single broad art terms (including on-theme words: alchemy, zodiac, celestial…)
-        // unlock Cleveland, Walters, SMK, Tate, NYPL, Princeton, Finna, Getty, etc.
-        tm = mosaicBatchBroadArtTerm(usedTermLower);
-      }
+      tk = themePick[ix] || randomThemeKey();
+      tm = mosaicBatchTermForSlot(tk, usedTermLower, isFresh);
       lb = themeLabel(tk);
       meta.push({ themeKey: tk, term: tm, label: lb, fn: fn });
-      var slotSr = (waveSr + ix * 9973 + randBelow(997)) % 8001;
-      var slotEu = (waveEu + ix * 10007 + randBelow(503)) % 25001;
-      var nAsk = perCallN;
-      if (fastOnly && (fn === s.fetchWikimedia || fn === s.fetchEuropeana)) {
-        nAsk = Math.min(55, Math.max(want + 12, 32));
-      } else if (fn === s.fetchWikimedia || fn === s.fetchEuropeana) {
-        nAsk = Math.min(28, perCallN + 10);
-      }
-      promises.push(runSourceWithTimeout(callFn, tm, nAsk, waveCap, { sr: slotSr, eu: slotEu }));
     }
-    var rowLists;
-    try {
-      rowLists = await Promise.all(promises);
-    } catch (e) {
-      rowLists = [];
-    }
-    var i;
-    var j;
-    var rows;
-    var wm;
-    var row;
-    var fname;
-    var batches = [];
-    for (i = 0; i < rowLists.length; i++) {
-      rows = rowLists[i];
-      wm = meta[i];
-      if (!Array.isArray(rows) || !rows.length) continue;
+
+    function pushRowsForMeta(wm, rows) {
+      if (!Array.isArray(rows) || !rows.length) return;
       mosaicShuffle(rows);
-      batches.push({ wm: wm, rows: rows });
-    }
-    mosaicShuffle(batches);
-    if (batches.length) {
-      var _bsrc = batches.map(function(b) { return (b.wm.fn && b.wm.fn.name ? b.wm.fn.name : '?') + ':' + b.rows.length; });
-      console.log('[wave] hits: ' + _bsrc.join(', '));
-    }
-    for (i = 0; i < batches.length; i++) {
-      wm = batches[i].wm;
-      rows = batches[i].rows;
-      fn = wm.fn;
-      fname = fn && fn.name ? fn.name : 'fetch';
+      var fn2 = wm.fn;
+      var fname = fn2 && fn2.name ? fn2.name : 'fetch';
+      var j;
+      var row;
       for (j = 0; j < rows.length; j++) {
         row = rows[j];
         if (!rowHasImage(row)) continue;
+        if (mosaicShouldSkipTextPageRow(row, pool.length, want, isFresh)) continue;
         var fc = perFetcherRowCount[fname] || 0;
         var cap = rowCapPerFetcher;
         if (fastOnly && (fname === 'fetchWikimedia' || fname === 'fetchEuropeana')) {
@@ -727,8 +1198,6 @@ async function fetchRandomSlideshowWorksBatch(opts) {
           cap = Math.min(22, rowCapPerFetcher + 10);
         }
         if (fc >= cap) continue;
-        // Cross-wave pool cap — Wikimedia/Europeana exempt (fast-fill aggregators).
-        // AIC/Met and book-heavy library sources get tighter caps.
         if (fname !== 'fetchWikimedia' && fname !== 'fetchEuropeana') {
           var pfc = poolFetcherCnt[fname] || 0;
           var effectivePoolCap;
@@ -747,38 +1216,105 @@ async function fetchRandomSlideshowWorksBatch(opts) {
           poolFetcherCnt[fname] = pfc + 1;
         }
         perFetcherRowCount[fname] = fc + 1;
-        pool.push(annotateWork(row, wm.themeKey, wm.term, wm.label, fname));
+        var aw = annotateWork(row, wm.themeKey, wm.term, wm.label, fname);
+        pool.push(aw);
+        if (streamWorkCb) {
+          try {
+            streamWorkCb(aw);
+          } catch (eSt) {}
+        }
       }
+    }
+
+    var wavePromises = meta.map(function(wm, idx) {
+      var fn3 = wm.fn;
+      var callFn3 = (fn3 === s.fetchWikimedia) ? mosaicFetchWikimedia : fn3;
+      var slotSr = srBandLo + ((waveSr + idx * 9973 + randBelow(997)) % srSpan);
+      var slotEu = euBandLo + ((waveEu + idx * 10007 + randBelow(503)) % euSpan);
+      var nAsk = perCallN;
+      if (fastOnly && (fn3 === s.fetchWikimedia || fn3 === s.fetchEuropeana)) {
+        nAsk = Math.min(55, Math.max(want + 12, 32));
+      } else if (fn3 === s.fetchWikimedia || fn3 === s.fetchEuropeana) {
+        nAsk = Math.min(28, perCallN + 10);
+      }
+      return runSourceWithTimeout(callFn3, wm.term, nAsk, waveCap, {
+        sr: slotSr,
+        eu: slotEu,
+        signal: waveAbort.signal,
+      }).then(function(rows) {
+        pushRowsForMeta(wm, rows);
+        var themeMin = Math.min(8, fetcherFns.length);
+        if (
+          pool.length >= Math.min(want, 12) &&
+          mosaicDistinctThemeCount(pool, null) >= themeMin &&
+          poolDistinctFetcherCount(pool) >= 4
+        ) {
+          try {
+            waveAbort.abort();
+          } catch (eAb) {}
+        }
+      });
+    });
+    try {
+      await Promise.all(wavePromises);
+    } catch (eAll) {
+      /* ignore */
     }
   }
 
   var seenFp = Object.create(null);
+  var works = [];
+  if (!opts._warmRefill && !isFresh) {
+    mosaicWarmDrain(want, excludeEffective, seenFp, works);
+  }
+  if (works.length >= want) {
+    mosaicShuffle(works);
+    recordMosaicBatchReturnedWorks(works);
+    publishThemeProgress();
+    if (!opts._warmRefill) scheduleWarmPoolRefill();
+    return works.slice(0, want);
+  }
+
   var more;
   var mi;
-  /**
-   * Eight slots: 1 Wikimedia + 1 Europeana + 6 museums from the global round-robin.
-   * Concurrent batch requests advance the same ring index so they each get a
-   * different slice — preventing the same fast sources (AIC, Met) from appearing
-   * in every parallel batch on the same pump cycle.
-   */
+  var MOSAIC_THEME_BOOSTER_MS = 2500;
+
   function fastRingFresh() {
-    var museums = pickMuseumRingSlice(6);
+    var museums = pickMuseumRingSlice(6, museumBookHeavyCap);
     var r = [s.fetchWikimedia, s.fetchEuropeana].concat(museums);
     mosaicShuffle(r);
     return r;
   }
-  /**
-   * Wave 1 alone — HTTP returns as soon as we have `earlyMin` unique works (client runs parallel pumps + smaller `n`).
-   * Previously: await three waves (~same wall as one wave but ~11s cap) before any JSON → felt stuck.
-   */
+
+  function themeBoosterWaveFns() {
+    return [s.fetchWikimedia, s.fetchEuropeana, s.fetchWikimedia, s.fetchEuropeana];
+  }
+
   await runWave(fastRingFresh(), MOSAIC_FAST_WAVE1_MS);
-  var works = fillWorksFromPool(pool, want, excludeEffective, seenFp);
-  /** Return as soon as anything is usable — client parallel-pumps; do not wait for a “full” mini-batch. */
+  if (
+    !opts._warmRefill &&
+    mosaicDistinctThemeCount(pool, works) < Math.min(6, Math.max(1, Math.floor(want / 3)))
+  ) {
+    await runWave(themeBoosterWaveFns(), MOSAIC_THEME_BOOSTER_MS);
+  }
+  more = fillWorksFromPool(pool, want - works.length, excludeEffective, seenFp, isFresh, themeMarathon);
+  for (mi = 0; mi < more.length; mi++) {
+    works.push(more[mi]);
+  }
   if (works.length >= 1) {
     mosaicShuffle(works);
     recordMosaicBatchReturnedWorks(works);
+    if (!opts._warmRefill && pool.length) {
+      var seenFpWarmA = Object.assign(Object.create(null), seenFp);
+      mosaicSurplusToWarmPool(pool, seenFpWarmA, 48, isFresh);
+      scheduleWarmPoolRefill();
+    }
     var _d1 = Object.create(null);
-    for (var _i1 = 0; _i1 < works.length; _i1++) { var _f1 = works[_i1]._slideshowFetcher || '?'; _d1[_f1] = (_d1[_f1] || 0) + 1; }
+    for (var _i1 = 0; _i1 < works.length; _i1++) {
+      var _f1 = works[_i1]._slideshowFetcher || '?';
+      _d1[_f1] = (_d1[_f1] || 0) + 1;
+    }
+    publishThemeProgress();
     console.log('[mosaic] n=' + want + ' got=' + works.length + ' ' + JSON.stringify(_d1));
     return works;
   }
@@ -786,28 +1322,30 @@ async function fetchRandomSlideshowWorksBatch(opts) {
     runWave(fastRingFresh(), MOSAIC_FAST_WAVE_MORE_MS),
     runWave(fastRingFresh(), MOSAIC_FAST_WAVE_MORE_MS),
   ]);
-  works = fillWorksFromPool(pool, want, excludeEffective, seenFp);
+  works = fillWorksFromPool(pool, want, excludeEffective, seenFp, isFresh, themeMarathon);
 
-  /**
-   * Do **not** block the HTTP response on slow museums when Commons/Europeana already returned rows.
-   * Return a partial `works` array; the client pumps again immediately (nextMs=0) to fill the grid.
-   */
   if (works.length === 0) {
     await runWave(pickShuffledBatchFetchers(Math.min(8, waveSize)), null);
-    more = fillWorksFromPool(pool, want, excludeEffective, seenFp);
+    more = fillWorksFromPool(pool, want, excludeEffective, seenFp, isFresh, themeMarathon);
     for (mi = 0; mi < more.length; mi++) {
       works.push(more[mi]);
     }
   }
   if (works.length === 0) {
     await runWave(pickShuffledBatchFetchers(Math.min(10, waveSize)), MOSAIC_BATCH_RESCUE_TIMEOUT_MS);
-    more = fillWorksFromPool(pool, want - works.length, excludeEffective, seenFp);
+    more = fillWorksFromPool(pool, want - works.length, excludeEffective, seenFp, isFresh, themeMarathon);
     for (mi = 0; mi < more.length; mi++) {
       works.push(more[mi]);
     }
   }
   mosaicShuffle(works);
   recordMosaicBatchReturnedWorks(works);
+  publishThemeProgress();
+  if (!opts._warmRefill && pool.length) {
+    var seenFpWarmB = Object.assign(Object.create(null), seenFp);
+    mosaicSurplusToWarmPool(pool, seenFpWarmB, 48, isFresh);
+    scheduleWarmPoolRefill();
+  }
   var _dist = Object.create(null);
   for (var _di = 0; _di < works.length; _di++) {
     var _df = works[_di]._slideshowFetcher || '?';
@@ -817,8 +1355,31 @@ async function fetchRandomSlideshowWorksBatch(opts) {
   return works;
 }
 
+async function streamRandomSlideshowWorksBatch(opts, onWork) {
+  return fetchRandomSlideshowWorksBatch(Object.assign({}, opts, { onStreamWork: onWork }));
+}
+
 module.exports = {
   fetchRandomSlideshowWork,
   fetchRandomSlideshowWorksBatch,
+  streamRandomSlideshowWorksBatch,
   randomMosaicContext,
+  mosaicRowLikelyTextPage,
+  mosaicTermLooksDocumentary,
+  mosaicBatchBroadArtTerm,
+  mosaicBatchTermForTheme,
+  mosaicBatchTermForSlot,
+  mosaicBatchSingleRandomTerm,
+  mosaicThemeDeckPop,
+  mosaicThemeDeckRefill,
+  mosaicThemeSessionTake,
+  mosaicThemeSessionTakeUnlocked,
+  mosaicThemeSessionStatus,
+  mosaicMaxTilesPerTheme,
+  mosaicDistinctThemeCount,
+  MOSAIC_THEME_COUNT,
+  MOSAIC_BROAD_VISUAL_TERMS,
+  MOSAIC_BROAD_DOCUMENTARY_TERMS,
+  pickMuseumRingSlice,
+  mosaicShuffle,
 };

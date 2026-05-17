@@ -113,6 +113,10 @@ async function runPass1Rounds(ctx) {
       || (!singleArchive && ultraFocus && N === 1)
       || (!singleArchive && (sectionQuick || fewMultiWide))
       || isCommonsBackedOnlyArchive(singleArchive, ctx.sourcesToQuery);
+    if (ctx.continuation) {
+      p1SkipRel = (!singleArchive && bulkRecallMode) || (N > 1 && !sectionQuick && !fewThemes)
+        || isCommonsBackedOnlyArchive(singleArchive, ctx.sourcesToQuery);
+    }
     if (!singleArchive && N > 1) {
       var keysP1Order = keys.slice();
       shuffle(keysP1Order);

@@ -143,9 +143,9 @@ function europeanaQueryIsBad(q) {
  * Europeana Record API JSON — tolerates HTML error bodies, `{ success: false }`, and HTTP 4xx.
  * @returns {{ httpOk: boolean, items: object[] }}
  */
-async function fetchEuropeanaSearchJson(url, timeoutMs) {
+async function fetchEuropeanaSearchJson(url, timeoutMs, extraSignal) {
   var ms = timeoutMs == null ? HTTP_MS : timeoutMs;
-  var r = await fetchWithTimeout(url, ms);
+  var r = await fetchWithTimeout(url, ms, undefined, undefined, extraSignal);
   var data = null;
   try {
     data = await r.json();
@@ -274,13 +274,20 @@ function _hostPump(host) {
   }
 }
 
-function fetchWithTimeout(url, ms, headers, body) {
+function fetchWithTimeout(url, ms, headers, body, mosaicExtraSignal) {
   var t0 = Date.now();
   var host = '';
   try {
     host = new URL(String(url)).hostname;
   } catch (e) {}
-  var init = { signal: _combinedFetchSignal(ms, _searchAbortSignal) };
+  var mergedUser = null;
+  if (_searchAbortSignal || mosaicExtraSignal) {
+    var parts = [];
+    if (_searchAbortSignal) parts.push(_searchAbortSignal);
+    if (mosaicExtraSignal) parts.push(mosaicExtraSignal);
+    mergedUser = parts.length === 1 ? parts[0] : (typeof AbortSignal.any === 'function' ? AbortSignal.any(parts) : parts[0]);
+  }
+  var init = { signal: _combinedFetchSignal(ms, mergedUser) };
   if (headers && typeof headers === 'object') init.headers = headers;
   if (body != null && String(body).length) {
     init.method = 'POST';
@@ -288,6 +295,9 @@ function fetchWithTimeout(url, ms, headers, body) {
   }
   var doFetch = function() { return fetch(url, init); };
   if (_searchAbortSignal && _searchAbortSignal.aborted) {
+    return Promise.reject(Object.assign(new Error('Search aborted'), { name: 'AbortError' }));
+  }
+  if (mosaicExtraSignal && mosaicExtraSignal.aborted) {
     return Promise.reject(Object.assign(new Error('Search aborted'), { name: 'AbortError' }));
   }
   return hostRateLimit(host, doFetch)
@@ -324,16 +334,16 @@ function setBulkDesperateRelax(v) {
 
 // Wikimedia-only fetch — serialised through the rate limiter above
 var WIKI_UA = { 'User-Agent': 'Iconothica/1.0 (iconothica.com; public domain art research)' };
-function wikiApiFetch(url, ms) {
-  return wikiRateLimit(function() { return fetchWithTimeout(url, ms, WIKI_UA); });
+function wikiApiFetch(url, ms, extraSignal) {
+  return wikiRateLimit(function() { return fetchWithTimeout(url, ms, WIKI_UA, undefined, extraSignal); });
 }
 
 /**
  * Wikimedia APIs occasionally return non-JSON HTML (e.g. throttling/interstitial pages) with a 200.
  * Parse defensively and surface a synthetic 429 to the apiDebugSink so the search layer can back off.
  */
-async function wikiApiFetchJson(url, ms) {
-  var r = await wikiApiFetch(url, ms);
+async function wikiApiFetchJson(url, ms, extraSignal) {
+  var r = await wikiApiFetch(url, ms, extraSignal);
   var host = '';
   try { host = (new URL(url)).host; } catch (e) {}
   function retryAfterMsFromResponse(resp) {
@@ -904,12 +914,14 @@ async function fetchWikimedia(term, n, opts) {
     /** Mosaic batch passes mosaicSrOffsetBump so repeat queries don’t all land on the same sr window. */
     var srBump = opts.mosaicSrOffsetBump != null ? (Math.abs(opts.mosaicSrOffsetBump | 0) % 8001) : 0;
     var srOff = randomInt0Through(maxRandSlot) * 40 + srBump;
+    var wikiWaveSig = opts.mosaicWaveSignal || null;
 
     function wikiListSearch(srsearch, offset) {
       return wikiApiFetchJson(
         'https://commons.wikimedia.org/w/api.php?action=query&list=search&srsearch=' + encodeURIComponent(srsearch) +
           '&srnamespace=6&srlimit=' + srLim + '&sroffset=' + offset + '&format=json&origin=*',
-        HTTP_MS
+        HTTP_MS,
+        wikiWaveSig
       );
     }
 
@@ -1077,7 +1089,7 @@ async function fetchWikimedia(term, n, opts) {
 
     function collectFromTitles(titleSlice) {
       if (!titleSlice || !titleSlice.length) return Promise.resolve([]);
-      return wikiApiFetchJson('https://commons.wikimedia.org/w/api.php?action=query&titles='+encodeURIComponent(titleSlice.join('|'))+'&prop=imageinfo|categories&iiprop=url|size|mime|extmetadata&iiurlwidth=360&clshow=!hidden&cllimit=20&format=json&origin=*', HTTP_MS).then(function(info) {
+      return wikiApiFetchJson('https://commons.wikimedia.org/w/api.php?action=query&titles='+encodeURIComponent(titleSlice.join('|'))+'&prop=imageinfo|categories&iiprop=url|size|mime|extmetadata&iiurlwidth=360&clshow=!hidden&cllimit=20&format=json&origin=*', HTTP_MS, wikiWaveSig).then(function(info) {
         var out = [];
         if (!info || !info.query || !info.query.pages) return out;
         var pages = Object.values(info.query.pages);
@@ -1092,7 +1104,7 @@ async function fetchWikimedia(term, n, opts) {
 
     function collectFromTitlesRelaxed(titleSlice) {
       if (!titleSlice || !titleSlice.length) return Promise.resolve([]);
-      return wikiApiFetchJson('https://commons.wikimedia.org/w/api.php?action=query&titles='+encodeURIComponent(titleSlice.join('|'))+'&prop=imageinfo|categories&iiprop=url|size|mime|extmetadata&iiurlwidth=360&clshow=!hidden&cllimit=20&format=json&origin=*', HTTP_MS).then(function(info) {
+      return wikiApiFetchJson('https://commons.wikimedia.org/w/api.php?action=query&titles='+encodeURIComponent(titleSlice.join('|'))+'&prop=imageinfo|categories&iiprop=url|size|mime|extmetadata&iiurlwidth=360&clshow=!hidden&cllimit=20&format=json&origin=*', HTTP_MS, wikiWaveSig).then(function(info) {
         var out = [];
         if (!info || !info.query || !info.query.pages) return out;
         var pages = Object.values(info.query.pages);
@@ -1342,6 +1354,7 @@ async function fetchNGA(term, n) {
 async function fetchEuropeana(term, n, opts) {
   opts = opts || {};
   var mosaicBatch = !!opts.mosaicBatch;
+  var euWaveSig = opts.mosaicWaveSignal || null;
   try {
     var q0 = normalizeEuropeanaQuery(term);
     if (!q0) return [];
@@ -1353,7 +1366,7 @@ async function fetchEuropeana(term, n, opts) {
       + randomIntBelow(Math.max(1, n * (mosaicBatch ? 8 : 3))) + 1 + euBump;
     var urlPaged = 'https://api.europeana.eu/record/v2/search.json?wskey=apidemo&profile=rich&reusability=open&media=true&query='
       + encodeURIComponent(q0) + '&qf=TYPE:IMAGE&rows=' + pageRows + '&start=' + euStart;
-    var res = await fetchEuropeanaSearchJson(urlPaged);
+    var res = await fetchEuropeanaSearchJson(urlPaged, undefined, euWaveSig);
     if (!res.httpOk && (res.status === 400 || res.status === 422)) {
       markEuropeanaBadQuery(q0, 180000);
     }
@@ -1363,7 +1376,7 @@ async function fetchEuropeana(term, n, opts) {
         if (europeanaQueryIsBad(qTry)) return [];
         urlPaged = 'https://api.europeana.eu/record/v2/search.json?wskey=apidemo&profile=rich&reusability=open&media=true&query='
           + encodeURIComponent(qTry) + '&qf=TYPE:IMAGE&rows=' + pageRows + '&start=' + euStart;
-        res = await fetchEuropeanaSearchJson(urlPaged);
+        res = await fetchEuropeanaSearchJson(urlPaged, undefined, euWaveSig);
         if (!res.httpOk && (res.status === 400 || res.status === 422)) {
           markEuropeanaBadQuery(qTry, 180000);
         }
@@ -1378,7 +1391,7 @@ async function fetchEuropeana(term, n, opts) {
         : 1;
       var urlNoStart = 'https://api.europeana.eu/record/v2/search.json?wskey=apidemo&profile=rich&reusability=open&media=true&query='
         + encodeURIComponent(q0) + '&qf=TYPE:IMAGE&rows=' + pageRows + (mosaicBatch ? '&start=' + euFbStart : '');
-      res = await fetchEuropeanaSearchJson(urlNoStart);
+      res = await fetchEuropeanaSearchJson(urlNoStart, undefined, euWaveSig);
     }
     if ((!res.items || !res.items.length) && q0.split(/\s+/).length > 4) {
       var qShort = shortenEuropeanaQuery(q0, 5);
@@ -1389,7 +1402,7 @@ async function fetchEuropeana(term, n, opts) {
           : 1;
         var urlShort = 'https://api.europeana.eu/record/v2/search.json?wskey=apidemo&profile=rich&reusability=open&media=true&query='
           + encodeURIComponent(qShort) + '&qf=TYPE:IMAGE&rows=' + pageRows + (mosaicBatch ? '&start=' + euShortStart : '');
-        res = await fetchEuropeanaSearchJson(urlShort);
+        res = await fetchEuropeanaSearchJson(urlShort, undefined, euWaveSig);
         if (!res.httpOk && (res.status === 400 || res.status === 422)) {
           markEuropeanaBadQuery(qShort, 180000);
           return [];

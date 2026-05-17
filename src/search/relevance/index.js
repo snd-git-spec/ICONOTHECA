@@ -7,6 +7,7 @@ const {
   churchOfSatanNoiseReject,
   freemasonryNoiseReject,
   witchcraftNoiseReject,
+  divinationNoiseReject,
   grimoiresNoiseReject,
   hermeticNoiseReject,
   alchemyNoiseReject,
@@ -260,6 +261,7 @@ function isRelevant(w, themeKey) {
     if (themeKey === 'church_of_satan' && invokeNoiseGuard('churchOfSatanNoiseReject', churchOfSatanNoiseReject, text)) return false;
     if (themeKey === 'freemasonry' && invokeNoiseGuard('freemasonryNoiseReject', freemasonryNoiseReject, text)) return false;
     if (themeKey === 'witchcraft' && invokeNoiseGuard('witchcraftNoiseReject', witchcraftNoiseReject, text)) return false;
+    if (themeKey === 'divination' && invokeNoiseGuard('motion_tarotNoiseReject', divinationNoiseReject, text)) return false;
     if (themeKey === 'grimoires' && invokeNoiseGuard('grimoiresNoiseReject', grimoiresNoiseReject, text)) return false;
     if (themeKey === 'hermetic' && invokeNoiseGuard('hermeticNoiseReject', hermeticNoiseReject, text)) return false;
     if (themeKey === 'alchemy' && invokeNoiseGuard('alchemyNoiseReject', alchemyNoiseReject, text)) return false;
@@ -507,6 +509,7 @@ function isRelevant(w, themeKey) {
     if (themeKey === 'church_of_satan' && invokeNoiseGuard('churchOfSatanNoiseReject', churchOfSatanNoiseReject, text)) return false;
     if (themeKey === 'freemasonry' && invokeNoiseGuard('freemasonryNoiseReject', freemasonryNoiseReject, text)) return false;
     if (themeKey === 'witchcraft' && invokeNoiseGuard('witchcraftNoiseReject', witchcraftNoiseReject, text)) return false;
+    if (themeKey === 'divination' && invokeNoiseGuard('motion_tarotNoiseReject', divinationNoiseReject, text)) return false;
     if (themeKey === 'grimoires' && invokeNoiseGuard('grimoiresNoiseReject', grimoiresNoiseReject, text)) return false;
     if (themeKey === 'hermetic' && invokeNoiseGuard('hermeticNoiseReject', hermeticNoiseReject, text)) return false;
     if (themeKey === 'alchemy' && invokeNoiseGuard('alchemyNoiseReject', alchemyNoiseReject, text)) return false;
@@ -601,6 +604,7 @@ module.exports = {
   churchOfSatanNoiseReject,
   freemasonryNoiseReject,
   witchcraftNoiseReject,
+  divinationNoiseReject,
   grimoiresNoiseReject,
   hermeticNoiseReject,
   ancientEgyptNoiseReject,
