@@ -1199,6 +1199,16 @@ const MUST_MATCH_OVERRIDES = {
     'chongsheng temple','yunnan buddhist','nanzhao buddhist','yunnan sculpture','yunnan bronze',
     'buddhist yunnan','dali yunnan','three pagodas of','bai people yunnan',
   ],
+
+  // Recurring Forms — avoid bare pig/goat/cat/fox/crane (surnames, idioms, papal bull).
+  animals_in_art: [
+    'animals in art', 'animal painting', 'animal study', 'bestiary', 'bestiary illuminated',
+    'zoomorphic', 'Scythian', 'animal style', 'natural history', 'fauna', 'ornithology',
+    'ichthyology', 'menagerie', 'dead game still life', 'animal locomotion',
+    'equestrian', 'falconry', 'cave art animal', 'zoological', 'Apis bull', 'Bastet', 'Anubis',
+    'Audubon', 'Stubbs', 'Dürer', 'Merian', 'Haeckel', 'Gould', 'Lascaux', 'aquamanile',
+    'netsuke', 'kitsune', 'ouroboros',
+  ],
 };
 
 module.exports = { MUST_MATCH_OVERRIDES };

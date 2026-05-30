@@ -9,6 +9,7 @@
 const AUTHORITATIVE_EXTENDED_KEYS = new Set([
   'alchemy',
   'alchemy_world',
+  'animals_in_art',
   // Divination & Astrology — hand-curated per-theme files replace stale AI-generated blobs
   'divination',
   'astrology',

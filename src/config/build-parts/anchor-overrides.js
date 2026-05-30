@@ -208,6 +208,18 @@ const ANCHOR_OVERRIDES = {
     'mbira instrument',         'balafon instrument',
   ],
 
+  // Animals in Art — compound anchors; avoid bare crane/fox/bear (surnames, idioms).
+  animals_in_art: [
+    'animals in art',           'animal painting',
+    'bestiary illuminated',     'natural history animal',
+    'zoological illustration',  'zoomorphic art',
+    'cave art animal',          'Scythian animal style',
+    'equestrian portrait',      'falconry manuscript',
+    'dead game still life',     'ornithology plate',
+    'animal bronze figurine',   'hunting carpet animal',
+    'Audubon bird',             'George Stubbs horse',
+  ],
+
   divination: [
     'tarot',                  'palmistry',
     'fortune telling',        'chiromancy',

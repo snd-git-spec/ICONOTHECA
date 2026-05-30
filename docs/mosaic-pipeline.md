@@ -59,7 +59,9 @@ Payload shapes:
 3. **`{ "kind": "done", "count", "distinctSources", "sourceCounts", "themesRemaining", "themesInLap", "lap", "clientDisconnected" }`** — finished successfully.
 4. **`{ "kind": "error", "message" }`** — fatal error.
 
-The client (`mosaicPump`) opens **three** `EventSource` connections with **`slot=0..2`** (and shared `fresh` on the first wave). Pause / resume / tab switch closes streams via **`mosaicCloseAllStreams`**. Set **`window.__ICONOTHECA_MOSAIC_STREAM_OFF__`** to force the legacy JSON batch path (`mosaicPumpJsonBatch`).
+The client (`mosaicPump`) opens **three** `EventSource` connections with **`slot=0..2`** (staggered **0 / 40 / 80ms**), **`n=14`** per stream, and shared `fresh` on the first wave. Incoming `work` events are queued per slot and **round-robin** painted. After **3** tiles (or **5** / **1.4s** when only one source has contributed), the next pump may start **without waiting** for the slowest stream’s `done` (streams still drain on completion). Pause / resume / tab switch closes streams via **`mosaicCloseAllStreams`**. Set **`window.__ICONOTHECA_MOSAIC_STREAM_OFF__`** to force the legacy JSON batch path (`mosaicPumpJsonBatch`).
+
+Returned batches are **`mosaicInterleaveWorksByFetcher`** on the server so SSE/JSON order alternates archives, not one source in a block.
 
 ---
 
@@ -67,22 +69,23 @@ The client (`mosaicPump`) opens **three** `EventSource` connections with **`slot
 
 ### Warm pool
 
-A background-friendly buffer (**`MOSAIC_WARM_POOL`**, ~140 rows) is filled using **`_warmRefill`** batch calls. Normal batch/stream requests **drain** the warm pool first (fast first tiles), push **surplus** wave rows back (deduped), and **schedule** async refill. This mixes content produced across several server-side waves. Requests with **`fresh=1`** skip the warm drain so the first tiles after **Clear** always come from a new wave.
+A background-friendly buffer (**`MOSAIC_WARM_POOL`**, ~140 rows) is filled using **`_warmRefill`** batch calls. Normal batch/stream requests **drain at most ~30% of `want`** from the warm pool first (fast first tiles), then live waves fill the rest. **`fresh=1`** may drain **~15%** from warm when rows pass **`!mosaicRowLikelyNonVisual`**. Rows older than **3 minutes** (`_warmAt`) are dropped on drain. Surplus wave rows are pushed back (deduped, no book-heavy / text-page rows), and async refill is scheduled.
 
 ### In-flight coalescing
 
-Museum fetches (not Wikimedia/Europeana) go through **`getOrRunMosaicInflight`** keyed by `(fetcherName, term)` with a short TTL (~14s) so duplicate parallel work shares one HTTP chain.
+Museum fetches (not Wikimedia/Europeana) go through **`getOrRunMosaicInflight`** keyed by `(fetcherName, term, clientSlot)` with a short TTL (~14s). Parallel streams (`slot=0..2`) do not share one HTTP chain for the same museum+term. **`fresh=1`** clears in-flight entries for that batch.
 
 ### Session theme marathon
 
 - Client sets **`iconothecaMosaicThemeSession`** on Mosaic enter and **Clear**; sends **`themeSession`** on every batch/stream.
 - **`mosaicThemeSessionTake`** pops distinct theme keys for all parallel slots (locked per session id).
 - **`fillWorksFromPool`** caps **one tile per theme** per batch when `themeSession` is active.
-- Footer: **“Themes remaining this session: X / 497”** from the last `done` event.
 
 ### Per-fetcher search strings (`runWave`)
 
-- **All slots** use **`mosaicBatchTermForSlot`**: theme pool term via **`mosaicBatchTermForTheme`** (visual-biased on `fresh`); manuscript-heavy theme keys fall back to **`mosaicBatchBroadArtTerm(..., true)`**.
+- **`mosaicPickBatchTerm`**: **All** fetchers use **`mosaicBatchRandomSearchString`** — dual-term draws from **`getAllExpandedSearchTermsDeduped`** with **`mosaicCatalogPickIndex`** jitter (sum of two random indices mod length, not uniform head sampling). Row metadata (`_theme`, `_themeLabel`) still comes from the wave’s theme key.
+- **`mosaicPageBump`**: per-wave offset passed in **`runSourceWithTimeout`** for **Wellcome** (page from `totalResults`), **Art Institute of Chicago** (page up to 40), **Cleveland** (`skip` lanes).
+- **`MOSAIC_GLOBAL_USED_TERMS`** (~90s TTL): terms used in recent mosaic batches are seeded into each request’s `batchUsedTerms` so the three parallel streams rarely repeat the same query in one pump. Cleared on **`fresh=1`**.
 - **Without `themeSession`:** **`mosaicThemeDeckPop`** + recent-theme avoidance (~15% jitter to **`randomThemeKey`** excluding recent keys).
 
 ### Slot-banded offsets
@@ -92,25 +95,44 @@ For each request, **`opts.slot`** fixes bands aligned with the client:
 - **Commons** `sr` bump: partition of **`0…8000`** into three bands (by slot), random offset inside the band, per-fetcher jitter still applied in-wave.
 - **Europeana** `euStart` bump: partition of **`0…25000`** into three bands (same idea).
 
-### Wave composition (`fastRingFresh`)
+### Wave composition (two-phase wave 1)
 
-Eight parallel backends: **Wikimedia**, **Europeana**, and **six** museums from **`pickMuseumRingSlice(6)`**. The global **`MOSAIC_WAVE_MUSEUMS`** ring advances **`_mosaicMuseumRingIdx`** so concurrent batch/stream calls see different slices. **`pickMuseumRingSlice`** sorts museums by ascending **`_mosaicFetcherCounts`** (rolling hits from returned rows) so underrepresented sources float to the front, then rotates by the shared index.
+**Wave 1 (parallel):** **Wikimedia** + **Europeana** (~1.8–2.0s) run **together with** **`pickMuseumRingSlice(4)`** museums (~2.2–2.4s) — wall-clock is the slower leg, not the sum. If **`pool.length >= 2`**, a partial **`fillWorksFromPool`** + **`mosaicStreamFilledWorks`** runs before assembly. Rescue **`fastRingFresh`** / twin **`MOSAIC_FAST_WAVE_MORE`** waves still exist when the pool is thin.
 
-**Themes per wave:** **`themePick`** = **`THEME_KEYS`** shuffled, then **first N keys** — **without replacement** up to the wave size so eight slots get eight distinct themes when enough keys exist.
+The global **`MOSAIC_WAVE_MUSEUMS`** ring advances **`_mosaicMuseumRingIdx`** so concurrent batch/stream calls see different slices.
 
-**Early abort:** each wave uses an **`AbortController`**. When the pool has at least **`min(want, 12)`** rows, **≥ 8** distinct themes (or wave size), and **≥ 4** distinct **`_slideshowFetcher`** values, remaining fetchers abort.
+**Early abort:** **`mosaicWaveShouldAbort`** — pool **`min(want, 8)`**, themes **`min(6, wave size)`**, **≥ 4** fetchers, **≥ 2** museums. **Wikimedia** concurrency **3** (600ms release cooldown); **150ms** retry when at cap.
 
-**Theme booster:** if distinct themes in the pool are still low after wave 1, a short Wiki/Europeana-only wave (~2.5s) runs before assembly.
+**Source mix (anti–AIC spam):** SSE uses **`mosaicTryStreamWork`** caps (AIC/Met ≈ **`ceil(want/10)`**, min 2). Partial fills interleave before stream. Museum ring uses **`mosaicFetcherRingSortKey`** (+10 on Chicago/Met). Client early pump: **≥ 3** tiles, or **≥ 5** / **1.4s** if only one source so far.
+
+**Early return:** if assembled **`works.length >= ceil(want × 0.75)`** after phase B + fill, skip twin 5.5s waves.
+
+**Theme booster:** if distinct themes in the pool are still low after wave 1, a short Wiki/Europeana-only wave (~2.5s) runs before assembly — **skipped when `fresh=1`**. Wave 1 timeout is **3600ms** on fresh (4200ms otherwise).
 
 ### Pool → grid (`fillWorksFromPool`)
 
-1. **Stratify-first:** after shuffling the pool, take **up to `ceil(want/3)`** rows from **distinct** `_slideshowFetcher` values (image + exclude checks).
+1. **Stratify-first:** after shuffling the pool, take **up to `min(8, ceil(want/2))`** rows from **distinct** `_slideshowFetcher` values (image + exclude checks).
 2. **Tier caps** (`mosaicSrcTierCap`) — AIC/Met and book-heavy sources have tighter caps.
 3. **Third pass** fills remaining slots; when the batch is already full, source caps still apply. Rows likely to be manuscript **pages** are deprioritized (~80% skip at pool ingest when the pool is healthy; same title heuristics as Wikimedia mosaic guards).
 
-### `fresh` + server recent fingerprints
+### `fresh` + exclude fingerprints
 
-When **`fresh`** is false, **`mergeBatchExcludeWithServerRecent`** merges the client exclude set with **`MOSAIC_SERVER_RECENT_FP`** (last ~220 returned fingerprints process-wide). When **`fresh`** is true, only the client set is used — **Clear** and first-entry paths send **`fresh=1`**.
+**Client:** **`mosaicRecordShownFingerprints`** runs from **`mosaicAppendWork`** and pushes all **`mosaicDedupKeysForWork`** keys (image fps, **`s:`** sourceUrl, **`series:`** title prefix) into **`mosaicHistoryFp`** for **`exclude=`** on later pumps and after **Clear**.
+
+**Server:**
+
+- **`MOSAIC_STICKY_RECENT`** (~100 entries): `sourceUrl`, image fingerprints, and **`mosaicTitleSeriesKey`** values from recently **returned** batches. Merged into the exclude set **even when `fresh=1`** so Clears do not immediately re-serve the same Wellcome work IDs.
+- **`MOSAIC_SERVER_RECENT_FP`** (~220): merged only when **`fresh`** is false (normal pumps).
+
+On **`fresh=1`**, the server also **`mosaicWarmPurgeForFresh()`** (drops warm-pool rows from book-heavy fetchers including **Wellcome**) and skips the theme booster wave.
+
+### Wellcome mosaic entropy
+
+**`fetchWellcome` / `fetchChicago` / `fetchCleveland`** (mosaic via **`runSourceWithTimeout`**): **`mosaicPageBump`** drives pagination — Wellcome uses **`totalResults`** when present (cap 40 pages), Chicago up to **`pagination.total_pages`**, Cleveland **`skip`** in 32 lanes. Wellcome broad query, shuffled candidates. **`fetchWellcome`** is in the book-heavy ring cap (~1–2 pool rows per batch).
+
+### Title series dedup
+
+**`mosaicTitleSeriesKey`** (e.g. same witness-seminar event with cover / programme / participant list) is applied in **`fillWorksFromPool`**, **`workMatchesExclude`**, client **`mosaicDedupKeysForWork`**, and the sticky window — at most one tile per series per batch/pump when titles match.
 
 ---
 

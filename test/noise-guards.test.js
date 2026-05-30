@@ -13,6 +13,7 @@ const {
   gnosticMysteryNoiseReject,
   calimaNoiseReject,
   pacificOceaniaGeographyNoiseReject,
+  animalsInArtNoiseReject,
 } = require('../src/search/relevance/noise-guards');
 
 describe('noise-guards', () => {
@@ -243,6 +244,37 @@ describe('noise-guards', () => {
     });
     it('drops Quimbaya when Calima core missing', () => {
       assert.strictEqual(calimaNoiseReject('quimbaya gold poporo votive'), true);
+    });
+  });
+
+  describe('animalsInArtNoiseReject', () => {
+    it('keeps bestiary and natural history signals', () => {
+      assert.strictEqual(animalsInArtNoiseReject('Aberdeen Bestiary illuminated manuscript lion'), false);
+      assert.strictEqual(animalsInArtNoiseReject('John James Audubon bird illustration plate'), false);
+      assert.strictEqual(animalsInArtNoiseReject('Lascaux cave painting bison prehistoric'), false);
+    });
+    it('keeps Stubbs and glyptic compounds', () => {
+      assert.strictEqual(animalsInArtNoiseReject('George Stubbs horse anatomy painting'), false);
+      assert.strictEqual(animalsInArtNoiseReject('Roman animal cameo intaglio glyptic'), false);
+    });
+    it('keeps unambiguous animals and ambiguous with art medium', () => {
+      assert.strictEqual(animalsInArtNoiseReject('Watercolour study of a tiger in a landscape'), false);
+      assert.strictEqual(animalsInArtNoiseReject('Engraving of a horse in a stable'), false);
+    });
+    it('drops surname and idiom collisions', () => {
+      assert.strictEqual(animalsInArtNoiseReject('Bear Grylls survival television photograph'), true);
+      assert.strictEqual(animalsInArtNoiseReject('Portrait of Lord Crane diplomat'), true);
+      assert.strictEqual(animalsInArtNoiseReject('Papal bull market document 1620'), true);
+      assert.strictEqual(animalsInArtNoiseReject('Construction crane operator safety manual'), true);
+    });
+    it('drops veterinary and modern non-art', () => {
+      assert.strictEqual(animalsInArtNoiseReject('Veterinary anatomy horse dissection plate'), true);
+      assert.strictEqual(animalsInArtNoiseReject('Wildlife camera trap forest photograph'), true);
+      assert.strictEqual(animalsInArtNoiseReject('Animal rights protest poster'), true);
+    });
+    it('drops ambiguous animal without art medium', () => {
+      assert.strictEqual(animalsInArtNoiseReject('Fox news documentary still'), true);
+      assert.strictEqual(animalsInArtNoiseReject('The bull market rally continued'), true);
     });
   });
 });

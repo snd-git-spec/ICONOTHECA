@@ -42,7 +42,7 @@
   --gold:#b8962e;--gold2:#d4af50;--gold3:#e8cc78;
   --goldfaint:rgba(184,150,46,0.12);--goldrule:rgba(184,150,46,0.25);
   --parch:#e8dfc8;--parch2:#c8bfa8;--parch3:#8a7e68;
-  --ui-chip-font:12px;--ui-micro-font:12px;--ui-section-font:12px;
+  --ui-chip-font:12px;--ui-micro-font:12px;--ui-section-font:11px;
 }
 html{background:var(--black);zoom:1.1}
 body{background:var(--black);color:var(--parch);font-family:'Cormorant Garamond',Georgia,serif;font-size:18px;line-height:1.7;min-height:100vh}
@@ -71,7 +71,7 @@ body::before{content:'';position:fixed;inset:0;background-image:url("data:image/
 .themes-panel{border:1px solid var(--goldrule);padding:4px 0}
 .theme-section{border-bottom:1px solid var(--goldrule)}
 .theme-section:last-child{border-bottom:none}
-.theme-section-summary{display:flex;align-items:center;justify-content:space-between;padding:8px 12px;cursor:pointer;list-style:none;font-family:'Cormorant SC',serif;font-size:var(--ui-section-font);letter-spacing:.2em;color:var(--gold);background:var(--black2);user-select:none}
+.theme-section-summary{display:flex;align-items:center;justify-content:space-between;padding:8px 12px;cursor:pointer;list-style:none;font-family:'Cormorant SC',serif;font-size:var(--ui-section-font);font-weight:400;letter-spacing:.28em;text-transform:uppercase;color:var(--gold);background:var(--black2);user-select:none}
 .theme-section-summary::-webkit-details-marker{display:none}
 .theme-section-summary::before{content:'\25B6';font-size:9px;margin-right:8px;transition:transform .2s;color:var(--goldrule)}
 details[open] .theme-section-summary::before{transform:rotate(90deg);color:var(--gold)}
@@ -296,7 +296,6 @@ select:hover,select:focus{border-color:var(--gold2)}
   .mosaic-skeleton::after{animation:none;opacity:.45;transform:none}
 }
 .mosaic-error{text-align:center;color:var(--parch3);font-style:italic;margin-top:12px;max-width:40em}
-.mosaic-theme-progress{text-align:center;color:var(--parch2);font-size:11px;margin:6px 0 0;opacity:.9}
 /* Search-grid loading skeleton — card-shaped: animated image area + text lines */
 .card-skeleton{background:var(--black2);border:1px solid rgba(184,150,46,.12);display:flex;flex-direction:column;pointer-events:none;user-select:none}
 .card-skeleton .csk-img{width:100%;aspect-ratio:4/3;position:relative;overflow:hidden;background:radial-gradient(ellipse 85% 85% at 50% 50%,rgba(28,22,38,.95) 0%,var(--black3) 72%)}
@@ -658,7 +657,7 @@ select:hover,select:focus{border-color:var(--gold2)}
             <button type="button" onclick="secNone(this)">None</button>
           </div>
           <label><input type="checkbox" value="musical_instruments" onchange="updatePreview()"> Musical Instruments</label>
-          <label><input type="checkbox" value="animals_in_art" onchange="updatePreview()"> Animals in Art</label>
+          <label><input type="checkbox" value="animals_in_art" onchange="updatePreview()"> Animals</label>
           <label><input type="checkbox" value="water_maritime" onchange="updatePreview()"> Water &amp; Maritime</label>
           <label><input type="checkbox" value="love_courtship" onchange="updatePreview()"> Love &amp; Courtship</label>
           <label><input type="checkbox" value="games_sports" onchange="updatePreview()"> Games &amp; Sports</label>
@@ -949,7 +948,6 @@ select:hover,select:focus{border-color:var(--gold2)}
     <button type="button" onclick="mosaicClear()">Clear</button>
   </div>
   <div id="mosaicGrid" class="mosaic-grid" aria-live="polite" aria-label="Random images"></div>
-  <p id="mosaicThemeProgress" class="mosaic-theme-progress" aria-live="polite"></p>
   <p id="mosaicError" class="mosaic-error" hidden></p>
 </div>
 
@@ -1212,7 +1210,7 @@ var DISCOVER_FIRST_BATCH_COUNT=24;
 /** First auto-pump after initial screen (then DISCOVER_BATCH_COUNT on scroll / later pumps). */
 var DISCOVER_SECOND_BATCH_COUNT=48;
 var DISCOVER_MAX_TOTAL_CARDS=888;
-/** Brief pause before auto load-more so the first screen stays responsive. */
+/** Pause before chained load-more after a stream ends (0 when first batch already painted tiles). */
 var DISCOVER_AUTO_PUMP_MS=400;
 var discoverAutoPumpGen=0;
 var discoverLoadMoreInFlight=false;
@@ -1775,17 +1773,8 @@ function runDiscoverStream(isLoadMore){
   var discoverAutoPumpScheduled=false;
   function scheduleEarlyAutoPumpIfNeeded(){
     if(isLoadMore||discoverAutoPumpScheduled||discoverExhausted)return;
-    if(!currentResults||!currentResults.length)return;
-    if(currentResults.length>=DISCOVER_MAX_TOTAL_CARDS)return;
+    if(!streamPartialSeen||streamPartialDomCount<3)return;
     discoverAutoPumpScheduled=true;
-    var _apEarly=discoverAutoPumpGen;
-    setTimeout(function(){
-      if(_apEarly!==discoverAutoPumpGen)return;
-      if(discoverLoadMoreInFlight||discoverExhausted)return;
-      if(!currentResults||currentResults.length>=DISCOVER_MAX_TOTAL_CARDS)return;
-      if(!getActive().length||!getSourceParam())return;
-      discoverTryLoadMore();
-    },DISCOVER_AUTO_PUMP_MS);
   }
   function discoverRowDedupKey(w,slot){
     if(!w) return 'null::'+String(slot);
@@ -2160,7 +2149,9 @@ function runDiscoverStream(isLoadMore){
       ensureDiscoverScrollObserver();
       updateDiscoverFooter();
       var _apGen=discoverAutoPumpGen;
-      if(!discoverExhausted&&currentResults&&currentResults.length>0&&currentResults.length<DISCOVER_MAX_TOTAL_CARDS&&!discoverAutoPumpScheduled){
+      if(!discoverExhausted&&currentResults&&currentResults.length>0&&currentResults.length<DISCOVER_MAX_TOTAL_CARDS){
+        var _pumpDelay=discoverAutoPumpScheduled?0:DISCOVER_AUTO_PUMP_MS;
+        if(!discoverAutoPumpScheduled) discoverAutoPumpScheduled=true;
         setTimeout(function(){
           if(_apGen!==discoverAutoPumpGen)return;
           if(discoverLoadMoreInFlight)return;
@@ -2169,7 +2160,7 @@ function runDiscoverStream(isLoadMore){
           if(!getActive().length)return;
           if(!getSourceParam())return;
           discoverTryLoadMore();
-        },DISCOVER_AUTO_PUMP_MS);
+        },_pumpDelay);
       }
       return;
     }
@@ -2467,12 +2458,14 @@ function mosaicRecordShownFingerprints(w){
   }
   pushFp(a);
   if(b&&b!==a) pushFp(b);
+  var keys=mosaicDedupKeysForWork(w);
+  for(var ki=0;ki<keys.length;ki++) pushFp(keys[ki]);
   mosaicScheduleHistorySave();
 }
 var MOSAIC_PATH='/api/mosaic/next';
 var MOSAIC_BATCH_PATH='/api/mosaic/batch';
 var MOSAIC_STREAM_PATH='/api/mosaic/stream';
-var MOSAIC_BATCH_N=16;
+var MOSAIC_BATCH_N=14;
 var MOSAIC_PARALLEL_BATCHES=3;
 var MOSAIC_THEME_SESSION_KEY='iconothecaMosaicThemeSession';
 var _mosaicNeedFresh=true;
@@ -2496,24 +2489,48 @@ function mosaicEnsureThemeSession(reset){
   }
   return id;
 }
-function mosaicUpdateThemeProgress(d){
-  var el=document.getElementById('mosaicThemeProgress');
-  if(!el) return;
-  if(!d||d.themesRemaining==null){
-    el.textContent='';
-    return;
-  }
-  var lap=d.lap>1?' · lap '+String(d.lap):'';
-  var total=d.themesInLap!=null?d.themesInLap:'';
-  el.textContent='Themes remaining this session: '+String(d.themesRemaining)+' / '+String(total)+lap;
-}
 var _mosaicEsClients=[];
+var _mosaicStreamQueues=[[],[],[]];
+var _mosaicStreamInterleaveSlot=0;
+function mosaicResetStreamQueues(){
+  _mosaicStreamQueues=[[],[],[]];
+  _mosaicStreamInterleaveSlot=0;
+}
+function mosaicDrainOneInterleavedWork(runGen){
+  var i;
+  var sl;
+  var w;
+  var errEl=document.getElementById('mosaicError');
+  for(i=0;i<MOSAIC_PARALLEL_BATCHES;i++){
+    sl=(_mosaicStreamInterleaveSlot+i)%MOSAIC_PARALLEL_BATCHES;
+    if(!_mosaicStreamQueues[sl].length) continue;
+    _mosaicStreamInterleaveSlot=(sl+1)%MOSAIC_PARALLEL_BATCHES;
+    w=_mosaicStreamQueues[sl].shift();
+    if(mosaicAppendWork(w)){
+      mosaicEnsureSingleSkeleton(runGen);
+      if(errEl) errEl.hidden=true;
+      return true;
+    }
+  }
+  return false;
+}
+function mosaicDrainAllStreamQueues(runGen){
+  var n=0;
+  var guard=0;
+  var maxGuard=500;
+  while(guard<maxGuard&&(_mosaicStreamQueues[0].length||_mosaicStreamQueues[1].length||_mosaicStreamQueues[2].length)){
+    guard++;
+    if(mosaicDrainOneInterleavedWork(runGen)) n++;
+  }
+  return n;
+}
 function mosaicCloseAllStreams(){
   var i;
   for(i=0;i<_mosaicEsClients.length;i++){
     try{ _mosaicEsClients[i].close(); }catch(e){}
   }
   _mosaicEsClients=[];
+  mosaicResetStreamQueues();
 }
 function mosaicImageUrlFp(raw){
   if(!raw)return'';
@@ -2537,10 +2554,28 @@ function mosaicSourcePageKey(w){
   }catch(e){}
   return '';
 }
+function mosaicTitleSeriesKey(w){
+  if(!w) return '';
+  var t=String(w.title||'').trim();
+  if(!t) return '';
+  var low=t.toLowerCase();
+  var seriesHint=/witness seminar|seminar.*participants|participants'? statements|list of participants|programme|program\b.*seminar/i.test(low);
+  var base=t;
+  var colon=t.indexOf(':');
+  var comma=t.indexOf(',');
+  if(colon>=12) base=t.slice(0,colon);
+  else if(comma>=12) base=t.slice(0,comma);
+  base=base.toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
+  if(base.length<10) return '';
+  if(!seriesHint&&base.length<24) return '';
+  return 'series:'+base.slice(0,72);
+}
 function mosaicDedupKeysForWork(w){
   var keys=[];
   var sk=mosaicSourcePageKey(w);
   if(sk) keys.push(sk);
+  var seriesK=mosaicTitleSeriesKey(w);
+  if(seriesK) keys.push(seriesK);
   var a=mosaicImageUrlFp(w.downloadUrl||'');
   var b=mosaicImageUrlFp(w.thumbnailUrl||'');
   if(a) keys.push(a);
@@ -2551,10 +2586,14 @@ function mosaicIsDuplicateWork(w){
   var a=mosaicImageUrlFp(w.downloadUrl||'');
   var b=mosaicImageUrlFp(w.thumbnailUrl||'');
   if((a&&mosaicPrimarySeen[a])||(b&&mosaicPrimarySeen[b])) return true;
-  if(a) mosaicPrimarySeen[a]=true;
-  if(b) mosaicPrimarySeen[b]=true;
   var keys=mosaicDedupKeysForWork(w);
   var i,k;
+  for(i=0;i<keys.length;i++){
+    k=keys[i];
+    if(mosaicDedupSeen[k]) return true;
+  }
+  if(a) mosaicPrimarySeen[a]=true;
+  if(b) mosaicPrimarySeen[b]=true;
   for(i=0;i<keys.length;i++){
     k=keys[i];
     if(!mosaicDedupSeen[k]){
@@ -2954,11 +2993,26 @@ function mosaicPump(){
   if(typeof EventSource!=='undefined' && !window.__ICONOTHECA_MOSAIC_STREAM_OFF__){
     var streamFresh=_mosaicNeedFresh;
     _mosaicNeedFresh=false;
+    mosaicResetStreamQueues();
     var streamDone=0;
     var streamAdded=0;
+    var pumpContinuedEarly=false;
+    function maybeContinuePumpEarly(){
+      if(pumpContinuedEarly||runGen!==mosaicPumpGen) return;
+      if(streamAdded<3) return;
+      var grid=document.getElementById('mosaicGrid');
+      if(grid){
+        var sk=grid.querySelector('[data-mosaic-skel="1"]');
+        if(!sk&&streamAdded<4) return;
+      }
+      pumpContinuedEarly=true;
+      nextMs=0;
+      scheduleContinuation();
+    }
     function oneStreamFinished(){
       streamDone++;
       if(streamDone<MOSAIC_PARALLEL_BATCHES) return;
+      streamAdded+=mosaicDrainAllStreamQueues(runGen);
       if(streamAdded>0){
         nextMs=0;
         scheduleContinuation();
@@ -2966,8 +3020,9 @@ function mosaicPump(){
       }
       tryClientAfter({ exhausted:true, httpOk:false, status:0, data:null }).then(scheduleContinuation, scheduleContinuation);
     }
-    for(var pb2=0;pb2<MOSAIC_PARALLEL_BATCHES;pb2++){
-      (function(sl){
+    function openStreamForSlot(sl,delayMs){
+      setTimeout(function(){
+        if(runGen!==mosaicPumpGen) return;
         var urls=mosaicStreamUrlsToTry(sl, streamFresh);
         var uIdx=0;
         function tryOpenStreamUrl(){
@@ -2982,16 +3037,15 @@ function mosaicPump(){
             try{
               var d=JSON.parse(ev.data);
               if(d.kind==='work'&&d.work){
-                if(mosaicAppendWork(d.work)){
+                _mosaicStreamQueues[sl].push(d.work);
+                if(mosaicDrainOneInterleavedWork(runGen)){
                   streamAdded++;
-                  mosaicEnsureSingleSkeleton(runGen);
-                  if(errEl) errEl.hidden=true;
+                  maybeContinuePumpEarly();
                 }
               }
               if(d.kind==='done'){
                 if(gotDone) return;
                 gotDone=true;
-                mosaicUpdateThemeProgress(d);
                 try{ es.close(); }catch(e4){}
                 oneStreamFinished();
               }
@@ -3005,8 +3059,11 @@ function mosaicPump(){
           };
         }
         tryOpenStreamUrl();
-      })(pb2);
+      },delayMs||0);
     }
+    openStreamForSlot(0,0);
+    openStreamForSlot(1,40);
+    openStreamForSlot(2,80);
     return;
   }
   mosaicPumpJsonBatch();
@@ -3026,6 +3083,7 @@ function mosaicAppendWork(w){
   }
   if(!u)return false;
   if(mosaicIsDuplicateWork(w)) return false;
+  mosaicRecordShownFingerprints(w);
   mosaicWorks.push(w);
   var cell=document.createElement('button');
   cell.type='button';
@@ -3067,7 +3125,6 @@ function mosaicClear(){
   mosaicCloseAllStreams();
   _mosaicNeedFresh=true;
   mosaicEnsureThemeSession(true);
-  mosaicUpdateThemeProgress(null);
   var grid=document.getElementById('mosaicGrid');
   if(grid)grid.innerHTML='';
   mosaicWorks=[];

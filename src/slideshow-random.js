@@ -7,19 +7,30 @@ const crypto = require('crypto');
  * The mosaic fires 3 parallel batches × up to 3 waves = up to 9 concurrent
  * fetchWikimedia calls, each making 2+ HTTP requests to commons.wikimedia.org.
  * That immediately triggers their rate limit ("You are making too many requests").
- * This semaphore caps concurrent mosaic Wikimedia calls at 2, with a 1s cooldown
+ * This semaphore caps concurrent mosaic Wikimedia calls at 3, with a 600ms cooldown
  * between releases so we stay well under their rate limit.
  */
 var _mosaicWikiSem = 0;
-var MOSAIC_WIKI_MAX_CONCURRENT = 2;
+var MOSAIC_WIKI_MAX_CONCURRENT = 3;
 function mosaicFetchWikimedia(term, n, opts) {
-  if (_mosaicWikiSem >= MOSAIC_WIKI_MAX_CONCURRENT) {
-    return Promise.resolve([]); // already at limit — skip this call
+  function runOnce() {
+    _mosaicWikiSem++;
+    return s.fetchWikimedia(term, n, opts).finally(function() {
+      setTimeout(function() { _mosaicWikiSem--; }, 600);
+    });
   }
-  _mosaicWikiSem++;
-  return s.fetchWikimedia(term, n, opts).finally(function() {
-    setTimeout(function() { _mosaicWikiSem--; }, 1000);
-  });
+  if (_mosaicWikiSem >= MOSAIC_WIKI_MAX_CONCURRENT) {
+    return new Promise(function(resolve) {
+      setTimeout(function() {
+        if (_mosaicWikiSem >= MOSAIC_WIKI_MAX_CONCURRENT) {
+          resolve([]);
+          return;
+        }
+        runOnce().then(resolve);
+      }, 150);
+    });
+  }
+  return runOnce();
 }
 
 /**
@@ -76,7 +87,7 @@ var MOSAIC_FETCHERS_DIRECT = [
   s.fetchScienceHistory, s.fetchPolona, s.fetchFinna,
   s.fetchInternetArchive, s.fetchHistorypin, s.fetchBrooklyn, s.fetchNypl, s.fetchVatican,
   s.fetchPrinceton, s.fetchGetty, s.fetchBritishMuseumGetty, s.fetchYale, s.fetchBodleian,
-  s.fetchNationalGalleryUk, s.fetchTate, s.fetchHeidelberg, s.fetchMDS,
+  s.fetchNationalGalleryUk, s.fetchTate, s.fetchMDS,
   // Previously absent — distinct Europeana region filters + additional sources
   s.fetchRijks, s.fetchDPLA, s.fetchNGA, s.fetchBSB,
   s.fetchRISD, s.fetchOpenverse, s.fetchHarvard, s.fetchDigitalNZ,
@@ -93,8 +104,8 @@ var MOSAIC_FETCHERS_DIRECT = [
  * queue gracefully rather than flooding the endpoint.
  */
 var MOSAIC_WAVE_MUSEUMS = [
-  // Slots 0-5
-  s.fetchCleveland, s.fetchWellcome, s.fetchRijks, s.fetchSmithsonian,
+  // Slots 0-5 — Wellcome after faster visual museums (was slot 1; seminar PDFs dominated first paint)
+  s.fetchCleveland, s.fetchRijks, s.fetchSmithsonian, s.fetchWellcome,
   s.fetchMIA, s.fetchDPLA,
   // Slots 6-11
   s.fetchWalters, s.fetchPolona, s.fetchFlickrCommons, s.fetchNGA,
@@ -108,8 +119,8 @@ var MOSAIC_WAVE_MUSEUMS = [
   // Slots 24-29 — Chicago kept far from Met (slot 16 vs 28)
   s.fetchSMK, s.fetchMfa, s.fetchHistorypin, s.fetchChicago,
   s.fetchNationalGalleryUk, s.fetchTate,
-  // Slots 30-35
-  s.fetchBodleian, s.fetchBritishMuseumGetty, s.fetchHeidelberg, s.fetchInternetArchive,
+  // Slots 30-34
+  s.fetchBodleian, s.fetchBritishMuseumGetty, s.fetchInternetArchive,
   s.fetchDigitalNZ, s.fetchMDS,
 ];
 
@@ -130,8 +141,8 @@ function pickMuseumRingSlice(n, maxBookHeavy) {
   ring.sort(function(a, b) {
     var na = a && a.name ? a.name : '';
     var nb = b && b.name ? b.name : '';
-    var ca = _mosaicFetcherCounts[na] || 0;
-    var cb = _mosaicFetcherCounts[nb] || 0;
+    var ca = mosaicFetcherRingSortKey(na);
+    var cb = mosaicFetcherRingSortKey(nb);
     if (ca !== cb) return ca - cb;
     return randBelow(3) - 1;
   });
@@ -158,6 +169,14 @@ function pickMuseumRingSlice(n, maxBookHeavy) {
   if (_mosaicMuseumRingIdx % len === 0) {
     mosaicShuffle(MOSAIC_WAVE_MUSEUMS);
   }
+  /* Bootstrap credit: prevent zero-count sources from monopolising the ring front.
+   * A newly-selected museum that has never produced a surviving row gets count=1 so it
+   * doesn't sort to position 0 on every subsequent call. Real counts accumulate normally. */
+  var ri;
+  for (ri = 0; ri < result.length; ri++) {
+    var rnm = result[ri] && result[ri].name ? result[ri].name : '';
+    if (rnm && !_mosaicFetcherCounts[rnm]) _mosaicFetcherCounts[rnm] = 1;
+  }
   return result;
 }
 
@@ -179,12 +198,10 @@ function workMatchesExclude(w, excludeSet) {
   var b = s.imageUrlFingerprint(w.thumbnailUrl || '');
   if (a && excludeSet.has(a)) return true;
   if (b && excludeSet.has(b)) return true;
-  if (w.sourceUrl) {
-    try {
-      var g = String(w.sourceUrl).split('?')[0].toLowerCase();
-      if (g && excludeSet.has('s:' + g.slice(0, 260))) return true;
-    } catch (e) {}
-  }
+  var sk = mosaicSourceUrlExcludeKey(w);
+  if (sk && excludeSet.has(sk)) return true;
+  var seriesK = mosaicTitleSeriesKey(w);
+  if (seriesK && excludeSet.has(seriesK)) return true;
   return false;
 }
 
@@ -192,16 +209,57 @@ function workMatchesExclude(w, excludeSet) {
 var MOSAIC_SERVER_RECENT_FP = [];
 var MOSAIC_SERVER_RECENT_MAX = 220;
 
+/** Short window of recently *returned* works — merged even on fresh=1 so Clears don't re-serve the same URLs. */
+var MOSAIC_STICKY_RECENT = [];
+var MOSAIC_STICKY_RECENT_MAX = 100;
+
 /** Warm pool of annotated works — drained first on batch requests for sub-ms first tiles. */
 var MOSAIC_WARM_POOL = [];
 var MOSAIC_WARM_MAX = 140;
+var MOSAIC_WARM_MAX_AGE_MS = 3 * 60 * 1000;
 var MOSAIC_WARM_REFILLING = false;
-/** In-flight coalesce: same (fetcher, term) within TTL shares one promise. */
+/** In-flight coalesce: same (fetcher, term, slot) within TTL shares one promise. */
 var MOSAIC_INFLIGHT = Object.create(null);
 
-function mosaicInflightKey(fn, term) {
+/** Cross-request term dedup so parallel mosaic streams (slot 0–2) rarely repeat queries. */
+var MOSAIC_GLOBAL_USED_TERMS = Object.create(null);
+var MOSAIC_GLOBAL_USED_TERM_TTL_MS = 90000;
+
+function mosaicGlobalUsedTermsPrune() {
+  var now = Date.now();
+  var k;
+  for (k in MOSAIC_GLOBAL_USED_TERMS) {
+    if (MOSAIC_GLOBAL_USED_TERMS[k] < now) delete MOSAIC_GLOBAL_USED_TERMS[k];
+  }
+}
+
+function mosaicGlobalUsedTermsClear() {
+  MOSAIC_GLOBAL_USED_TERMS = Object.create(null);
+}
+
+function mosaicGlobalUsedTermsSeedInto(batchUsed) {
+  var k;
+  for (k in MOSAIC_GLOBAL_USED_TERMS) {
+    batchUsed[k] = true;
+  }
+}
+
+function mosaicGlobalUsedTermsSyncFrom(batchUsed) {
+  var expiry = Date.now() + MOSAIC_GLOBAL_USED_TERM_TTL_MS;
+  var k;
+  for (k in batchUsed) {
+    MOSAIC_GLOBAL_USED_TERMS[k] = expiry;
+  }
+}
+
+function mosaicInflightClearAll() {
+  MOSAIC_INFLIGHT = Object.create(null);
+}
+
+function mosaicInflightKey(fn, term, clientSlot) {
   var nm = fn && fn.name ? fn.name : 'fn';
-  return nm + '|' + String(term || '').slice(0, 160);
+  var sl = clientSlot == null ? 0 : Math.max(0, Math.min(2, clientSlot | 0));
+  return nm + '|' + String(term || '').slice(0, 160) + '|s' + String(sl);
 }
 
 function getOrRunMosaicInflight(key, factory) {
@@ -250,14 +308,37 @@ function poolDistinctFetcherCount(pl) {
   return Object.keys(seen).length;
 }
 
-function mosaicWarmDrain(want, excludeSet, seenFp, outWorks) {
+function poolMuseumFetcherCount(pl) {
+  if (!pl || !pl.length) return 0;
+  var seen = Object.create(null);
+  var i;
+  var f;
+  var n = 0;
+  for (i = 0; i < pl.length; i++) {
+    f = pl[i]._slideshowFetcher || '';
+    if (f === 'fetchWikimedia' || f === 'fetchEuropeana') continue;
+    if (!seen[f]) {
+      seen[f] = true;
+      n++;
+    }
+  }
+  return n;
+}
+
+function mosaicWarmDrain(want, excludeSet, seenFp, outWorks, visualOnly) {
   mosaicShuffle(MOSAIC_WARM_POOL);
   var i;
   var w;
   var a;
   var b;
+  var now = Date.now();
   for (i = MOSAIC_WARM_POOL.length - 1; i >= 0 && outWorks.length < want; i--) {
     w = MOSAIC_WARM_POOL[i];
+    if (visualOnly && mosaicRowLikelyNonVisual(w)) continue;
+    if (w._warmAt && now - w._warmAt > MOSAIC_WARM_MAX_AGE_MS) {
+      MOSAIC_WARM_POOL.splice(i, 1);
+      continue;
+    }
     if (workMatchesExclude(w, excludeSet)) continue;
     a = s.imageUrlFingerprint(w.downloadUrl || '');
     b = s.imageUrlFingerprint(w.thumbnailUrl || '');
@@ -276,6 +357,7 @@ var MOSAIC_BOOK_HEAVY_FETCHERS = {
   fetchPolona: true,
   fetchBodleian: true,
   fetchInternetArchive: true,
+  fetchWellcome: true,
 };
 
 function mosaicFetcherIsBookHeavy(fetcherName) {
@@ -286,11 +368,14 @@ var MOSAIC_DOCUMENTARY_TERM_RE =
   /(manuscript|folio|codex|parchment|vellum|palimpsest|missal|breviary|psalter|haggadah|notarial|ledger|antiphonary|book of hours|illuminated manuscript|inscription|calligraphy|scribal|handwriting|grimoire|scroll|text page|medieval text|codicolog|charter|diploma)/i;
 
 var MOSAIC_TEXT_PAGE_TITLE_RE =
-  /(manuscript folio|manuscript page|illuminated manuscript|parchment|vellum|palimpsest|codex|missal|breviary|psalter|haggadah|notarial|ledger|account book|folio [0-9]{1,4}|f\. ?[0-9]{1,4}[rv]?|leaf [0-9]{1,4}|verso|recto|antiphonary|gradual \(manuscript|book of hours|calligraphy|handwriting|scribal|text page|writing sample|charter|diploma|grimoire|scroll fragment)/i;
+  /(manuscript folio|manuscript page|illuminated manuscript|parchment|vellum|palimpsest|codex|missal|breviary|psalter|haggadah|notarial|ledger|account book|folio [0-9]{1,4}|f\. ?[0-9]{1,4}[rv]?|fol\. ?[0-9]{1,4}[rv]?|leaf [0-9]{1,4}|verso|recto|antiphonary|gradual \(manuscript|book of hours|calligraphy|handwriting|scribal|text page|writing sample|charter|diploma|grimoire|scroll fragment|Cod\. Pal\.|MS\. ?[A-Z][a-z]|Handschrift|Blatt [0-9])/i;
 
 function mosaicTermLooksDocumentary(term) {
   return MOSAIC_DOCUMENTARY_TERM_RE.test(String(term || ''));
 }
+
+var MOSAIC_DOCUMENT_SCAN_TITLE_RE =
+  /(witness seminar|arts and health|list of participants|participants'? statements|participants statements|programme|program of|typewritten|proceedings|bulletin|newsletter|annual report|conference papers|transcript of)/i;
 
 function mosaicRowLikelyTextPage(w) {
   if (!w) return false;
@@ -298,10 +383,86 @@ function mosaicRowLikelyTextPage(w) {
   return MOSAIC_TEXT_PAGE_TITLE_RE.test(blob);
 }
 
-/** ~80% skip when pool is healthy; ~95% on fresh Clear batches (always). */
+/** Modern archive text/PDF scans (Wellcome seminars, participant lists) — not medieval folios. */
+function mosaicRowLikelyDocumentScan(w) {
+  if (!w) return false;
+  var blob = ((w.title || '') + ' ' + (w.description || '')).toLowerCase();
+  if (MOSAIC_DOCUMENT_SCAN_TITLE_RE.test(blob)) return true;
+  if (/wellcome collection/i.test(String(w.source || '')) && /\b(seminar|programme|participants|statements)\b/i.test(blob)) {
+    return true;
+  }
+  return false;
+}
+
+function mosaicRowLikelyNonVisual(w) {
+  return mosaicRowLikelyTextPage(w) || mosaicRowLikelyDocumentScan(w);
+}
+
+/** Collapse same-event tiles (e.g. seminar cover + programme + participant list). */
+function mosaicTitleSeriesKey(w) {
+  if (!w) return '';
+  var t = String(w.title || '').trim();
+  if (!t) return '';
+  var low = t.toLowerCase();
+  var seriesHint =
+    /witness seminar|seminar.*participants|participants'? statements|list of participants|programme|program\b.*seminar/i.test(
+      low
+    );
+  var base = t;
+  var colon = t.indexOf(':');
+  var comma = t.indexOf(',');
+  if (colon >= 12) base = t.slice(0, colon);
+  else if (comma >= 12) base = t.slice(0, comma);
+  base = base
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+  if (base.length < 10) return '';
+  if (!seriesHint && base.length < 24) return '';
+  return 'series:' + base.slice(0, 72);
+}
+
+function mosaicStickyRecentPush(fp) {
+  if (!fp) return;
+  MOSAIC_STICKY_RECENT.push(fp);
+  while (MOSAIC_STICKY_RECENT.length > MOSAIC_STICKY_RECENT_MAX) {
+    MOSAIC_STICKY_RECENT.shift();
+  }
+}
+
+function mosaicSourceUrlExcludeKey(w) {
+  if (!w || !w.sourceUrl) return '';
+  try {
+    var g = String(w.sourceUrl).split('?')[0].toLowerCase();
+    if (g && /^https?:\/\//.test(g)) return 's:' + g.slice(0, 260);
+  } catch (e) {}
+  return '';
+}
+
+/** Drop warm-pool rows that would repeat sticky results or document-heavy fetchers after Clear. */
+function mosaicWarmPurgeForFresh() {
+  var stickySet = new Set(MOSAIC_STICKY_RECENT);
+  var i;
+  var w;
+  var fnm;
+  var sk;
+  for (i = MOSAIC_WARM_POOL.length - 1; i >= 0; i--) {
+    w = MOSAIC_WARM_POOL[i];
+    fnm = w && w._slideshowFetcher ? w._slideshowFetcher : '';
+    if (mosaicFetcherIsBookHeavy(fnm)) {
+      MOSAIC_WARM_POOL.splice(i, 1);
+      continue;
+    }
+    sk = mosaicSourceUrlExcludeKey(w);
+    if (sk && stickySet.has(sk)) MOSAIC_WARM_POOL.splice(i, 1);
+  }
+}
+
+/** Document scans: always skip in mosaic. Folios: ~80% skip when pool healthy; ~100% on fresh. */
 function mosaicShouldSkipTextPageRow(w, poolLen, want, strictFresh) {
+  if (mosaicRowLikelyDocumentScan(w)) return true;
   if (!mosaicRowLikelyTextPage(w)) return false;
-  if (strictFresh) return randBelow(20) > 0;
+  if (strictFresh) return true;
   if (poolLen < Math.max(1, Math.floor(want / 2))) return false;
   return randBelow(10) < 8;
 }
@@ -317,7 +478,7 @@ function mosaicSurplusToWarmPool(pool, seenFp, maxPush, skipBookHeavy) {
     w = pool[i];
     if (skipBookHeavy) {
       fnm = w._slideshowFetcher || '';
-      if (mosaicFetcherIsBookHeavy(fnm) || mosaicRowLikelyTextPage(w)) continue;
+      if (mosaicFetcherIsBookHeavy(fnm) || mosaicRowLikelyNonVisual(w)) continue;
     }
     a = s.imageUrlFingerprint(w.downloadUrl || '');
     b = s.imageUrlFingerprint(w.thumbnailUrl || '');
@@ -325,6 +486,7 @@ function mosaicSurplusToWarmPool(pool, seenFp, maxPush, skipBookHeavy) {
     if (!rowHasImage(w)) continue;
     if (a) seenFp[a] = true;
     if (b && b !== a) seenFp[b] = true;
+    w._warmAt = Date.now();
     MOSAIC_WARM_POOL.push(w);
     pushed++;
   }
@@ -364,15 +526,6 @@ async function refillMosaicWarmPoolBackground() {
 }
 
 function mergeBatchExcludeWithServerRecent(clientSet, fresh) {
-  if (fresh) {
-    var outFresh = new Set();
-    if (clientSet && clientSet.size) {
-      clientSet.forEach(function(x) {
-        outFresh.add(x);
-      });
-    }
-    return outFresh;
-  }
   var merged = new Set();
   if (clientSet && clientSet.size) {
     clientSet.forEach(function(x) {
@@ -380,8 +533,13 @@ function mergeBatchExcludeWithServerRecent(clientSet, fresh) {
     });
   }
   var i;
-  for (i = 0; i < MOSAIC_SERVER_RECENT_FP.length; i++) {
-    merged.add(MOSAIC_SERVER_RECENT_FP[i]);
+  for (i = 0; i < MOSAIC_STICKY_RECENT.length; i++) {
+    merged.add(MOSAIC_STICKY_RECENT[i]);
+  }
+  if (!fresh) {
+    for (i = 0; i < MOSAIC_SERVER_RECENT_FP.length; i++) {
+      merged.add(MOSAIC_SERVER_RECENT_FP[i]);
+    }
   }
   return merged;
 }
@@ -397,18 +555,69 @@ function mosaicServerRecentPush(fp) {
 /** Rolling counts per fetcher name — bias museum ring toward underrepresented sources. */
 var _mosaicFetcherCounts = Object.create(null);
 
+/** Sort key for museum ring — penalise fast high-volume museums so they don't front every slice. */
+function mosaicFetcherRingSortKey(fetcherName) {
+  var c = _mosaicFetcherCounts[fetcherName] || 0;
+  if (fetcherName === 'fetchChicago' || fetcherName === 'fetchMet') return c + 10;
+  return c;
+}
+
+/** Max SSE `work` events per fetcher per batch (stricter than pool caps — streaming bypasses fillWorksFromPool). */
+function mosaicStreamCapForFetcher(fetcherName, want) {
+  if (fetcherName === 'fetchChicago' || fetcherName === 'fetchMet') {
+    return Math.max(2, Math.ceil(want / 10));
+  }
+  if (fetcherName === 'fetchWikimedia' || fetcherName === 'fetchEuropeana') {
+    return Math.max(6, Math.ceil(want / 2));
+  }
+  if (MOSAIC_BOOK_HEAVY_FETCHERS[fetcherName]) {
+    return Math.max(2, Math.ceil(want / 10));
+  }
+  return Math.max(3, Math.ceil(want / 5));
+}
+
+function mosaicTryStreamWork(w, streamWorkCb, seenStreamFp, streamPerFetcherCnt, want) {
+  if (!streamWorkCb || !w) return false;
+  if (mosaicRowLikelyNonVisual(w)) return false;
+  var fname = w._slideshowFetcher || '?';
+  var sc = streamPerFetcherCnt[fname] || 0;
+  if (sc >= mosaicStreamCapForFetcher(fname, want)) return false;
+  var a = s.imageUrlFingerprint(w.downloadUrl || '');
+  var b = s.imageUrlFingerprint(w.thumbnailUrl || '');
+  var k = a || b;
+  if (k && seenStreamFp[k]) return false;
+  if (k) seenStreamFp[k] = true;
+  streamPerFetcherCnt[fname] = sc + 1;
+  try {
+    streamWorkCb(w);
+  } catch (eSt) {}
+  return true;
+}
+
 function recordMosaicBatchReturnedWorks(works) {
   if (!works || !works.length) return;
   var i;
   var w;
   var a;
   var b;
+  var sk;
+  var seriesK;
   for (i = 0; i < works.length; i++) {
     w = works[i];
     a = s.imageUrlFingerprint(w.downloadUrl || '');
     b = s.imageUrlFingerprint(w.thumbnailUrl || '');
-    if (a) mosaicServerRecentPush(a);
-    if (b && b !== a) mosaicServerRecentPush(b);
+    if (a) {
+      mosaicServerRecentPush(a);
+      mosaicStickyRecentPush(a);
+    }
+    if (b && b !== a) {
+      mosaicServerRecentPush(b);
+      mosaicStickyRecentPush(b);
+    }
+    sk = mosaicSourceUrlExcludeKey(w);
+    if (sk) mosaicStickyRecentPush(sk);
+    seriesK = mosaicTitleSeriesKey(w);
+    if (seriesK) mosaicStickyRecentPush(seriesK);
     var fnm = w._slideshowFetcher || '?';
     _mosaicFetcherCounts[fnm] = (_mosaicFetcherCounts[fnm] || 0) + 1;
   }
@@ -601,6 +810,11 @@ function randomTermForMosaic(themeKey) {
  * term-space is (N²)-scale, not N. Random terms alone still hit **ranked** API results — pair with
  * per-slot Commons/Europeana offset jitter in `runSourceWithTimeout`.
  */
+function mosaicCatalogPickIndex(poolLen) {
+  if (poolLen <= 1) return 0;
+  return (randBelow(poolLen) + randBelow(poolLen)) % poolLen;
+}
+
 function mosaicBatchRandomSearchString(usedLower) {
   var flat = getAllExpandedSearchTermsDeduped();
   if (!flat.length) return 'art';
@@ -612,9 +826,9 @@ function mosaicBatchRandomSearchString(usedLower) {
   var b;
   while (tries < 280) {
     tries++;
-    a = flat[randBelow(poolLen)];
+    a = flat[mosaicCatalogPickIndex(poolLen)];
     if (randBelow(10) < 7) {
-      b = flat[randBelow(poolLen)];
+      b = flat[mosaicCatalogPickIndex(poolLen)];
       q = (String(a || '').trim() + ' ' + String(b || '').trim()).trim();
     } else {
       q = String(a || '').trim();
@@ -628,7 +842,7 @@ function mosaicBatchRandomSearchString(usedLower) {
     usedLower[low] = true;
     return q;
   }
-  q = String(flat[randBelow(poolLen)] || 'art').trim();
+  q = String(flat[mosaicCatalogPickIndex(poolLen)] || 'art').trim();
   return q;
 }
 
@@ -738,6 +952,14 @@ function mosaicBatchTermForSlot(themeKey, usedLower, isFresh) {
     return mosaicBatchBroadArtTerm(usedLower, true);
   }
   return mosaicBatchTermForTheme(themeKey, usedLower, isFresh);
+}
+
+/**
+ * Mosaic wave term: all fetchers use full-catalog random (often dual-term).
+ * `themeKey` still drives _theme / _themeLabel on rows via the wave theme pick.
+ */
+function mosaicPickBatchTerm(fn, themeKey, usedLower) {
+  return mosaicBatchRandomSearchString(usedLower);
 }
 
 function mosaicMaxTilesPerTheme(want, marathon) {
@@ -907,8 +1129,32 @@ function annotateWork(w, themeKey, term, label, fetcherName) {
 var MOSAIC_BATCH_SOURCE_TIMEOUT_MS = 5200;
 /** First fast wave — keep short so the client gets JSON quickly; relaxed mosaic filters fill the pool faster. */
 var MOSAIC_FAST_WAVE1_MS = 4200;
+var MOSAIC_AGG_WAVE_MS = 2000;
+var MOSAIC_AGG_WAVE_FRESH_MS = 1800;
+var MOSAIC_MUSEUM_WAVE_MS = 2400;
+var MOSAIC_MUSEUM_WAVE_FRESH_MS = 2200;
 /** Second phase: two parallel fast waves when wave 1 did not fill `want`. */
 var MOSAIC_FAST_WAVE_MORE_MS = 5500;
+
+/** Early wave abort — looser gates for faster first tiles (see mosaic load speed plan). */
+function mosaicWaveShouldAbort(pool, want, fetcherCount) {
+  var themeMin = Math.min(6, fetcherCount);
+  return (
+    pool.length >= Math.min(want, 8) &&
+    mosaicDistinctThemeCount(pool, null) >= themeMin &&
+    poolDistinctFetcherCount(pool) >= 4 &&
+    poolMuseumFetcherCount(pool) >= 2
+  );
+}
+
+function mosaicStreamFilledWorks(rows, streamWorkCb, seenStreamFp, streamPerFetcherCnt, want) {
+  if (!streamWorkCb || !rows || !rows.length) return;
+  var ordered = mosaicInterleaveWorksByFetcher(rows.slice());
+  var i;
+  for (i = 0; i < ordered.length; i++) {
+    mosaicTryStreamWork(ordered[i], streamWorkCb, seenStreamFp, streamPerFetcherCnt, want);
+  }
+}
 /** Only when fast + museum still produced zero usable rows. */
 var MOSAIC_BATCH_RESCUE_TIMEOUT_MS = 5200;
 
@@ -923,12 +1169,19 @@ function runSourceWithTimeout(fn, term, count, timeoutMs, slotBumps) {
     return new Promise(function(resolve) {
       var timer = setTimeout(function() { resolve([]); }, cap);
       var p;
+      var mosaicOpts = {
+        mosaicBatch: true,
+        mosaicWaveSignal: waveSig,
+        mosaicPageBump: slotBumps.mosaicPageBump != null ? slotBumps.mosaicPageBump | 0 : 0,
+      };
       if (fn === s.fetchWikimedia) {
-        p = fn(term, count, { mosaicSrOffsetBump: slotBumps.sr | 0, mosaicBatch: true, mosaicWaveSignal: waveSig });
+        mosaicOpts.mosaicSrOffsetBump = slotBumps.sr | 0;
+        p = fn(term, count, mosaicOpts);
       } else if (fn === s.fetchEuropeana) {
-        p = fn(term, count, { euStartBump: slotBumps.eu | 0, mosaicBatch: true, mosaicWaveSignal: waveSig });
+        mosaicOpts.euStartBump = slotBumps.eu | 0;
+        p = fn(term, count, mosaicOpts);
       } else {
-        p = fn(term, count);
+        p = fn(term, count, mosaicOpts);
       }
       p
         .then(function(r) {
@@ -942,9 +1195,42 @@ function runSourceWithTimeout(fn, term, count, timeoutMs, slotBumps) {
     });
   }
   if (fn !== s.fetchWikimedia && fn !== s.fetchEuropeana) {
-    return getOrRunMosaicInflight(mosaicInflightKey(fn, term), runCore);
+    return getOrRunMosaicInflight(mosaicInflightKey(fn, term, slotBumps.mosaicClientSlot), runCore);
   }
   return runCore();
+}
+
+/** Round-robin by _slideshowFetcher so streamed/returned order is not one archive at a time. */
+function mosaicInterleaveWorksByFetcher(works) {
+  if (!works || works.length < 3) return works;
+  var buckets = Object.create(null);
+  var order = [];
+  var i;
+  var w;
+  var src;
+  for (i = 0; i < works.length; i++) {
+    w = works[i];
+    src = (w && w._slideshowFetcher) || 'unknown';
+    if (!buckets[src]) {
+      buckets[src] = [];
+      order.push(src);
+    }
+    buckets[src].push(w);
+  }
+  var out = [];
+  var idx;
+  var progressed = true;
+  while (out.length < works.length && progressed) {
+    progressed = false;
+    for (idx = 0; idx < order.length; idx++) {
+      src = order[idx];
+      if (buckets[src].length) {
+        out.push(buckets[src].shift());
+        progressed = true;
+      }
+    }
+  }
+  return out.length ? out : works;
 }
 
 /**
@@ -964,15 +1250,15 @@ function runSourceWithTimeout(fn, term, count, timeoutMs, slotBumps) {
  * Soft cap only: a second pass fills any remaining slots without it.
  */
 function mosaicSrcTierCap(fetcherName, want) {
-  // AIC/Met: cap at ~12% of batch so they can't solo-fill the grid when others fail.
+  // AIC/Met: cap at ~8% of batch so they can't solo-fill the grid when others fail.
   if (fetcherName === 'fetchChicago' || fetcherName === 'fetchMet') {
-    return Math.max(2, Math.ceil(want / 10));
+    return Math.max(1, Math.ceil(want / 12));
   }
   // Book/library-heavy: one source shouldn't exceed ~10% of the grid.
   if (
     fetcherName === 'fetchBHL' || fetcherName === 'fetchHeidelberg' ||
     fetcherName === 'fetchPolona' || fetcherName === 'fetchBodleian' ||
-    fetcherName === 'fetchInternetArchive'
+    fetcherName === 'fetchInternetArchive' || fetcherName === 'fetchWellcome'
   ) {
     return Math.max(2, Math.ceil(want / 10));
   }
@@ -985,10 +1271,19 @@ function fillWorksFromPool(pool, want, excludeSet, seenFp, strictVisual, themeMa
   var w;
   var a;
   var b;
-  var stratLimit = Math.max(1, Math.ceil(want / 3));
+  var stratLimit = Math.min(8, Math.max(1, Math.ceil(want / 2)));
   var takenSrc = Object.create(null);
+  var seenSeries = Object.create(null);
   var themeCap = mosaicMaxTilesPerTheme(want, themeMarathon);
   var themeCnt = Object.create(null);
+  function seriesBlocked(row) {
+    var sk = mosaicTitleSeriesKey(row);
+    return sk && seenSeries[sk];
+  }
+  function seriesMark(row) {
+    var sk = mosaicTitleSeriesKey(row);
+    if (sk) seenSeries[sk] = true;
+  }
   function themeOverCap(row) {
     var th = row && row._theme ? row._theme : '';
     if (!th) return false;
@@ -1004,15 +1299,17 @@ function fillWorksFromPool(pool, want, excludeSet, seenFp, strictVisual, themeMa
     var src0 = w._slideshowFetcher || 'unknown';
     if (takenSrc[src0]) continue;
     if (themeOverCap(w)) continue;
-    if (strictVisual && mosaicRowLikelyTextPage(w)) continue;
-    if (workMatchesExclude(w, excludeSet)) continue;
-    if (!rowHasImage(w)) continue;
-    a = s.imageUrlFingerprint(w.downloadUrl || '');
-    b = s.imageUrlFingerprint(w.thumbnailUrl || '');
-    if ((a && seenFp[a]) || (b && seenFp[b])) continue;
-    takenSrc[src0] = true;
+    if (seriesBlocked(w)) continue;
+        if (strictVisual && mosaicRowLikelyNonVisual(w)) continue;
+        if (workMatchesExclude(w, excludeSet)) continue;
+        if (!rowHasImage(w)) continue;
+        a = s.imageUrlFingerprint(w.downloadUrl || '');
+        b = s.imageUrlFingerprint(w.thumbnailUrl || '');
+        if ((a && seenFp[a]) || (b && seenFp[b])) continue;
+        takenSrc[src0] = true;
     if (a) seenFp[a] = true;
     if (b && b !== a) seenFp[b] = true;
+    seriesMark(w);
     themeTake(w);
     works.push(w);
   }
@@ -1020,7 +1317,8 @@ function fillWorksFromPool(pool, want, excludeSet, seenFp, strictVisual, themeMa
   for (i = 0; i < pool.length && works.length < want; i++) {
     w = pool[i];
     if (themeOverCap(w)) continue;
-    if (strictVisual && mosaicRowLikelyTextPage(w)) continue;
+    if (seriesBlocked(w)) continue;
+    if (strictVisual && mosaicRowLikelyNonVisual(w)) continue;
     if (workMatchesExclude(w, excludeSet)) continue;
     a = s.imageUrlFingerprint(w.downloadUrl || '');
     b = s.imageUrlFingerprint(w.thumbnailUrl || '');
@@ -1028,7 +1326,8 @@ function fillWorksFromPool(pool, want, excludeSet, seenFp, strictVisual, themeMa
     var src = w._slideshowFetcher || 'unknown';
     if ((srcCnt[src] || 0) >= mosaicSrcTierCap(src, want)) continue;
     if (a) seenFp[a] = true;
-    if (b) seenFp[b] = true;
+    if (b && b !== a) seenFp[b] = true;
+    seriesMark(w);
     srcCnt[src] = (srcCnt[src] || 0) + 1;
     themeTake(w);
     works.push(w);
@@ -1039,14 +1338,15 @@ function fillWorksFromPool(pool, want, excludeSet, seenFp, strictVisual, themeMa
     var pass12Count = works.length;
     var ordered = pool.slice();
     ordered.sort(function(a, b) {
-      var sa = mosaicRowLikelyTextPage(a) ? 1 : 0;
-      var sb = mosaicRowLikelyTextPage(b) ? 1 : 0;
+      var sa = mosaicRowLikelyNonVisual(a) ? 1 : 0;
+      var sb = mosaicRowLikelyNonVisual(b) ? 1 : 0;
       return sa - sb;
     });
     for (i = 0; i < ordered.length && works.length < want; i++) {
       w = ordered[i];
       if (themeOverCap(w) && pass12Count >= want) continue;
-      if (strictVisual && mosaicRowLikelyTextPage(w)) continue;
+      if (seriesBlocked(w)) continue;
+      if (strictVisual && mosaicRowLikelyNonVisual(w)) continue;
       if (workMatchesExclude(w, excludeSet)) continue;
       if (!rowHasImage(w)) continue;
       a = s.imageUrlFingerprint(w.downloadUrl || '');
@@ -1056,6 +1356,7 @@ function fillWorksFromPool(pool, want, excludeSet, seenFp, strictVisual, themeMa
       if (pass12Count >= want && (srcCnt[src2] || 0) >= mosaicSrcTierCap(src2, want)) continue;
       if (a) seenFp[a] = true;
       if (b && b !== a) seenFp[b] = true;
+      seriesMark(w);
       if (pass12Count >= want) srcCnt[src2] = (srcCnt[src2] || 0) + 1;
       themeTake(w);
       works.push(w);
@@ -1123,12 +1424,19 @@ async function fetchRandomSlideshowWorksBatch(opts) {
 
   var pool = [];
   var poolFetcherCnt = Object.create(null);
-  var poolPerFetcherCap = Math.max(5, Math.ceil(want / 4));
-  var poolHvMuseumCap = Math.max(3, Math.ceil(want / 7));
+  var poolPerFetcherCap = Math.max(4, Math.ceil(want / 5));
+  var poolHvMuseumCap = Math.max(2, Math.ceil(want / 9));
   var poolBookHeavyCap = isFresh
     ? Math.max(1, Math.ceil(want / 14))
     : Math.max(2, Math.ceil(want / 10));
+  if (isFresh) {
+    mosaicGlobalUsedTermsClear();
+    mosaicInflightClearAll();
+    mosaicWarmPurgeForFresh();
+  }
+  mosaicGlobalUsedTermsPrune();
   var batchUsedTerms = Object.create(null);
+  mosaicGlobalUsedTermsSeedInto(batchUsedTerms);
   var museumBookHeavyCap = isFresh ? 1 : 2;
   var themeSession =
     opts.themeSession != null && String(opts.themeSession).trim()
@@ -1174,7 +1482,7 @@ async function fetchRandomSlideshowWorksBatch(opts) {
     for (ix = 0; ix < fetcherFns.length; ix++) {
       fn = fetcherFns[ix];
       tk = themePick[ix] || randomThemeKey();
-      tm = mosaicBatchTermForSlot(tk, usedTermLower, isFresh);
+      tm = mosaicPickBatchTerm(fn, tk, usedTermLower);
       lb = themeLabel(tk);
       meta.push({ themeKey: tk, term: tm, label: lb, fn: fn });
     }
@@ -1206,7 +1514,7 @@ async function fetchRandomSlideshowWorksBatch(opts) {
           } else if (
             fname === 'fetchBHL' || fname === 'fetchHeidelberg' ||
             fname === 'fetchPolona' || fname === 'fetchBodleian' ||
-            fname === 'fetchInternetArchive'
+            fname === 'fetchInternetArchive' || fname === 'fetchWellcome'
           ) {
             effectivePoolCap = poolBookHeavyCap;
           } else {
@@ -1219,9 +1527,7 @@ async function fetchRandomSlideshowWorksBatch(opts) {
         var aw = annotateWork(row, wm.themeKey, wm.term, wm.label, fname);
         pool.push(aw);
         if (streamWorkCb) {
-          try {
-            streamWorkCb(aw);
-          } catch (eSt) {}
+          mosaicTryStreamWork(aw, streamWorkCb, seenStreamFp, streamPerFetcherCnt, want);
         }
       }
     }
@@ -1241,14 +1547,11 @@ async function fetchRandomSlideshowWorksBatch(opts) {
         sr: slotSr,
         eu: slotEu,
         signal: waveAbort.signal,
+        mosaicClientSlot: clientSlot,
+        mosaicPageBump: (clientSlot * 10007 + idx * 997 + randBelow(5000)) | 0,
       }).then(function(rows) {
         pushRowsForMeta(wm, rows);
-        var themeMin = Math.min(8, fetcherFns.length);
-        if (
-          pool.length >= Math.min(want, 12) &&
-          mosaicDistinctThemeCount(pool, null) >= themeMin &&
-          poolDistinctFetcherCount(pool) >= 4
-        ) {
+        if (mosaicWaveShouldAbort(pool, want, fetcherFns.length)) {
           try {
             waveAbort.abort();
           } catch (eAb) {}
@@ -1263,13 +1566,23 @@ async function fetchRandomSlideshowWorksBatch(opts) {
   }
 
   var seenFp = Object.create(null);
+  var seenStreamFp = Object.create(null);
+  var streamPerFetcherCnt = Object.create(null);
   var works = [];
-  if (!opts._warmRefill && !isFresh) {
-    mosaicWarmDrain(want, excludeEffective, seenFp, works);
+  if (!opts._warmRefill) {
+    if (isFresh) {
+      var maxWarmFresh = Math.floor(want * 0.15);
+      if (maxWarmFresh > 0) mosaicWarmDrain(maxWarmFresh, excludeEffective, seenFp, works, true);
+    } else {
+      var maxWarm = Math.floor(want * 0.3);
+      if (maxWarm > 0) mosaicWarmDrain(maxWarm, excludeEffective, seenFp, works);
+    }
   }
   if (works.length >= want) {
     mosaicShuffle(works);
+    works = mosaicInterleaveWorksByFetcher(works);
     recordMosaicBatchReturnedWorks(works);
+    mosaicGlobalUsedTermsSyncFrom(batchUsedTerms);
     publishThemeProgress();
     if (!opts._warmRefill) scheduleWarmPoolRefill();
     return works.slice(0, want);
@@ -1278,6 +1591,14 @@ async function fetchRandomSlideshowWorksBatch(opts) {
   var more;
   var mi;
   var MOSAIC_THEME_BOOSTER_MS = 2500;
+
+  function aggregatorWaveFns() {
+    return [s.fetchWikimedia, s.fetchEuropeana];
+  }
+
+  function museumWaveFns() {
+    return pickMuseumRingSlice(4, museumBookHeavyCap);
+  }
 
   function fastRingFresh() {
     var museums = pickMuseumRingSlice(6, museumBookHeavyCap);
@@ -1290,23 +1611,54 @@ async function fetchRandomSlideshowWorksBatch(opts) {
     return [s.fetchWikimedia, s.fetchEuropeana, s.fetchWikimedia, s.fetchEuropeana];
   }
 
-  await runWave(fastRingFresh(), MOSAIC_FAST_WAVE1_MS);
+  function pullFromPoolIntoWorks() {
+    var need = want - works.length;
+    if (need <= 0) return;
+    more = fillWorksFromPool(pool, need, excludeEffective, seenFp, true, themeMarathon);
+    mosaicStreamFilledWorks(more, streamWorkCb, seenStreamFp, streamPerFetcherCnt, want);
+    for (mi = 0; mi < more.length; mi++) {
+      works.push(more[mi]);
+    }
+  }
+
+  var aggMs = isFresh ? MOSAIC_AGG_WAVE_FRESH_MS : MOSAIC_AGG_WAVE_MS;
+  var museumMs = isFresh ? MOSAIC_MUSEUM_WAVE_FRESH_MS : MOSAIC_MUSEUM_WAVE_MS;
+  await Promise.all([
+    runWave(aggregatorWaveFns(), aggMs),
+    runWave(museumWaveFns(), museumMs),
+  ]);
+  if (pool.length >= 2) pullFromPoolIntoWorks();
   if (
+    !isFresh &&
     !opts._warmRefill &&
+    works.length < Math.min(4, Math.ceil(want * 0.35)) &&
     mosaicDistinctThemeCount(pool, works) < Math.min(6, Math.max(1, Math.floor(want / 3)))
   ) {
     await runWave(themeBoosterWaveFns(), MOSAIC_THEME_BOOSTER_MS);
   }
-  more = fillWorksFromPool(pool, want - works.length, excludeEffective, seenFp, isFresh, themeMarathon);
-  for (mi = 0; mi < more.length; mi++) {
-    works.push(more[mi]);
+  pullFromPoolIntoWorks();
+  if (works.length >= Math.ceil(want * 0.75)) {
+    mosaicShuffle(works);
+    works = mosaicInterleaveWorksByFetcher(works);
+    recordMosaicBatchReturnedWorks(works);
+    mosaicGlobalUsedTermsSyncFrom(batchUsedTerms);
+    publishThemeProgress();
+    if (!opts._warmRefill && pool.length) {
+      var seenFpWarmEarly = Object.assign(Object.create(null), seenFp);
+      mosaicSurplusToWarmPool(pool, seenFpWarmEarly, 48, true);
+      scheduleWarmPoolRefill();
+    }
+    console.log('[mosaic] n=' + want + ' got=' + works.length + ' early75');
+    return works.slice(0, want);
   }
   if (works.length >= 1) {
     mosaicShuffle(works);
+    works = mosaicInterleaveWorksByFetcher(works);
     recordMosaicBatchReturnedWorks(works);
+    mosaicGlobalUsedTermsSyncFrom(batchUsedTerms);
     if (!opts._warmRefill && pool.length) {
       var seenFpWarmA = Object.assign(Object.create(null), seenFp);
-      mosaicSurplusToWarmPool(pool, seenFpWarmA, 48, isFresh);
+      mosaicSurplusToWarmPool(pool, seenFpWarmA, 48, true);
       scheduleWarmPoolRefill();
     }
     var _d1 = Object.create(null);
@@ -1322,28 +1674,30 @@ async function fetchRandomSlideshowWorksBatch(opts) {
     runWave(fastRingFresh(), MOSAIC_FAST_WAVE_MORE_MS),
     runWave(fastRingFresh(), MOSAIC_FAST_WAVE_MORE_MS),
   ]);
-  works = fillWorksFromPool(pool, want, excludeEffective, seenFp, isFresh, themeMarathon);
+  works = fillWorksFromPool(pool, want, excludeEffective, seenFp, true, themeMarathon);
 
   if (works.length === 0) {
     await runWave(pickShuffledBatchFetchers(Math.min(8, waveSize)), null);
-    more = fillWorksFromPool(pool, want, excludeEffective, seenFp, isFresh, themeMarathon);
+    more = fillWorksFromPool(pool, want, excludeEffective, seenFp, true, themeMarathon);
     for (mi = 0; mi < more.length; mi++) {
       works.push(more[mi]);
     }
   }
   if (works.length === 0) {
     await runWave(pickShuffledBatchFetchers(Math.min(10, waveSize)), MOSAIC_BATCH_RESCUE_TIMEOUT_MS);
-    more = fillWorksFromPool(pool, want - works.length, excludeEffective, seenFp, isFresh, themeMarathon);
+    more = fillWorksFromPool(pool, want - works.length, excludeEffective, seenFp, true, themeMarathon);
     for (mi = 0; mi < more.length; mi++) {
       works.push(more[mi]);
     }
   }
   mosaicShuffle(works);
+  works = mosaicInterleaveWorksByFetcher(works);
   recordMosaicBatchReturnedWorks(works);
+  mosaicGlobalUsedTermsSyncFrom(batchUsedTerms);
   publishThemeProgress();
   if (!opts._warmRefill && pool.length) {
     var seenFpWarmB = Object.assign(Object.create(null), seenFp);
-    mosaicSurplusToWarmPool(pool, seenFpWarmB, 48, isFresh);
+    mosaicSurplusToWarmPool(pool, seenFpWarmB, 48, true);
     scheduleWarmPoolRefill();
   }
   var _dist = Object.create(null);
@@ -1365,10 +1719,16 @@ module.exports = {
   streamRandomSlideshowWorksBatch,
   randomMosaicContext,
   mosaicRowLikelyTextPage,
+  mosaicRowLikelyDocumentScan,
+  mosaicRowLikelyNonVisual,
+  mosaicTitleSeriesKey,
   mosaicTermLooksDocumentary,
+  mergeBatchExcludeWithServerRecent,
   mosaicBatchBroadArtTerm,
   mosaicBatchTermForTheme,
   mosaicBatchTermForSlot,
+  mosaicPickBatchTerm,
+  mosaicBatchRandomSearchString,
   mosaicBatchSingleRandomTerm,
   mosaicThemeDeckPop,
   mosaicThemeDeckRefill,
@@ -1377,6 +1737,9 @@ module.exports = {
   mosaicThemeSessionStatus,
   mosaicMaxTilesPerTheme,
   mosaicDistinctThemeCount,
+  mosaicWaveShouldAbort,
+  mosaicStreamCapForFetcher,
+  mosaicFetcherRingSortKey,
   MOSAIC_THEME_COUNT,
   MOSAIC_BROAD_VISUAL_TERMS,
   MOSAIC_BROAD_DOCUMENTARY_TERMS,

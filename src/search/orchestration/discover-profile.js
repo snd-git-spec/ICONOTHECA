@@ -46,7 +46,8 @@ function applyDiscoverProfile(cfg, ctx) {
     gridBand: grid,
     poolLiftoffThreshold: liftoff,
     fastWaveSkipRel: band === 'A',
-    skipBootstrapIfPoolAtLiftoff: !singleArchive && band !== 'E',
+    /** Band A: fast wave alone is not enough — always run anchor bootstrap unless pool already assembles rows. */
+    skipBootstrapIfPoolAtLiftoff: !singleArchive && band !== 'E' && band !== 'A',
     bootstrapEnabledOverride: null,
     suppressIndexUltraFocusClamp: false,
   };
@@ -104,6 +105,12 @@ function applyDiscoverProfile(cfg, ctx) {
 function poolAtOrAboveLiftoff(ctx) {
   var p = ctx.discoverProfile;
   var want = p && p.poolLiftoffThreshold != null ? p.poolLiftoffThreshold : 12;
+  var asmMin = Math.min(4, want);
+  if (typeof ctx.assembleResults === 'function') {
+    try {
+      if (ctx.assembleResults(Math.min(want, 24)).length >= asmMin) return true;
+    } catch (e) {}
+  }
   if (typeof ctx.totalBuckets !== 'function') return false;
   return ctx.totalBuckets() >= want;
 }

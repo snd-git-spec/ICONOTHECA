@@ -4,10 +4,16 @@ const { describe, it } = require('node:test');
 const assert = require('node:assert');
 const {
   mosaicRowLikelyTextPage,
+  mosaicRowLikelyDocumentScan,
+  mosaicRowLikelyNonVisual,
+  mosaicTitleSeriesKey,
+  mergeBatchExcludeWithServerRecent,
   mosaicTermLooksDocumentary,
   mosaicBatchBroadArtTerm,
   mosaicBatchTermForTheme,
   mosaicBatchTermForSlot,
+  mosaicPickBatchTerm,
+  mosaicBatchRandomSearchString,
   mosaicBatchSingleRandomTerm,
   mosaicThemeDeckPop,
   mosaicThemeDeckRefill,
@@ -16,12 +22,62 @@ const {
   mosaicThemeSessionStatus,
   mosaicMaxTilesPerTheme,
   mosaicDistinctThemeCount,
+  mosaicWaveShouldAbort,
+  mosaicStreamCapForFetcher,
+  mosaicFetcherRingSortKey,
   MOSAIC_THEME_COUNT,
   MOSAIC_BROAD_VISUAL_TERMS,
   MOSAIC_BROAD_DOCUMENTARY_TERMS,
 } = require('../src/slideshow-random');
 
 describe('slideshow-random mosaic helpers', () => {
+  it('mosaicTitleSeriesKey collapses same-event seminar titles', () => {
+    var w1 = {
+      title: "Arts and Health Witness Seminar: Participants' Statements",
+      description: '',
+    };
+    var w2 = {
+      title: 'Arts and Health Witness Seminar, Tuesday 14 June 2016, Programme',
+      description: '',
+    };
+    var k1 = mosaicTitleSeriesKey(w1);
+    var k2 = mosaicTitleSeriesKey(w2);
+    assert.ok(k1 && k2);
+    assert.strictEqual(k1, k2);
+    assert.strictEqual(
+      mosaicTitleSeriesKey({ title: 'Portrait of a nobleman', description: 'oil' }),
+      ''
+    );
+  });
+
+  it('mergeBatchExcludeWithServerRecent merges client set on fresh (sticky added at runtime)', () => {
+    var client = new Set(['client:1']);
+    var merged = mergeBatchExcludeWithServerRecent(client, true);
+    assert.ok(merged.has('client:1'));
+    var nonFresh = mergeBatchExcludeWithServerRecent(client, false);
+    assert.ok(nonFresh.has('client:1'));
+    assert.ok(nonFresh.size >= merged.size);
+  });
+
+  it('mosaicRowLikelyDocumentScan detects Wellcome seminar participant lists', () => {
+    assert.strictEqual(
+      mosaicRowLikelyDocumentScan({
+        title: 'Arts and Health Witness Seminar, Tuesday 14 June 2016, List of participants',
+        description: 'Prof Gary Ansdell',
+        source: 'Wellcome Collection',
+      }),
+      true
+    );
+    assert.strictEqual(
+      mosaicRowLikelyDocumentScan({
+        title: 'Portrait of a woman',
+        description: 'oil on canvas',
+        source: 'Metropolitan Museum',
+      }),
+      false
+    );
+  });
+
   it('mosaicRowLikelyTextPage detects folio / manuscript titles', () => {
     assert.strictEqual(
       mosaicRowLikelyTextPage({ title: 'Illuminated manuscript folio 12r', description: '' }),
@@ -97,6 +153,32 @@ describe('slideshow-random mosaic helpers', () => {
     }
   });
 
+  it('mosaicBatchRandomSearchString marks terms used and returns strings', () => {
+    var used = Object.create(null);
+    var q = mosaicBatchRandomSearchString(used);
+    assert.ok(typeof q === 'string' && q.length > 0);
+    assert.ok(used[q.toLowerCase()]);
+  });
+
+  it('mosaicPickBatchTerm uses catalog for Wikimedia', () => {
+    var s = require('../src/sources');
+    var used = Object.create(null);
+    var q = mosaicPickBatchTerm(s.fetchWikimedia, 'alchemy', used);
+    assert.ok(typeof q === 'string' && q.length > 0);
+    assert.ok(used[q.toLowerCase()]);
+  });
+
+  it('mosaicPickBatchTerm uses catalog for museums (not theme pool)', () => {
+    var s = require('../src/sources');
+    var used = Object.create(null);
+    var q = mosaicPickBatchTerm(s.fetchChicago, 'medicine', used);
+    assert.ok(typeof q === 'string' && q.length > 0);
+    assert.ok(used[q.toLowerCase()]);
+    var q2 = mosaicPickBatchTerm(s.fetchMet, 'medicine', used);
+    assert.ok(typeof q2 === 'string' && q2.length > 0);
+    assert.notStrictEqual(q2.toLowerCase(), q.toLowerCase());
+  });
+
   it('mosaicThemeDeckPop returns unique keys until refill', () => {
     mosaicThemeDeckRefill();
     var a = mosaicThemeDeckPop(3);
@@ -147,8 +229,38 @@ describe('slideshow-random mosaic helpers', () => {
     assert.strictEqual(seen.size, 15);
   });
 
+  it('mosaicWaveShouldAbort uses looser pool and museum gates', () => {
+    var pool = [];
+    var fetchers = [
+      'fetchWikimedia',
+      'fetchWikimedia',
+      'fetchEuropeana',
+      'fetchEuropeana',
+      'fetchCleveland',
+      'fetchCleveland',
+      'fetchWellcome',
+      'fetchMet',
+    ];
+    var i;
+    for (i = 0; i < 8; i++) {
+      pool.push({ _theme: 't' + i, _slideshowFetcher: fetchers[i] });
+    }
+    assert.strictEqual(mosaicWaveShouldAbort(pool, 16, 8), true);
+    assert.strictEqual(mosaicWaveShouldAbort(pool.slice(0, 3), 16, 8), false);
+  });
+
   it('mosaicDistinctThemeCount counts pool and works', () => {
     var pool = [{ _theme: 'a' }, { _theme: 'b' }, { _theme: 'a' }];
     assert.strictEqual(mosaicDistinctThemeCount(pool, [{ _theme: 'c' }]), 3);
+  });
+
+  it('mosaicStreamCapForFetcher limits AIC more than default museums', () => {
+    assert.ok(mosaicStreamCapForFetcher('fetchChicago', 12) < mosaicStreamCapForFetcher('fetchCleveland', 12));
+    assert.strictEqual(mosaicStreamCapForFetcher('fetchChicago', 12), 2);
+  });
+
+  it('mosaicFetcherRingSortKey penalises Chicago/Met for museum ring order', () => {
+    assert.ok(mosaicFetcherRingSortKey('fetchChicago') > mosaicFetcherRingSortKey('fetchCleveland'));
+    assert.ok(mosaicFetcherRingSortKey('fetchMet') > mosaicFetcherRingSortKey('fetchRijks'));
   });
 });

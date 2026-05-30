@@ -4,7 +4,7 @@ const s = require('../../sources');
 const { withConcurrency } = require('../orchestration/concurrency');
 const { pickMuseumRingSlice, mosaicShuffle } = require('../../slideshow-random');
 
-var DISCOVER_FAST_WAVE_MS = 4200;
+var DISCOVER_FAST_WAVE_MS = 3600;
 var DISCOVER_FAST_FETCH_N = 16;
 
 function discoverFastWaveFetchers(themeCount) {
@@ -17,7 +17,7 @@ function discoverFastWaveFetchers(themeCount) {
 }
 
 /**
- * Mosaic-shaped parallel seed: Wiki + Europeana + 6 fast museums, curated terms, MUST_MATCH ingest.
+ * Mosaic-shaped parallel seed: Wiki + Europeana + museums in one wide wave (first paint in ~3–4s).
  * @returns {Promise<boolean>} true → caller should return doneResult()
  */
 async function runDiscoverFastWave(ctx) {
@@ -52,17 +52,22 @@ async function runDiscoverFastWave(ctx) {
     if (ctx.shouldAbortTasks()) return true;
     if (typeof ctx.totalBuckets !== 'function') return false;
     var tb = ctx.totalBuckets();
-    var want = Math.min(12, typeof countTarget === 'number' && countTarget > 0 ? countTarget : 24);
-    if (tb < want) return false;
-    if (typeof ctx.distinctSourcesInBuckets === 'function') {
-      return ctx.distinctSourcesInBuckets() >= 4;
+    var want = Math.min(6, typeof countTarget === 'number' && countTarget > 0 ? countTarget : 24);
+    if (tb < Math.min(4, want)) return false;
+    if (typeof ctx.assembleResults === 'function') {
+      try {
+        if (ctx.assembleResults(Math.min(8, countTarget || 24)).length >= Math.min(3, want)) return true;
+      } catch (eAsm) {}
     }
-    return true;
+    if (typeof ctx.distinctSourcesInBuckets === 'function') {
+      return ctx.distinctSourcesInBuckets() >= 2 && tb >= want;
+    }
+    return tb >= want;
   }
 
   console.log('[doSearch] discoverFastWave tasks=' + tasks.length + ' themes=' + ctx.keys.length);
   if (ctx.allowMoreApiWork() || !ctx.peekAssemblyState().sat) {
-    await withConcurrency(tasks, Math.min(12, tasks.length), shouldStopFast);
+    await withConcurrency(tasks, Math.min(14, tasks.length), shouldStopFast);
     if (ctx.emitPartialMaybeShortcutSearch()) return true;
   }
   return false;

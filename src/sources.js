@@ -590,16 +590,30 @@ async function fetchMet(term, n) {
   } catch(e){console.warn("fetch error:",e.message||e);return [];}
 }
 
-async function fetchChicago(term, n) {
+async function fetchChicago(term, n, opts) {
+  opts = opts || {};
+  var mosaicBatch = !!opts.mosaicBatch;
   try {
     var base = 'https://api.artic.edu/api/v1/artworks/search?q='+encodeURIComponent(term)+'&limit='+(n*4)+'&fields=id,title,artist_display,date_display,medium_display,image_id,is_public_domain';
-    var page = Math.floor(Math.random()*6)+1; // pages 1-6
+    var bump = opts.mosaicPageBump != null ? Math.abs(opts.mosaicPageBump | 0) : 0;
+    var maxPage = 6;
+    var page = mosaicBatch ? 1 + (bump % maxPage) : Math.floor(Math.random() * 6) + 1;
     var r1 = await fetchWithTimeout(base+'&page='+page, HTTP_MS, CHICAGO_HEADERS);
     if (!r1.ok) r1 = await fetchWithTimeout(base+'&page=1', HTTP_MS, CHICAGO_HEADERS);
     var d = r1.ok ? await r1.json() : null;
     if (!d || !d.data || !d.data.length) {
       var r2 = await fetchWithTimeout(base+'&page=1', HTTP_MS, CHICAGO_HEADERS);
       d = r2.ok ? await r2.json() : null;
+    }
+    if (!d || !d.data) return [];
+    if (mosaicBatch && d.pagination && d.pagination.total_pages) {
+      maxPage = Math.max(1, Math.min(40, Number(d.pagination.total_pages) || 6));
+      if (!d.data.length && maxPage > 1) {
+        page = 1 + (bump % maxPage);
+        r1 = await fetchWithTimeout(base + '&page=' + page, HTTP_MS, CHICAGO_HEADERS);
+        if (!r1.ok) r1 = await fetchWithTimeout(base + '&page=1', HTTP_MS, CHICAGO_HEADERS);
+        d = r1.ok ? await r1.json() : null;
+      }
     }
     if (!d || !d.data) return [];
     var items=d.data.filter(function(o){return o.image_id && o.is_public_domain;}); shuffle(items);
@@ -613,9 +627,13 @@ async function fetchChicago(term, n) {
   } catch(e){console.warn("fetch error:",e.message||e);return [];}
 }
 
-async function fetchCleveland(term, n) {
+async function fetchCleveland(term, n, opts) {
+  opts = opts || {};
+  var mosaicBatch = !!opts.mosaicBatch;
   try {
-    var skip = Math.floor(Math.random()*8)*n; // random offset: 0, n, 2n … 7n
+    var skip = mosaicBatch && opts.mosaicPageBump != null
+      ? (Math.abs(opts.mosaicPageBump | 0) % 32) * n
+      : Math.floor(Math.random() * 8) * n;
     var d=await fetchWithTimeout('https://openaccess-api.clevelandart.org/api/artworks/?q='+encodeURIComponent(term)+'&has_image=1&cc0=1&limit='+(n*4)+'&skip='+skip, HTTP_MS).then(function(r){return r.json();});
     if (!d.data||!d.data.length) // retry from beginning if random offset empty
       d=await fetchWithTimeout('https://openaccess-api.clevelandart.org/api/artworks/?q='+encodeURIComponent(term)+'&has_image=1&cc0=1&limit='+(n*4), HTTP_MS).then(function(r){return r.json();});
@@ -697,40 +715,76 @@ async function fetchHarvard(term, n) {
   } catch(e){console.warn("fetchHarvard error:",e.message||e);return [];}
 }
 
-async function fetchWellcome(term, n) {
+async function fetchWellcome(term, n, opts) {
+  opts = opts || {};
+  var mosaicBatch = !!opts.mosaicBatch;
   try {
     // Catalogue API rejects pageSize > 100 with HTTP 400 ("integer < 100" in schema).
     var pageSize = Math.min(100, Math.max(12, n * 4));
-    var wPage = Math.floor(Math.random()*6)+1; // pages 1-6
-    var urlBooks = function(page) {
-      return 'https://api.wellcomecollection.org/catalogue/v2/works?query='+encodeURIComponent(term)
-        +'&workType=k&availabilities=online&pageSize='+pageSize+'&page='+page;
-    };
     var urlBroad = function(page) {
       return 'https://api.wellcomecollection.org/catalogue/v2/works?query='+encodeURIComponent(term)
         +'&availabilities=online&pageSize='+pageSize+'&page='+page;
     };
-    var r = await fetchWithTimeout(urlBooks(wPage), HTTP_MS, JSON_ACCEPT);
-    if (!r.ok) r = await fetchWithTimeout(urlBooks(1), HTTP_MS, JSON_ACCEPT);
-    var d = r.ok ? await r.json() : null;
-    if (!d || !d.results || !d.results.length) {
-      r = await fetchWithTimeout(urlBooks(1), HTTP_MS, JSON_ACCEPT);
+    var urlBooks = function(page) {
+      return 'https://api.wellcomecollection.org/catalogue/v2/works?query='+encodeURIComponent(term)
+        +'&workType=k&availabilities=online&pageSize='+pageSize+'&page='+page;
+    };
+    var bump = opts.mosaicPageBump != null ? Math.abs(opts.mosaicPageBump | 0) : 0;
+    var maxPage = mosaicBatch ? 24 : 6;
+    var wPage = mosaicBatch ? 1 + (bump % maxPage) : Math.floor(Math.random() * maxPage) + 1;
+    var r;
+    var d = null;
+    if (mosaicBatch) {
+      r = await fetchWithTimeout(urlBroad(wPage), HTTP_MS, JSON_ACCEPT);
       d = r.ok ? await r.json() : null;
-    }
-    if (!d || !d.results || !d.results.length) {
-      r = await fetchWithTimeout(urlBroad(1), HTTP_MS, JSON_ACCEPT);
+      if (d && d.totalResults) {
+        var tp = Math.ceil(Number(d.totalResults) / pageSize);
+        maxPage = Math.max(1, Math.min(40, tp));
+        if ((!d.results || !d.results.length) && maxPage > 1) {
+          wPage = 1 + (bump % maxPage);
+          r = await fetchWithTimeout(urlBroad(wPage), HTTP_MS, JSON_ACCEPT);
+          d = r.ok ? await r.json() : null;
+        }
+      }
+      if (!d || !d.results || !d.results.length) {
+        r = await fetchWithTimeout(urlBroad(1), HTTP_MS, JSON_ACCEPT);
+        d = r.ok ? await r.json() : null;
+      }
+    } else {
+      r = await fetchWithTimeout(urlBooks(wPage), HTTP_MS, JSON_ACCEPT);
+      if (!r.ok) r = await fetchWithTimeout(urlBooks(1), HTTP_MS, JSON_ACCEPT);
       d = r.ok ? await r.json() : null;
+      if (!d || !d.results || !d.results.length) {
+        r = await fetchWithTimeout(urlBooks(1), HTTP_MS, JSON_ACCEPT);
+        d = r.ok ? await r.json() : null;
+      }
+      if (!d || !d.results || !d.results.length) {
+        r = await fetchWithTimeout(urlBroad(1), HTTP_MS, JSON_ACCEPT);
+        d = r.ok ? await r.json() : null;
+      }
     }
     if (!d || !d.results) return [];
-    var items=d.results.filter(function(w){return w.thumbnail&&w.thumbnail.url;}); shuffle(items);
-    // Wellcome has very rich descriptions that cause false matches - prefer title matches
-    items.sort(function(a,b){
-      var at = (a.title||'').toLowerCase(), bt = (b.title||'').toLowerCase();
-      var tl = term.toLowerCase();
-      var aMatch = tl.split(' ').filter(function(w){return w.length>4;}).some(function(w){return at.indexOf(w)!==-1;});
-      var bMatch = tl.split(' ').filter(function(w){return w.length>4;}).some(function(w){return bt.indexOf(w)!==-1;});
-      return (bMatch?1:0) - (aMatch?1:0);
-    });
+    var items=d.results.filter(function(w){return w.thumbnail&&w.thumbnail.url;});
+    if (mosaicBatch) {
+      items = items.filter(function(w) {
+        var blob = ((w.title || '') + ' ' + (String(w.description || '').slice(0, 300))).toLowerCase();
+        if (/(witness seminar|arts and health|list of participants|participants'? statements|programme|typewritten|proceedings|bulletin)/i.test(blob)) {
+          return false;
+        }
+        return !(/\b(seminar|programme|participants|statements)\b/i.test(blob) && /\b(health|witness)\b/i.test(blob));
+      });
+    }
+    shuffle(items);
+    if (!mosaicBatch) {
+      // Wellcome has very rich descriptions that cause false matches - prefer title matches
+      items.sort(function(a,b){
+        var at = (a.title||'').toLowerCase(), bt = (b.title||'').toLowerCase();
+        var tl = term.toLowerCase();
+        var aMatch = tl.split(' ').filter(function(w){return w.length>4;}).some(function(w){return at.indexOf(w)!==-1;});
+        var bMatch = tl.split(' ').filter(function(w){return w.length>4;}).some(function(w){return bt.indexOf(w)!==-1;});
+        return (bMatch?1:0) - (aMatch?1:0);
+      });
+    }
     var results=[];
     items.slice(0,n).forEach(function(w){
       var thumb=w.thumbnail.url;

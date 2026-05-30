@@ -10,9 +10,9 @@ const {
 } = require('../src/search/phases/discover-fast-wave');
 
 describe('discover fast wave', () => {
-  it('discoverFastWaveFetchers returns 8 backends including Wiki and Europeana', () => {
-    var fns = discoverFastWaveFetchers();
-    assert.strictEqual(fns.length, 8);
+  it('discoverFastWaveFetchers returns 8+ backends including Wiki and Europeana', () => {
+    var fns = discoverFastWaveFetchers(2);
+    assert.ok(fns.length >= 8);
     var names = fns.map(function(fn) {
       return fn && fn.name ? fn.name : '';
     });
@@ -20,8 +20,15 @@ describe('discover fast wave', () => {
     assert.ok(names.indexOf('fetchEuropeana') >= 0);
   });
 
+  it('single-theme fast wave includes Flickr Commons', () => {
+    var names = discoverFastWaveFetchers(1).map(function(fn) {
+      return fn && fn.name ? fn.name : '';
+    });
+    assert.ok(names.indexOf('fetchFlickrCommons') >= 0);
+  });
+
   it('uses mosaic-aligned timeout and fetch page size constants', () => {
-    assert.strictEqual(DISCOVER_FAST_WAVE_MS, 4200);
+    assert.strictEqual(DISCOVER_FAST_WAVE_MS, 3600);
     assert.strictEqual(DISCOVER_FAST_FETCH_N, 16);
   });
 

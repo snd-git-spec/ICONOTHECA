@@ -1380,7 +1380,10 @@ function northAmericanIndigenousNoiseReject(text) {
 // Rejects: "Bear Grylls", "Portrait of Lord Crane", "bull market", "Papal Bull", etc.
 
 // Tier 1: high-specificity compound/proper-noun signals
-var _animalStrongRe = /bestiary|Physiologus|Aberdeen\s+Bestiary|Rochester\s+Bestiary|Audubon|George\s+Stubbs|Rosa\s+Bonheur|Paulus\s+Potter|\bGesner\b|\bBuffon\b|\bMuybridge\b|\bMerian\b|\bHaeckel\b|John\s+Gould|Edward\s+Lear|Beatrix\s+Potter|Grandville|Lascaux|Altamira|Chauvet|cave\s+(?:painting|art)|Scythian\s+(?:animal|gold|art|style)|animal[- ]style|zoomorphic|\bfalconry\b|\bkitsune\b|\btanuki\b|\bnetsuke\b|\baquamanile\b|totem\s+(?:animal|pole)|Apis\s+bull|\bBastet\b|\bSobek\b|\bAnubis\b|Horus\s+falcon|Thoth\s+(?:ibis|baboon)|\bscarab\b|tauroctony|Minoan\s+bull|bull\s+leaping|Assyrian\s+lion|hunting\s+carpet|bird\s+of\s+paradise|\bequestrian\b|\bouroboros\b|\bfenghuang\b|\bqilin\b|\bkirin\b|\bshishi\b|\bkomainu\b|Watson\s+and\s+the\s+Shark|Copley\s+shark|Jakuchu|Maruyama\s+Okyo|Hondecoeter|Aelbert\s+Cuyp|Pieter\s+Boel|Jan\s+Fyt|D\xFCrer.{0,80}hare|hare.{0,80}D\xFCrer|D\xFCrer.{0,80}rhinoceros|rhinoceros.{0,80}D\xFCrer/i;
+var _animalStrongRe = /bestiary|Physiologus|Aberdeen\s+Bestiary|Rochester\s+Bestiary|Audubon|George\s+Stubbs|Rosa\s+Bonheur|Paulus\s+Potter|\bGesner\b|\bBuffon\b|\bMuybridge\b|\bMerian\b|\bHaeckel\b|John\s+Gould|Edward\s+Lear|Beatrix\s+Potter|Grandville|Lascaux|Altamira|Chauvet|cave\s+(?:painting|art)|Scythian\s+(?:animal|gold|art|style)|animal[- ]style|zoomorphic|\bfalconry\b|\bkitsune\b|\btanuki\b|\bnetsuke\b|\baquamanile\b|totem\s+(?:animal|pole)|Apis\s+bull|\bBastet\b|\bSobek\b|\bAnubis\b|Horus\s+falcon|Thoth\s+(?:ibis|baboon)|\bscarab\b|tauroctony|Minoan\s+bull|bull\s+leaping|Assyrian\s+lion|hunting\s+carpet|bird\s+of\s+paradise|\bequestrian\b|\bouroboros\b|\bfenghuang\b|\bqilin\b|\bkirin\b|\bshishi\b|\bkomainu\b|Watson\s+and\s+the\s+Shark|Copley\s+shark|Jakuchu|Maruyama\s+Okyo|Hondecoeter|Aelbert\s+Cuyp|Pieter\s+Boel|Jan\s+Fyt|D\xFCrer.{0,80}hare|hare.{0,80}D\xFCrer|D\xFCrer.{0,80}rhinoceros|rhinoceros.{0,80}D\xFCrer|\bcameo\b|\bintaglio\b|\bglyptic\b|Book\s+of\s+Kells|Hunt\s+of\s+the\s+Unicorn|Bayeux\s+tapestry|mosaic\s+pavement|natural\s+history\s+plate|zoological\s+illustration|ornithology\s+plate|fauna\s+illustration|\bLuristan\b|\bOrdos\b|Pictish\s+beast|\bMoche\b|\bNasca\b|Benin\s+bronze|Ife\s+bronze|Fang\s+mask|Inuit\s+carving|Northwest\s+Coast\s+totem|petroglyph|rock\s+art\s+animal|marginalia\s+animal|drolleries\s+manuscript|menagerie\s+illustration|dead\s+game\s+still\s+life|animal\s+locomotion/i;
+
+// Hard rejects: non-art, idioms, modern junk (checked before tier 2/3 accept)
+var _animalWeakRejectRe = /\bveterinary\b|\btaxidermy\s+specimen\b|\banimal\s+rights\b|\blivestock\s+market\b|\bpoultry\s+farm\b|\bzoo\s+entrance\b|\bwildlife\s+camera\s+trap\b|\bbull\s+market\b|\bpapal\s+bull\b|\bgolden\s+bull\b(?!\s+leaping)|\bconstruction\s+crane\b|\bcrane\s+(?:hoist|machine|operator)\b|\bseal\s+of\s+approval\b|\bwax\s+seal\s+document\b|\bBear\s+Grylls\b/i;
 
 // Tier 2: unambiguous animal names (rarely used as human surnames)
 var _animalClearRe = /\blion\b|\btiger\b|\bleopard\b|\bcheetah\b|\bjaguar\b|\bpuma\b|\bcougar\b|\blynx\b|\belephant\b|\brhinoceros\b|\bhippopotamus\b|\bpeacock\b|\bpeahen\b|\bheron\b|\bstork\b|\bibis\b|\bpelican\b|\btoucan\b|\bmacaw\b|\bparrot\b|\bcockatoo\b|\bowl\b|\bosprey\b|\bkestrel\b|\bserpent\b|\bcobra\b|\bviper\b|\bpython\b|\basp\b|\bcrocodile\b|\balligator\b|\bcaiman\b|\bchameleon\b|\bbutterfly\b|\bdragonfly\b|\bcicada\b|\blocust\b|\bdolphin\b|\bwhale\b|\boctopus\b|\bcuttlefish\b|\bwalrus\b|\bbison\b|\baurochs\b|\bmammoth\b|\bmastodon\b|\bzebra\b|\bgiraffe\b|\bgorilla\b|\bchimpanzee\b|\bdodo\b|\bnarwhal\b|\bthylacine\b|\bkangaroo\b|\bwallaby\b|\bplatypus\b|\bkoala\b|\bcamel\b|\bllama\b|\balpaca\b|\bcondor\b|\bjellyfish\b|\bscorpion\b|\bscarab\b/i;
@@ -1396,12 +1399,15 @@ var _titleContextRe = /\b(?:portrait|biography|autobiography|Lord|Lady|Sir|Mrs|M
 
 function animalsInArtNoiseReject(text) {
   if (!text) return true;
+  if (_animalWeakRejectRe.test(text)) return true;
   // Tier 1: strong signal — accept immediately
   if (_animalStrongRe.test(text)) return false;
   // Tier 2: unambiguous animal name present
   if (_animalClearRe.test(text)) return false;
   // Tier 3: ambiguous animal name — require art medium, reject title/name context
   if (_animalAmbigRe.test(text)) {
+    if (/\bbull\b/i.test(text) && /\b(?:papal|market|document|decree|privilege)\b/i.test(text)) return true;
+    if (/\bcrane\b/i.test(text) && /\b(?:construction|machine|hoist|tower|operator)\b/i.test(text)) return true;
     if (_titleContextRe.test(text)) return true;
     if (_artMediumForAnimalRe.test(text)) return false;
     return true;

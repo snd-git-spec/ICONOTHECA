@@ -1,7 +1,7 @@
 'use strict';
 /**
  * Search terms — theme key: animals_in_art
- * Label: Animals in Art
+ * Label: Animals
  * Group: RECURRING FORMS
  * Edit this file, then: node build-themes.js
  */
@@ -536,7 +536,7 @@ module.exports = [
   "Muybridge motion study animal",
   "stereoview animal photograph",
   "wildlife photograph early",
-  "taxidermy museum photograph",
+  "19th century menagerie illustration",
 
   // === SCIENTIFIC ILLUSTRATION ===
   "veterinary anatomy horse illustration",
@@ -607,5 +607,44 @@ module.exports = [
   "sphinx Egyptian lion body",
   "ibex gazelle Persian art",
   "lion hunt Assyrian relief",
+
+  // === GLYPTIC, MANUSCRIPT & PRINT (precision adds) ===
+  "animal cameo",
+  "animal intaglio ring",
+  "Greek animal frieze",
+  "animal hunting carpet",
+  "Safavid animal painting",
+  "arabesque animal",
+  "marginalia animal manuscript",
+  "drolleries manuscript animal",
+  "ornithology hand coloured plate",
+  "fish engraving natural history",
+  "animal bronze statuette",
+  "votive animal figurine",
+  "mosaic pavement animal",
+  "Book of Kells animal",
+  "Hunt of the Unicorn tapestry",
+  "Moche animal ceramic",
+  "Nasca animal vessel",
+  "Benin bronze leopard",
+  "Ife bronze head animal",
+  "Fang mask animal",
+  "Inuit animal carving",
+  "petroglyph animal rock art",
+  "glyptic animal seal",
+  "Persian animal carpet",
+  "Islamic animal manuscript",
+  "Roman animal mosaic",
+  "Assyrian animal relief",
+  "Egyptian faience animal",
+  "Chinese animal tomb figurine",
+  "Tang dynasty animal pottery",
+  "Japanese animal screen painting",
+  "Mughal animal miniature",
+  "Renaissance animal study",
+  "Baroque animal still life",
+  "Dutch animal painting 17th century",
+  "Victorian animal illustration",
+  "Grandville animal caricature",
 
 ];

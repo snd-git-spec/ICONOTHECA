@@ -614,6 +614,10 @@ async function handleMosaicStream(req, res) {
   const sentFp = new Set();
   function emitWork(w) {
     if (!w || closed) return;
+    try {
+      const slideshow = require('./src/slideshow-random');
+      if (slideshow.mosaicRowLikelyDocumentScan && slideshow.mosaicRowLikelyDocumentScan(w)) return;
+    } catch (eDoc) {}
     const a = sapi.imageUrlFingerprint(w.downloadUrl || '');
     const b = sapi.imageUrlFingerprint(w.thumbnailUrl || '');
     const key = a || b || '';
