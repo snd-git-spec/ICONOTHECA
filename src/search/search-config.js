@@ -527,7 +527,13 @@ function buildSearchConfig(p) {
     skipGlobalUrlDedup: true,
   };
 
-  applyDiscoverProfile(cfgOut, { N: N, count: count, singleArchive: singleArchive, continuation: continuation });
+  applyDiscoverProfile(cfgOut, {
+    N: N,
+    count: count,
+    singleArchive: singleArchive,
+    continuation: continuation,
+    keys: keys,
+  });
 
   var riskPolicy = buildRiskPolicy({
     N: N,

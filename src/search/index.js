@@ -374,6 +374,23 @@ async function doSearch({ themes: keys, count, source: src, onProgress, onPartia
     if (!sourcesToQuery.length) sourcesToQuery = ALL_SOURCES;
   }
 
+  // Mesoamerican Civilisations: "codex" and broad manuscript terms flood European medieval catalogs (Codex Manesse).
+  // Prefer museum/collection sources in ultraFocus (mirror andean). Always apply for single-theme runs (any src=).
+  if (Array.isArray(keys) && keys.length === 1 && keys[0] === 'mesoamerican') {
+    sourcesToQuery = sourcesToQuery.filter(function(fn) {
+      if (!fn || !fn.name) return false;
+      if (fn.name === 'fetchYale') return false;
+      if (fn.name === 'fetchNypl') return false;
+      if (fn.name === 'fetchInternetArchive') return false;
+      if (fn.name === 'fetchBodleian') return false;
+      if (fn.name === 'fetchHeidelberg') return false;
+      if (fn.name === 'fetchFlickrCommons') return false;
+      if (fn.name === 'fetchHistorypin') return false;
+      return true;
+    });
+    if (!sourcesToQuery.length) sourcesToQuery = ALL_SOURCES;
+  }
+
   // Chinese Sacred & Taoist: "chinese" collides with massive documentary photo/library catalogs.
   // In ultraFocus, drop the noisiest high-volume backends to keep results iconographic (temples, deities, ritual prints).
   if ((!srcRaw || srcRaw === 'all') && Array.isArray(keys) && keys.length === 1 && keys[0] === 'chinese') {
@@ -836,6 +853,16 @@ async function doSearch({ themes: keys, count, source: src, onProgress, onPartia
       if (!allSourcesHaveHadAttempt()) return false;
       return currentAssemblyDistinctSources() >= 2;
     }
+    if (ultraFocus && N === 1 && keys.length === 1 && keys[0] === 'mesoamerican') {
+      var elapsedMeso = Date.now() - _searchT0;
+      if (elapsedMeso >= 22000) {
+        try {
+          var asmMeso = assembleResults(count);
+          var mesoTarget = Math.min(count, Math.max(24, Math.floor(count * 0.5)));
+          if (asmMeso.length >= mesoTarget) return true;
+        } catch (eMesoSc) {}
+      }
+    }
     if (ultraFocus && N === 1) {
       var minUltraPool = Math.min(8, Math.max(4, Math.ceil(count * 0.35)));
       if (totalBuckets() < minUltraPool) return false;
@@ -1104,10 +1131,11 @@ async function doSearch({ themes: keys, count, source: src, onProgress, onPartia
       // Multi-archive cold start: P1 uses skipRelevance; token/glossary bridges often miss museum metadata →
       // pool 0 for 20–40s on single-theme, 2-theme, and few-multi (3–8) runs — not only section rows.
       // Accept ranked API rows once common filters passed; tb<14 keeps this a liftoff phase only.
+      var liftoffTbCap = 14;
       var zeroPoolRelevanceBypass =
         !singleArchive &&
         !bulkRecallMode &&
-        tb < 14 &&
+        tb < liftoffTbCap &&
         (Date.now() - _searchT0) > 400 &&
         (sectionQuick || ultraFocus || fewMultiWide || N === 2);
       return {
@@ -1795,6 +1823,7 @@ async function doSearch({ themes: keys, count, source: src, onProgress, onPartia
       wideMultiTightOrchestration: wideMultiTightOrchestration,
       sectionQuick: !!sectionQuick,
       riskPolicy: riskPolicy,
+      mesoamericanUltraFocus: !!(ultraFocus && N === 1 && keys.length === 1 && keys[0] === 'mesoamerican'),
     });
   }
 

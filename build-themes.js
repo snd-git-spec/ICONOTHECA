@@ -299,7 +299,7 @@ body::before{content:'';position:fixed;inset:0;background-image:url("data:image/
 .masthead{padding:48px 0 36px;border-bottom:1px solid var(--goldrule);margin-bottom:40px;position:relative}
 .masthead-logo{position:absolute;top:50%;right:0;transform:translateY(-50%);width:clamp(90px,10vw,140px);opacity:0.9}
 @media(max-width:600px){.masthead-logo{width:72px;top:16px;transform:none}}
-.title-eyebrow{font-family:'Cormorant SC',serif;font-size:10px;font-weight:300;letter-spacing:.4em;color:var(--gold);text-transform:uppercase;display:block;margin-bottom:10px}
+.title-eyebrow{font-family:'Cormorant SC',serif;font-size:7px;font-weight:300;letter-spacing:.32em;color:var(--gold);text-transform:uppercase;display:block;margin-bottom:6px}
 .title-main{font-family:'Cormorant SC',serif;font-size:clamp(40px,7vw,86px);font-weight:300;color:var(--parch);letter-spacing:.05em;line-height:.9;display:block}
 .title-main em{font-family:'IM Fell English',serif;font-style:italic;color:var(--gold2);font-weight:400}
 .title-sub{font-family:'Cormorant Garamond',serif;font-style:italic;font-size:15px;color:var(--parch3);letter-spacing:.04em;margin-top:14px;display:block}
@@ -1383,6 +1383,8 @@ var _discoverDripQueue=[];
 var _discoverDripTimer=null;
 var _discoverSearchDone=false;
 var DISCOVER_DRIP_MS=50;
+/** First N streamed cards paint immediately (no drip stagger) for faster first screen. */
+var DISCOVER_IMMEDIATE_FIRST=8;
 function _makeSkeleton(){
   var d=document.createElement('div');
   d.className='card-skeleton';
@@ -1428,8 +1430,9 @@ function appendDiscoverCards(works,startIdx,immediate){
   if(!works||!works.length)return;
   var grid=document.getElementById('grid');
   for(var i=0;i<works.length;i++){
-    var card=createResultCardElement(works[i],startIdx+i,immediate?i:0);
-    if(immediate){
+    var paintNow=immediate||(startIdx+i<DISCOVER_IMMEDIATE_FIRST);
+    var card=createResultCardElement(works[i],startIdx+i,paintNow?i:0);
+    if(paintNow){
       if(!grid)continue;
       var skel=grid.querySelector('.card-skeleton');
       if(skel){try{grid.replaceChild(card,skel);}catch(e){grid.appendChild(card);}}
@@ -2284,10 +2287,11 @@ function mosaicRecordShownFingerprints(w){
 var MOSAIC_PATH='/api/mosaic/next';
 var MOSAIC_BATCH_PATH='/api/mosaic/batch';
 var MOSAIC_STREAM_PATH='/api/mosaic/stream';
-var MOSAIC_BATCH_N=14;
-var MOSAIC_PARALLEL_BATCHES=3;
+var MOSAIC_BATCH_N=10;
+var MOSAIC_PARALLEL_BATCHES=1;
 var MOSAIC_THEME_SESSION_KEY='iconothecaMosaicThemeSession';
 var _mosaicNeedFresh=true;
+var _mosaicPumpClear=false;
 function mosaicNewThemeSessionId(){
   try{
     if(typeof crypto!=='undefined'&&crypto.randomUUID) return crypto.randomUUID();
@@ -2309,15 +2313,126 @@ function mosaicEnsureThemeSession(reset){
   return id;
 }
 var _mosaicEsClients=[];
-var _mosaicStreamQueues=[[],[],[]];
+var _mosaicStreamQueues=[];
 var _mosaicStreamInterleaveSlot=0;
 function mosaicResetStreamQueues(){
-  _mosaicStreamQueues=[[],[],[]];
+  var qi;
+  _mosaicStreamQueues=[];
+  for(qi=0;qi<MOSAIC_PARALLEL_BATCHES;qi++) _mosaicStreamQueues.push([]);
   _mosaicStreamInterleaveSlot=0;
 }
+function mosaicFetcherIsHeavyPump(srcKey){
+  return srcKey==='fetchChicago'||srcKey==='fetchMet';
+}
+var MOSAIC_DRAIN_ROUND_MAX=6;
+var MOSAIC_DEEP_MIX_THEME_MIN=3;
 var _mosaicPumpStreamSources=Object.create(null);
+var _mosaicGridSrcCounts=Object.create(null);
+var _mosaicGridThemesBySrc=Object.create(null);
+var _mosaicPumpPaintedBySrc=Object.create(null);
+var _mosaicLastPaintedSrc='';
+var _mosaicDrainSrcPainted=Object.create(null);
+var _mosaicPumpStartedAt=0;
+function mosaicDeepMixCap(){
+  var n=MOSAIC_BATCH_N||10;
+  return Math.min(3,Math.max(2,Math.ceil(n/4)));
+}
+function mosaicThemeKeyForWork(w){
+  return w&&w._theme?String(w._theme):'';
+}
+function mosaicEnsureThemeSet(srcKey){
+  if(!srcKey) return null;
+  if(!_mosaicGridThemesBySrc[srcKey]) _mosaicGridThemesBySrc[srcKey]=Object.create(null);
+  return _mosaicGridThemesBySrc[srcKey];
+}
+function mosaicCollectThemesForSrc(srcKey){
+  var set=Object.create(null);
+  var k;
+  var gridSet=_mosaicGridThemesBySrc[srcKey];
+  if(gridSet){
+    for(k in gridSet){ if(gridSet.hasOwnProperty(k)) set[k]=true; }
+  }
+  var qi,sl,qq,w,t;
+  for(qi=0;qi<_mosaicStreamQueues.length;qi++){
+    qq=_mosaicStreamQueues[qi];
+    if(!qq) continue;
+    for(sl=0;sl<qq.length;sl++){
+      w=qq[sl];
+      if(mosaicStreamSourceKey(w)===srcKey){
+        t=mosaicThemeKeyForWork(w);
+        if(t) set[t]=true;
+      }
+    }
+  }
+  return set;
+}
+function mosaicDistinctThemeCountForSrc(srcKey){
+  return Object.keys(mosaicCollectThemesForSrc(srcKey)).length;
+}
+function mosaicSourceHasDeepMix(srcKey){
+  return mosaicDistinctThemeCountForSrc(srcKey)>=MOSAIC_DEEP_MIX_THEME_MIN;
+}
+function mosaicGridCellCount(){
+  var grid=document.getElementById('mosaicGrid');
+  if(!grid) return mosaicWorks.length;
+  var cells=grid.querySelectorAll('.mosaic-cell');
+  return cells?cells.length:mosaicWorks.length;
+}
+function mosaicLastCellMeta(){
+  var grid=document.getElementById('mosaicGrid');
+  if(!grid) return null;
+  var cells=grid.querySelectorAll('.mosaic-cell:not([data-mosaic-skel="1"])');
+  if(!cells||!cells.length) return null;
+  var last=cells[cells.length-1];
+  return {
+    fetcher:last.getAttribute('data-mosaic-fetcher')||'',
+    theme:last.getAttribute('data-mosaic-theme')||'',
+  };
+}
+function mosaicAdjacentWouldDup(work){
+  var meta=mosaicLastCellMeta();
+  if(!meta) return false;
+  var srcKey=mosaicStreamSourceKey(work);
+  var th=mosaicThemeKeyForWork(work);
+  if(meta.fetcher&&srcKey&&meta.fetcher===srcKey){
+    if(!meta.theme||!th||meta.theme===th) return true;
+  }
+  return false;
+}
+function mosaicMayPaintFromSource(srcKey,isFirstCell){
+  if(!srcKey) return true;
+  if(isFirstCell) return true;
+  if(_mosaicDrainSrcPainted[srcKey]) return false;
+  var painted=_mosaicPumpPaintedBySrc[srcKey]||0;
+  var deep=mosaicSourceHasDeepMix(srcKey);
+  var cap=deep?mosaicDeepMixCap():2;
+  var gridSources=Object.keys(_mosaicGridSrcCounts).length;
+  if(!deep){
+    if(painted>=2) return false;
+    if(gridSources<2&&painted>=1) return false;
+    if(_mosaicLastPaintedSrc===srcKey&&painted>=1) return false;
+  }else if(painted>=cap) return false;
+  return true;
+}
+function mosaicRecordPaintFromSource(w){
+  var srcKey=mosaicStreamSourceKey(w);
+  if(!srcKey) return;
+  _mosaicPumpPaintedBySrc[srcKey]=(_mosaicPumpPaintedBySrc[srcKey]||0)+1;
+  _mosaicLastPaintedSrc=srcKey;
+  _mosaicDrainSrcPainted[srcKey]=true;
+  var th=mosaicThemeKeyForWork(w);
+  if(th){
+    var ts=mosaicEnsureThemeSet(srcKey);
+    ts[th]=true;
+  }
+}
 function mosaicResetPumpStreamSources(){
   _mosaicPumpStreamSources=Object.create(null);
+  _mosaicGridSrcCounts=Object.create(null);
+  _mosaicGridThemesBySrc=Object.create(null);
+  _mosaicPumpPaintedBySrc=Object.create(null);
+  _mosaicLastPaintedSrc='';
+  _mosaicDrainSrcPainted=Object.create(null);
 }
 function mosaicStreamSourceKey(w){
   if(!w) return '';
@@ -2337,27 +2452,69 @@ function mosaicDrainOneInterleavedWork(runGen){
   var sl;
   var w;
   var errEl=document.getElementById('mosaicError');
-  for(i=0;i<MOSAIC_PARALLEL_BATCHES;i++){
-    sl=(_mosaicStreamInterleaveSlot+i)%MOSAIC_PARALLEL_BATCHES;
-    if(!_mosaicStreamQueues[sl].length) continue;
-    _mosaicStreamInterleaveSlot=(sl+1)%MOSAIC_PARALLEL_BATCHES;
-    w=_mosaicStreamQueues[sl].shift();
-    if(mosaicAppendWork(w)){
-      mosaicNotePumpStreamSource(w);
+  _mosaicDrainSrcPainted=Object.create(null);
+  var isFirstCell=mosaicGridCellCount()===0;
+  var srcCount=mosaicPumpStreamSourceCount();
+  var elapsed=Date.now()-(_mosaicPumpStartedAt||0);
+  var allowOneHeavy=isFirstCell||elapsed>150;
+  var deferredHeavy=false;
+  function tryPaintWork(work,slotIdx){
+    var srcKey=mosaicStreamSourceKey(work);
+    if(!isFirstCell){
+      if(srcCount<2&&mosaicFetcherIsHeavyPump(srcKey)&&!allowOneHeavy){
+        _mosaicStreamQueues[slotIdx].push(work);
+        deferredHeavy=true;
+        return false;
+      }
+      if(!mosaicMayPaintFromSource(srcKey,false)){
+        _mosaicStreamQueues[slotIdx].push(work);
+        return false;
+      }
+      if(mosaicAdjacentWouldDup(work)){
+        _mosaicStreamQueues[slotIdx].push(work);
+        return false;
+      }
+    }
+    if(mosaicAppendWork(work)){
+      if(srcKey) _mosaicGridSrcCounts[srcKey]=(_mosaicGridSrcCounts[srcKey]||0)+1;
+      mosaicRecordPaintFromSource(work);
+      mosaicNotePumpStreamSource(work);
       mosaicEnsureSingleSkeleton(runGen);
       if(errEl) errEl.hidden=true;
+      isFirstCell=false;
       return true;
+    }
+    return false;
+  }
+  for(i=0;i<MOSAIC_PARALLEL_BATCHES;i++){
+    sl=(_mosaicStreamInterleaveSlot+i)%MOSAIC_PARALLEL_BATCHES;
+    if(!_mosaicStreamQueues[sl]||!_mosaicStreamQueues[sl].length) continue;
+    _mosaicStreamInterleaveSlot=(sl+1)%MOSAIC_PARALLEL_BATCHES;
+    w=_mosaicStreamQueues[sl].shift();
+    if(tryPaintWork(w,sl)) return true;
+  }
+  if(deferredHeavy){
+    for(i=0;i<MOSAIC_PARALLEL_BATCHES;i++){
+      sl=(_mosaicStreamInterleaveSlot+i)%MOSAIC_PARALLEL_BATCHES;
+      if(!_mosaicStreamQueues[sl]||!_mosaicStreamQueues[sl].length) continue;
+      _mosaicStreamInterleaveSlot=(sl+1)%MOSAIC_PARALLEL_BATCHES;
+      w=_mosaicStreamQueues[sl].shift();
+      var srcKey3=mosaicStreamSourceKey(w);
+      if(!isFirstCell&&mosaicFetcherIsHeavyPump(srcKey3)&&mosaicPumpStreamSourceCount()<2) continue;
+      if(tryPaintWork(w,sl)) return true;
     }
   }
   return false;
 }
-function mosaicDrainAllStreamQueues(runGen){
+function mosaicDrainAllStreamQueues(runGen,maxRounds){
   var n=0;
-  var guard=0;
-  var maxGuard=500;
-  while(guard<maxGuard&&(_mosaicStreamQueues[0].length||_mosaicStreamQueues[1].length||_mosaicStreamQueues[2].length)){
-    guard++;
-    if(mosaicDrainOneInterleavedWork(runGen)) n++;
+  var r=0;
+  var limit=maxRounds==null?MOSAIC_DRAIN_ROUND_MAX:(maxRounds|0);
+  if(limit<1) limit=1;
+  while(r<limit){
+    if(!mosaicDrainOneInterleavedWork(runGen)) break;
+    n++;
+    r++;
   }
   return n;
 }
@@ -2464,11 +2621,15 @@ function mosaicExcludeQuery(){
 }
 function mosaicBatchQuerySuffix(slotForQuery, freshFlag){
   var parts=['n='+String(MOSAIC_BATCH_N)];
-  var sl=slotForQuery==null?0:Math.max(0,Math.min(2,slotForQuery|0));
+  var sl=slotForQuery==null?0:Math.max(0,Math.min(MOSAIC_PARALLEL_BATCHES-1,slotForQuery|0));
   parts.push('slot='+String(sl));
   var ts=mosaicEnsureThemeSession(false);
   if(ts) parts.push('themeSession='+encodeURIComponent(ts));
   if(freshFlag) parts.push('fresh=1');
+  if(_mosaicPumpClear){
+    parts.push('clear=1');
+    _mosaicPumpClear=false;
+  }
   var ex=mosaicExcludeQuery();
   if(ex&&ex.length>1) parts.push(ex.slice(1));
   return '?'+parts.join('&');
@@ -2783,15 +2944,27 @@ function mosaicPump(){
   }
   function applyOneBatchJson(res){
     if(runGen!==mosaicPumpGen) return 0;
-    var added=0,wj;
+    var added=0,wj,w,sk;
     if(res.httpOk&&res.data&&res.data.ok&&res.data.works&&Array.isArray(res.data.works)&&res.data.works.length){
       for(wj=0;wj<res.data.works.length;wj++){
-        if(mosaicAppendWork(res.data.works[wj])) added++;
+        w=res.data.works[wj];
+        sk=mosaicStreamSourceKey(w);
+        if(!mosaicMayPaintFromSource(sk,mosaicGridCellCount()===0)) continue;
+        if(mosaicAppendWork(w)){
+          mosaicRecordPaintFromSource(w);
+          added++;
+        }
       }
       return added;
     }
     if(res.httpOk&&res.data&&res.data.ok&&res.data.work){
-      if(mosaicAppendWork(res.data.work)) return 1;
+      w=res.data.work;
+      sk=mosaicStreamSourceKey(w);
+      if(!mosaicMayPaintFromSource(sk,mosaicGridCellCount()===0)) return 0;
+      if(mosaicAppendWork(w)){
+        mosaicRecordPaintFromSource(w);
+        return 1;
+      }
     }
     return 0;
   }
@@ -2836,20 +3009,20 @@ function mosaicPump(){
     var streamAdded=0;
     var pumpContinuedEarly=false;
     var pumpStartedAt=Date.now();
+    _mosaicPumpStartedAt=pumpStartedAt;
     function maybeContinuePumpEarly(){
       if(pumpContinuedEarly||runGen!==mosaicPumpGen) return;
-      if(streamAdded<3) return;
-      if(mosaicPumpStreamSourceCount()<2&&streamAdded<5&&Date.now()-pumpStartedAt<1400) return;
-      var grid=document.getElementById('mosaicGrid');
-      if(grid){
-        var sk=grid.querySelector('[data-mosaic-skel="1"]');
-        if(!sk&&streamAdded<4) return;
-      }
+      if(streamAdded<1) return;
+      var elapsed=Date.now()-pumpStartedAt;
+      if(streamAdded<2&&mosaicPumpStreamSourceCount()<2&&elapsed<250) return;
       pumpContinuedEarly=true;
+      streamAdded+=mosaicDrainAllStreamQueues(runGen,3);
+      mosaicCloseAllStreams();
       nextMs=0;
       scheduleContinuation();
     }
     function oneStreamFinished(){
+      if(pumpContinuedEarly) return;
       streamDone++;
       if(streamDone<MOSAIC_PARALLEL_BATCHES) return;
       streamAdded+=mosaicDrainAllStreamQueues(runGen);
@@ -2901,9 +3074,9 @@ function mosaicPump(){
         tryOpenStreamUrl();
       },delayMs||0);
     }
-    openStreamForSlot(0,0);
-    openStreamForSlot(1,40);
-    openStreamForSlot(2,80);
+    for(var slOpen=0;slOpen<MOSAIC_PARALLEL_BATCHES;slOpen++){
+      openStreamForSlot(slOpen,0);
+    }
     return;
   }
   mosaicPumpJsonBatch();
@@ -2925,9 +3098,16 @@ function mosaicAppendWork(w){
   if(mosaicIsDuplicateWork(w)) return false;
   mosaicRecordShownFingerprints(w);
   mosaicWorks.push(w);
+  try{
+    if(localStorage.getItem('iconothecaMosaicDebug')==='1'){
+      console.log('[mosaic] paint theme='+(w._theme||'?')+' term="'+(w._slideshowTerm||'')+'" src='+(w._slideshowFetcher||'?'));
+    }
+  }catch(eDbg){}
   var cell=document.createElement('button');
   cell.type='button';
   cell.className='mosaic-cell';
+  cell.setAttribute('data-mosaic-fetcher', w._slideshowFetcher||'');
+  cell.setAttribute('data-mosaic-theme', w._theme||'');
   cell.setAttribute('aria-label',(w.title||'Work')+', '+String(w.source||'').slice(0,80));
   cell.title=(w.title||'Untitled')+' — '+(w.source||'');
   (function(work){
@@ -2964,7 +3144,8 @@ function mosaicClear(){
   mosaicPumpGen++;
   mosaicCloseAllStreams();
   _mosaicNeedFresh=true;
-  mosaicEnsureThemeSession(true);
+  _mosaicPumpClear=true;
+  mosaicEnsureThemeSession(false);
   var grid=document.getElementById('mosaicGrid');
   if(grid)grid.innerHTML='';
   mosaicWorks=[];

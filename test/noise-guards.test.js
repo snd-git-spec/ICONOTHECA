@@ -14,6 +14,7 @@ const {
   calimaNoiseReject,
   pacificOceaniaGeographyNoiseReject,
   animalsInArtNoiseReject,
+  mesoamericanPreColumbianNoiseReject,
 } = require('../src/search/relevance/noise-guards');
 
 describe('noise-guards', () => {
@@ -244,6 +245,59 @@ describe('noise-guards', () => {
     });
     it('drops Quimbaya when Calima core missing', () => {
       assert.strictEqual(calimaNoiseReject('quimbaya gold poporo votive'), true);
+    });
+  });
+
+  describe('mesoamericanPreColumbianNoiseReject', () => {
+    it('drops European minnesang and Palatina labels without Mesoamerican signal', () => {
+      assert.strictEqual(
+        mesoamericanPreColumbianNoiseReject('Minnesang illustration, Cod. Pal. germ. 848'),
+        true
+      );
+    });
+    it('drops Codex Manesse and Heidelberg cpg848 folios', () => {
+      assert.strictEqual(
+        mesoamericanPreColumbianNoiseReject(
+          'Codex Manesse (Große Heidelberger Liederhandschrift) – 173v Heidelberg University Library'
+        ),
+        true
+      );
+      assert.strictEqual(
+        mesoamericanPreColumbianNoiseReject(
+          'https://digi.ub.uni-heidelberg.de/diglit/cpg848 folio'
+        ),
+        true
+      );
+    });
+    it('keeps Codex Mendoza and Zapotec material', () => {
+      assert.strictEqual(
+        mesoamericanPreColumbianNoiseReject('Bladzijde van de Codex Mendoza aztec tribute'),
+        false
+      );
+      assert.strictEqual(
+        mesoamericanPreColumbianNoiseReject('M0012357: Zapotec funerary urn, 7th century'),
+        false
+      );
+    });
+    it('drops bare codex and European manuscript illumination without Mesoamerican signal', () => {
+      assert.strictEqual(mesoamericanPreColumbianNoiseReject('Medieval gospel book illuminated manuscript'), true);
+      assert.strictEqual(mesoamericanPreColumbianNoiseReject('Zoomorphic initial (bird)'), true);
+    });
+    it('drops Iximaya pseudohistory without matching substring maya', () => {
+      assert.strictEqual(
+        mesoamericanPreColumbianNoiseReject('Iximaya: the lost city lithograph Yale Mayaboons'),
+        true
+      );
+    });
+    it('drops NYPL classical statue and Europeana generic object-tag titles', () => {
+      assert.strictEqual(
+        mesoamericanPreColumbianNoiseReject('Classical statue, nude male in landscape'),
+        true
+      );
+      assert.strictEqual(
+        mesoamericanPreColumbianNoiseReject('figurin, skulptur, figur, figure'),
+        true
+      );
     });
   });
 

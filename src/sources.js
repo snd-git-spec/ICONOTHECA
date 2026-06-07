@@ -1,6 +1,16 @@
 'use strict';
 
 const crypto = require('crypto');
+var mosaicContentFilter = require('./mosaic-content-filter');
+
+/**
+ * Lightweight map-title guard for museum API fetchers that lack their own row filter.
+ * Only checks the item title; keep fast — called once per result row when mosaicBatch=true.
+ */
+var _mosaicBatchMapTitleRe = /\b(maps?|chart\s+of|atlas|cartograph|portolan|mappa\s*mundi|planisphere|topograph|geograph|chorograph|cosmograph|orbis\s+terrarum|star\s+chart|sky\s+(?:map|chart)|mappemonde|star\s+atlas|nautical\s+chart|sea\s+chart|plan\s+of\s+\w+|plan\s+de\b|plan\s+du\b|plan\s+des\b|celestial\s+(?:map|chart)|constellation\s+(?:map|chart)|astronomical\s+(?:map|chart)|\bkaart\b|\bkaert\b|\bkarte\b|\bcarte\b|\bcharte\b|\bpianta\b|plano\s+de\b|grundri[sß]+)\b/i;
+function mosaicBatchMapTitle(title) {
+  return _mosaicBatchMapTitleRe.test(String(title || ''));
+}
 
 /** Uniform [0, maxExclusive) — crypto when available so API offsets aren’t tied to Math.random’s PRNG. */
 function randomIntBelow(maxExclusive) {
@@ -552,7 +562,9 @@ function imageUrlFingerprint(raw) {
 // Met returns 403 for many datacenter / non-browser clients; avoid burning ~300ms per query for the rest of the run.
 var _metCollectionApiForbidden = false;
 
-async function fetchMet(term, n) {
+async function fetchMet(term, n, opts) {
+  opts = opts || {};
+  var mosaicBatch = !!opts.mosaicBatch;
   try {
     if (_metCollectionApiForbidden) return [];
     var s=await fetchWithTimeout('https://collectionapi.metmuseum.org/public/collection/v1/search?hasImages=true&isPublicDomain=true&q='+encodeURIComponent(term), HTTP_MS).then(function(r){
@@ -584,6 +596,7 @@ async function fetchMet(term, n) {
     var results=[];
     objects.forEach(function(o){
       if (!o||!o.primaryImage||results.length>=n) return;
+      if (mosaicBatch && mosaicBatchMapTitle(o.title||'')) return;
       results.push({title:o.title||'Untitled',artist:o.artistDisplayName||'Unknown',date:o.objectDate||'',source:'Metropolitan Museum',medium:o.medium||'',description:[o.medium,o.classification].filter(Boolean).join(' · '),downloadUrl:o.primaryImage,thumbnailUrl:o.primaryImage,sourceUrl:o.objectURL||''});
     });
     return results;
@@ -617,13 +630,17 @@ async function fetchChicago(term, n, opts) {
     }
     if (!d || !d.data) return [];
     var items=d.data.filter(function(o){return o.image_id && o.is_public_domain;}); shuffle(items);
-    return items.slice(0,n).map(function(o){
+    var chicResults = [];
+    items.slice(0,n*2).forEach(function(o){
+      if (chicResults.length >= n) return;
+      if (mosaicBatch && mosaicBatchMapTitle(o.title||'')) return;
       var iiifBase = 'https://www.artic.edu/iiif/2/' + o.image_id;
       // Use !843,843 (fit-within) so small-format prints (hashira-e etc.) don't trigger
       // Cantaloupe's "scale in excess of 100%" rejection. full/full gives native resolution.
       // Direct HTTPS URLs — do not proxyImageUrl (Cloudflare blocks server-side IIIF fetch).
-      return {title:o.title||'Untitled',artist:o.artist_display||'Unknown',date:o.date_display||'',source:'Art Institute of Chicago',description:o.medium_display||'',downloadUrl:iiifBase+'/full/full/0/default.jpg',thumbnailUrl:iiifBase+'/full/!843,843/0/default.jpg',sourceUrl:'https://www.artic.edu/artworks/'+o.id};
+      chicResults.push({title:o.title||'Untitled',artist:o.artist_display||'Unknown',date:o.date_display||'',source:'Art Institute of Chicago',description:o.medium_display||'',downloadUrl:iiifBase+'/full/full/0/default.jpg',thumbnailUrl:iiifBase+'/full/!843,843/0/default.jpg',sourceUrl:'https://www.artic.edu/artworks/'+o.id});
     });
+    return chicResults;
   } catch(e){console.warn("fetch error:",e.message||e);return [];}
 }
 
@@ -644,13 +661,16 @@ async function fetchCleveland(term, n, opts) {
       if (results.length>=n) return;
       var full=(o.images&&o.images.print&&o.images.print.url)||(o.images&&o.images.full&&o.images.full.url)||(o.images&&o.images.web&&o.images.web.url)||null;
       if (!full) return;
+      if (mosaicBatch && mosaicBatchMapTitle(o.title||'')) return;
       results.push({title:o.title||'Untitled',artist:(o.creators&&o.creators[0]&&o.creators[0].description)||'Unknown',date:o.creation_date||'',medium:o.technique||'',source:'Cleveland Museum of Art',description:[o.technique,o.type].filter(Boolean).join(' · '),downloadUrl:full,thumbnailUrl:(o.images&&o.images.web&&o.images.web.url)||full,sourceUrl:'https://www.clevelandart.org/art/'+o.accession_number});
     });
     return results;
   } catch(e){console.warn("fetch error:",e.message||e);return [];}
 }
 
-async function fetchHarvard(term, n) {
+async function fetchHarvard(term, n, opts) {
+  opts = opts || {};
+  var mosaicBatch = !!opts.mosaicBatch;
   // Harvard Art Museums API key expired; original Europeana DATA_PROVIDER filter
   // returns 0 items (Harvard not indexed in Europeana). Using Europeana Germany
   // (Deutsche Fotothek / Bayerische Staatsbibliothek) at page 2 to complement fetchBSB.
@@ -700,8 +720,10 @@ async function fetchHarvard(term, n) {
     items.slice(0,n).forEach(function(item){
       var yr = String((item.year&&item.year[0])||'').match(/(19[5-9]\d|20\d\d)/);
       if (yr && !_bulkDesperateRelax) return;
+      var hvTit = String((item.title&&item.title[0])||'');
+      if (mosaicBatch && mosaicBatchMapTitle(hvTit)) return;
       results.push({
-        title: (item.title&&item.title[0])||'Untitled',
+        title: hvTit||'Untitled',
         artist: (item.dcCreator&&item.dcCreator[0])||'Unknown',
         date: (item.year&&item.year[0])||'',
         source: 'German Collections (BSB)',
@@ -767,6 +789,7 @@ async function fetchWellcome(term, n, opts) {
     var items=d.results.filter(function(w){return w.thumbnail&&w.thumbnail.url;});
     if (mosaicBatch) {
       items = items.filter(function(w) {
+        if (mosaicBatchMapTitle(w.title||'')) return false;
         var blob = ((w.title || '') + ' ' + (String(w.description || '').slice(0, 300))).toLowerCase();
         if (/(witness seminar|arts and health|list of participants|participants'? statements|programme|typewritten|proceedings|bulletin)/i.test(blob)) {
           return false;
@@ -799,7 +822,9 @@ async function fetchWellcome(term, n, opts) {
   } catch(e){console.warn("fetch error:",e.message||e);return [];}
 }
 
-async function fetchRijks(term, n, themeKey) {
+async function fetchRijks(term, n, themeKey, opts) {
+  opts = opts || {};
+  var mosaicBatch = !!opts.mosaicBatch;
   // Rijksmuseum JSON Collection API (v1) was retired (HTTP 410) in 2025.
   // We fall back to Europeana filtered to Rijksmuseum as data provider,
   // which returns the same open-access works in JSON format.
@@ -832,8 +857,10 @@ async function fetchRijks(term, n, themeKey) {
       // Skip clearly modern dates
       var yr = String((item.year&&item.year[0])||'').match(/(19[5-9]\d|20\d\d)/);
       if (yr && !_bulkDesperateRelax) return;
+      var rijksTit = String((item.title&&item.title[0])||'');
+      if (mosaicBatch && mosaicBatchMapTitle(rijksTit)) return;
       results.push({
-        title: (item.title&&item.title[0])||'Untitled',
+        title: rijksTit||'Untitled',
         artist: (item.dcCreator&&item.dcCreator[0])||'Unknown',
         date: (item.year&&item.year[0])||'',
         source: 'Rijksmuseum',
@@ -952,7 +979,7 @@ async function fetchWikimedia(term, n, opts) {
       fallbackSearch = termBase + ' deepcategory:"Collections of the Museum of Fine Arts, Boston" filetype:bitmap';
     } else if (mosaicBatch) {
       // Negative categories blunt the “random term → ranked wall of map scans” effect on Commons.
-      var _mosaicNeg = ' -incategory:"Maps" -incategory:"Old maps" -incategory:"Cartography"';
+      var _mosaicNeg = ' -incategory:"Maps" -incategory:"Old maps" -incategory:"Cartography" -incategory:"Maps of the world" -incategory:"Map images"';
       q = (String(termBase || '').trim() || 'painting') + ' filetype:bitmap' + _mosaicNeg;
       fallbackSearch = (String(termBase || '').trim() || 'art') + ' filetype:bitmap' + _mosaicNeg;
     } else {
@@ -1087,15 +1114,15 @@ async function fetchWikimedia(term, n, opts) {
        * art-history terms. Downrank (not ban) text-forward manuscript hits so the grid can show
        * paintings, prints, objects, maps — not six leaves from the same hand.
        */
-      if (mosaicBatch && cats.length) {
-        var catBlob = cats.join(' ');
+      if (mosaicBatch) {
+        var catBlob = cats.length ? cats.join(' ') : '';
         var ptitle = (page.title || '').toLowerCase();
         var msCue = /(illuminated manuscript|manuscript folio|manuscript page|parchment|vellum|palimpsest|codex|missal|breviary|psalter|haggadah|notarial|ledger|account book|folio [0-9]{1,4}|f\. ?[0-9]{1,4}r|f\. ?[0-9]{1,4}v|leaf [0-9]{1,4}|verso|recto|antiphonary|gradual \(manuscript|book of hours)/i;
         if (msCue.test(catBlob + ' ' + ptitle) && randomInt0Through(9) < 8) {
           return null;
         }
-        var mapCue = /(category:maps|historical maps|cartograph|portolan|mappa mundi|nautical chart|atlas of|globe gore|topographic maps|survey maps)/i;
-        if (mapCue.test(catBlob + ' ' + ptitle) && randomInt0Through(9) < 8) {
+        var mapCue = /(category:maps|category:old maps|category:cartography|historical maps|cartograph|portolan|mappa mundi|nautical chart|atlas of|globe gore|topographic maps|survey maps|\bmap\b|\bmaps\b|\bcarte\b|\bkarte\b|\bkaart\b|\bkaert\b|\bcharte\b|\bpianta\b|planisphere|geograph|chart\s+of\b|star\s+chart|sky\s+map|mappemonde|orbis\s+terrarum|plan\s+de\b|plan\s+du\b|plano\s+de\b|grundri[sß]+)/i;
+        if (mapCue.test(catBlob + ' ' + ptitle)) {
           return null;
         }
       }
@@ -1129,12 +1156,23 @@ async function fetchWikimedia(term, n, opts) {
         ? rawThumb.replace(/\/(\d+)px-/, '/2400px-')
         : ii.url;
 
+      var titleOut = (page.title || '').replace('File:', '').replace(/\.\w+$/,'').replace(/_/g, ' ');
+      var descOut = cleanWikiMeta((meta.ImageDescription && meta.ImageDescription.value) || '').slice(0, 200);
+      if (mosaicBatch) {
+        var wikiThemeKey = opts.mosaicThemeKey || '';
+        var wikiCheck = {
+          title: titleOut,
+          description: descOut + ' ' + (cats.length ? cats.join(' ') : ''),
+        };
+        if (mosaicContentFilter.mosaicRowLikelyMap(wikiCheck, wikiThemeKey)) return null;
+      }
+
       return {
-        title: (page.title||'').replace('File:','').replace(/\.\w+$/,'').replace(/_/g,' '),
+        title: titleOut,
         artist: cleanWikiMeta((meta.Artist&&meta.Artist.value)||'Unknown').slice(0,100),
         date: dateStr.slice(0,50),
         source: sourceLabel,
-        description: cleanWikiMeta((meta.ImageDescription&&meta.ImageDescription.value)||'').slice(0,200),
+        description: descOut,
         downloadUrl: wikimediaImageProxyUrl(dlUrl),
         thumbnailUrl: wikimediaImageProxyUrl(thumbUrl),
         sourceUrl: 'https://commons.wikimedia.org/wiki/'+encodeURIComponent(page.title||'')
@@ -1296,7 +1334,9 @@ async function fetchWikimediaCategory(category, n) {
   } catch(e){console.warn("fetchWikimediaCategory error:",e.message||e);return [];}
 }
 
-async function fetchDPLA(term, n) {
+async function fetchDPLA(term, n, opts) {
+  opts = opts || {};
+  var mosaicBatch = !!opts.mosaicBatch;
   // DPLA API key expired. Use Europeana (Swedish/Nordic heritage collections)
   // as an alternative European aggregator that complements the German/Dutch sources.
   try {
@@ -1336,8 +1376,10 @@ async function fetchDPLA(term, n) {
     items.slice(0,n).forEach(function(item){
       var yr = String((item.year&&item.year[0])||'').match(/(19[5-9]\d|20\d\d)/);
       if (yr && !_bulkDesperateRelax) return;
+      var dplaTit = String((item.title&&item.title[0])||'');
+      if (mosaicBatch && mosaicBatchMapTitle(dplaTit)) return;
       results.push({
-        title: (item.title&&item.title[0])||'Untitled',
+        title: dplaTit||'Untitled',
         artist: (item.dcCreator&&item.dcCreator[0])||'Unknown',
         date: (item.year&&item.year[0])||'',
         source: 'Europeana (Nordic Heritage)',
@@ -1351,7 +1393,9 @@ async function fetchDPLA(term, n) {
   } catch(e){console.warn("fetchDPLA error:",e.message||e);return [];}
 }
 
-async function fetchNGA(term, n) {
+async function fetchNGA(term, n, opts) {
+  opts = opts || {};
+  var mosaicBatch = !!opts.mosaicBatch;
   // NGA JSON API is no longer available (404 as of 2025).
   // Use Europeana with Italian/Spanish heritage, which complements the Northern European sources.
   try {
@@ -1391,8 +1435,10 @@ async function fetchNGA(term, n) {
     items.slice(0,n).forEach(function(item){
       var yr = String((item.year&&item.year[0])||'').match(/(19[5-9]\d|20\d\d)/);
       if (yr && !_bulkDesperateRelax) return;
+      var ngaTit = String((item.title&&item.title[0])||'');
+      if (mosaicBatch && mosaicBatchMapTitle(ngaTit)) return;
       results.push({
-        title: (item.title&&item.title[0])||'Untitled',
+        title: ngaTit||'Untitled',
         artist: (item.dcCreator&&item.dcCreator[0])||'Unknown',
         date: (item.year&&item.year[0])||'',
         source: 'Europeana (European Heritage)',
@@ -1418,8 +1464,13 @@ async function fetchEuropeana(term, n, opts) {
     /** Mosaic: wider random `start` so we are not always near the head of the ranked list. */
     var euStart = (mosaicBatch ? randomIntBelow(500) : randomIntBelow(160)) * Math.max(1, n)
       + randomIntBelow(Math.max(1, n * (mosaicBatch ? 8 : 3))) + 1 + euBump;
+    var euSort = '';
+    if (mosaicBatch) {
+      var euSorts = ['score', 'timestamp_update desc', 'europeana_id'];
+      euSort = '&sort=' + encodeURIComponent(euSorts[randomIntBelow(euSorts.length)]);
+    }
     var urlPaged = 'https://api.europeana.eu/record/v2/search.json?wskey=apidemo&profile=rich&reusability=open&media=true&query='
-      + encodeURIComponent(q0) + '&qf=TYPE:IMAGE&rows=' + pageRows + '&start=' + euStart;
+      + encodeURIComponent(q0) + '&qf=TYPE:IMAGE&rows=' + pageRows + '&start=' + euStart + euSort;
     var res = await fetchEuropeanaSearchJson(urlPaged, undefined, euWaveSig);
     if (!res.httpOk && (res.status === 400 || res.status === 422)) {
       markEuropeanaBadQuery(q0, 180000);
@@ -1480,7 +1531,7 @@ async function fetchEuropeana(term, n, opts) {
         if (/(manuscript|folio|parchment|codex|missal|psalter|breviary|ledger|notarial|vellum)/i.test(euTit) && randomIntBelow(10) < 7) {
           continue;
         }
-        if (/(^|[^\w])(map|maps|atlas|mappa mundi|portolan|cartograph|sea chart|nautical chart|world map|city map|topographic|choropleth|survey map)([^\w]|$)/i.test(euTit) && randomIntBelow(10) < 8) {
+        if (/(^|[^\w])(map|maps|atlas|mappa mundi|portolan|cartograph|sea chart|nautical chart|world map|city map|topographic|choropleth|survey map|carte|karte|geograph|planisphere|plan de|plan du|ichnograph|celestial chart|star atlas|astronomical chart)([^\w]|$)/i.test(euTit)) {
           continue;
         }
       }
@@ -1500,7 +1551,9 @@ async function fetchEuropeana(term, n, opts) {
 }
 
 
-async function fetchWalters(term, n) {
+async function fetchWalters(term, n, opts) {
+  opts = opts || {};
+  var mosaicBatch = !!opts.mosaicBatch;
   // Walters Art Museum API was retired (404). Replaced with Victoria & Albert Museum
   // — 1.8M objects, strong decorative arts, manuscripts, prints. Free JSON API, no key.
   try {
@@ -1527,12 +1580,15 @@ async function fetchWalters(term, n) {
       }
     }
     shuffle(items);
-    return items.slice(0,n).map(function(o){
+    var vaResults = [];
+    items.slice(0,n*2).forEach(function(o){
+      if (vaResults.length >= n) return;
+      if (mosaicBatch && mosaicBatchMapTitle(o._primaryTitle||'')) return;
       var imgId = o._primaryImageId||'';
       var thumb = 'https://framemark.vam.ac.uk/collections/'+imgId+'/full/!1200,1200/0/default.jpg';
       var full  = 'https://framemark.vam.ac.uk/collections/'+imgId+'/full/max/0/default.jpg';
       var maker = (o._primaryMaker&&o._primaryMaker.name) || 'Unknown';
-      return {
+      vaResults.push({
         title: o._primaryTitle||'Untitled',
         artist: maker,
         date: o._primaryDate||'',
@@ -1541,8 +1597,9 @@ async function fetchWalters(term, n) {
         downloadUrl: full,
         thumbnailUrl: thumb,
         sourceUrl: 'https://collections.vam.ac.uk/item/'+o.systemNumber
-      };
+      });
     });
+    return vaResults;
   } catch(e){console.warn("fetchWalters error:",e.message||e);return [];}
 }
 
@@ -1589,7 +1646,9 @@ async function fetchBHL(term, n) {
   } catch(e){console.warn("fetchBHL error:",e.message||e);return [];}
 }
 
-async function fetchFlickrCommons(term, n) {
+async function fetchFlickrCommons(term, n, opts) {
+  opts = opts || {};
+  var mosaicBatch = !!opts.mosaicBatch;
   // Flickr Commons — 100+ cultural institutions, no known copyright
   // Flickr's `text=` parameter is an OR across all words, so "astral plane illustration"
   // would match aircraft photos (containing "plane") or anything with "illustration".
@@ -1633,15 +1692,20 @@ async function fetchFlickrCommons(term, n) {
       }
       return true;
     }); shuffle(items);
-    return items.slice(0,n).map(function(p){
+    var results = [];
+    items.slice(0,n).forEach(function(p){
+      if (mosaicBatch && mosaicBatchMapTitle(p.title||'')) return;
       var full = p.url_o||p.url_b||p.url_c||p.url_z||'';
       var thumb = p.url_z||p.url_c||full;
-      return {title:p.title||'Untitled',artist:p.ownername||'Unknown',date:p.datetaken?p.datetaken.slice(0,4):'',source:'Flickr Commons',description:(p.description&&p.description._content||'').slice(0,200),downloadUrl:full,thumbnailUrl:thumb,sourceUrl:'https://www.flickr.com/photos/'+p.owner+'/'+p.id};
+      results.push({title:p.title||'Untitled',artist:p.ownername||'Unknown',date:p.datetaken?p.datetaken.slice(0,4):'',source:'Flickr Commons',description:(p.description&&p.description._content||'').slice(0,200),downloadUrl:full,thumbnailUrl:thumb,sourceUrl:'https://www.flickr.com/photos/'+p.owner+'/'+p.id});
     });
+    return results;
   } catch(e){console.warn("fetch error:",e.message||e);return [];}
 }
 
-async function fetchSmithsonian(term, n) {
+async function fetchSmithsonian(term, n, opts) {
+  opts = opts || {};
+  var mosaicBatch = !!opts.mosaicBatch;
   // Smithsonian Institution - 21 museums including Freer Gallery (Asian art).
   // DEMO_KEY is permanently rate-limited; using Wellcome Collection API as a rich
   // medical/science/art alternative with strong overlap with Smithsonian subject matter.
@@ -1696,6 +1760,7 @@ async function fetchSmithsonian(term, n) {
           var full = imgs[0].content;
           var thumb = (imgs[0].thumbnail&&imgs[0].thumbnail.url)||imgs[0].thumbnail||full;
           var desc = row.content&&row.content.freetext&&row.content.freetext.notes&&row.content.freetext.notes[0]&&row.content.freetext.notes[0].content||'';
+          if (mosaicBatch && mosaicBatchMapTitle(row.title||'')) return;
           results.push({title:row.title||'Untitled',artist:'Unknown',date:'',source:'Smithsonian',description:desc.slice(0,200),downloadUrl:full,thumbnailUrl:thumb,sourceUrl:'https://www.si.edu/object/'+row.id});
         } catch(e){}
       });
@@ -1732,9 +1797,12 @@ async function fetchSmithsonian(term, n) {
     var eu = { items: euItems };
     var eitems = eu.items.filter(function(i){ return i.edmIsShownBy&&i.edmIsShownBy[0]&&isUsableEuropeanaImageUrl(i.edmIsShownBy[0]); });
     shuffle(eitems);
-    return eitems.slice(0,n).map(function(item){
-      return {
-        title: (item.title&&item.title[0])||'Untitled',
+    var esiResults = [];
+    eitems.slice(0,n).forEach(function(item){
+      var siTit = String((item.title&&item.title[0])||'');
+      if (mosaicBatch && mosaicBatchMapTitle(siTit)) return;
+      esiResults.push({
+        title: siTit||'Untitled',
         artist: (item.dcCreator&&item.dcCreator[0])||'Unknown',
         date: (item.year&&item.year[0])||'',
         source: 'Europeana (Benelux Heritage)',
@@ -1742,12 +1810,15 @@ async function fetchSmithsonian(term, n) {
         downloadUrl: europeanaRowDownloadUrl(item),
         thumbnailUrl: europeanaRowThumb(item),
         sourceUrl: item.guid||''
-      };
+      });
     });
+    return esiResults;
   } catch(e){console.warn("fetchSmithsonian error:",e.message||e);return [];}
 }
 
-async function fetchMIA(term, n) {
+async function fetchMIA(term, n, opts) {
+  opts = opts || {};
+  var mosaicBatch = !!opts.mosaicBatch;
   // Minneapolis Institute of Art - strong Asian, African, Islamic collections
   // Note: the `filters=` query param causes 500 on their API; filter client-side instead
   try {
@@ -1765,8 +1836,10 @@ async function fetchMIA(term, n) {
              s.Cache_Location && s.Primary_RenditionNumber;
     });
     shuffle(items);
-    return items.slice(0,n).map(function(h){
+    var miaResults = [];
+    items.slice(0,n).forEach(function(h){
       var src = h._source||{};
+      if (mosaicBatch && mosaicBatchMapTitle(src.title||'')) return;
       // Build URL using the new img.artsmia.org CDN (discovered from image-cdn.js in artsmia/art repo)
       // Pattern: https://img.artsmia.org/web_objects_cache/{Cache_Location}/{fileBase}_{size}.jpg
       var cachePath = (src.Cache_Location||'').replace(/\\/g, '/');
@@ -1774,7 +1847,7 @@ async function fetchMIA(term, n) {
       var cdnBase   = 'https://img.artsmia.org/web_objects_cache/';
       var fullUrl   = cdnBase + cachePath + '/' + fileBase + '_800.jpg';
       var thumbUrl  = cdnBase + cachePath + '/' + fileBase + '_400.jpg';
-      return {
+      miaResults.push({
         title: src.title||'Untitled',
         artist: src.artist||src.attribution||'Unknown',
         date: src.dated||'',
@@ -1783,12 +1856,15 @@ async function fetchMIA(term, n) {
         downloadUrl: fullUrl,
         thumbnailUrl: thumbUrl,
         sourceUrl: 'https://collections.artsmia.org/art/'+src.id
-      };
+      });
     });
+    return miaResults;
   } catch(e){console.warn("fetchMIA error:",e.message||e);return [];}
 }
 
-async function fetchSMK(term, n) {
+async function fetchSMK(term, n, opts) {
+  opts = opts || {};
+  var mosaicBatch = !!opts.mosaicBatch;
   // SMK - National Gallery of Denmark - strong European masters, CC0
   try {
     var smkOffset = Math.floor(Math.random()*8)*n;
@@ -1800,7 +1876,8 @@ async function fetchSMK(term, n) {
     var items = d.items.filter(function(o){
       return (o.image_iiif_id||o.iiif_id||o.image_thumbnail||o.image_native);
     }); shuffle(items);
-    return items.slice(0,n).map(function(o){
+    var smkResults = [];
+    items.slice(0,n).forEach(function(o){
       // SMK IIIF: correct path is /iiif/jp2/ID/full/!1024,1024/0/default.jpg
       var iiif = o.image_iiif_id||o.iiif_id||'';
       var full, thumb;
@@ -1813,14 +1890,19 @@ async function fetchSMK(term, n) {
       } else {
         full = thumb = '';
       }
-      if (!full) return null;
+      if (!full) return;
+      var smkTit = (o.titles&&o.titles[0]&&o.titles[0].title)||'Untitled';
+      if (mosaicBatch && mosaicBatchMapTitle(smkTit)) return;
       var artist = o.artist&&o.artist.length ? o.artist[0] : 'Unknown';
-      return {title:o.titles&&o.titles[0]&&o.titles[0].title||'Untitled',artist:artist,date:o.production_date&&o.production_date[0]&&o.production_date[0].period||'',source:'SMK (National Gallery of Denmark)',description:(o.object_names&&o.object_names[0]&&o.object_names[0].name||'')+(o.techniques&&o.techniques.length?' · '+o.techniques[0]:''),downloadUrl:full,thumbnailUrl:thumb,sourceUrl:'https://open.smk.dk/artwork/image/'+o.object_number};
-    }).filter(Boolean);
+      smkResults.push({title:smkTit,artist:artist,date:o.production_date&&o.production_date[0]&&o.production_date[0].period||'',source:'SMK (National Gallery of Denmark)',description:(o.object_names&&o.object_names[0]&&o.object_names[0].name||'')+(o.techniques&&o.techniques.length?' · '+o.techniques[0]:''),downloadUrl:full,thumbnailUrl:thumb,sourceUrl:'https://open.smk.dk/artwork/image/'+o.object_number});
+    });
+    return smkResults;
   } catch(e){console.warn("fetch error:",e.message||e);return [];}
 }
 
-async function fetchDigitalNZ(term, n) {
+async function fetchDigitalNZ(term, n, opts) {
+  opts = opts || {};
+  var mosaicBatch = !!opts.mosaicBatch;
   // DigitalNZ API key invalid. Using Europeana Germany at a different page offset
   // to complement fetchBSB, plus a Europeana broad fallback.
   try {
@@ -1857,8 +1939,10 @@ async function fetchDigitalNZ(term, n) {
     items.slice(0,n).forEach(function(item){
       var yr = String((item.year&&item.year[0])||'').match(/(19[5-9]\d|20\d\d)/);
       if (yr && !_bulkDesperateRelax) return;
+      var dnzTit = String((item.title&&item.title[0])||'');
+      if (mosaicBatch && mosaicBatchMapTitle(dnzTit)) return;
       results.push({
-        title: (item.title&&item.title[0])||'Untitled',
+        title: dnzTit||'Untitled',
         artist: (item.dcCreator&&item.dcCreator[0])||'Unknown',
         date: (item.year&&item.year[0])||'',
         source: 'German Collections (BSB)',
@@ -1872,7 +1956,9 @@ async function fetchDigitalNZ(term, n) {
   } catch(e){console.warn("fetchDigitalNZ error:",e.message||e);return [];}
 }
 
-async function fetchScienceHistory(term, n) {
+async function fetchScienceHistory(term, n, opts) {
+  opts = opts || {};
+  var mosaicBatch = !!opts.mosaicBatch;
   // Science History Institute site is timing out. Replaced with V&A science/chemistry
   // objects — the Science Museum Group also included in V&A API scope.
   try {
@@ -1907,9 +1993,11 @@ async function fetchScienceHistory(term, n) {
       return true;
     });
     shuffle(items);
-    return items.slice(0,n).map(function(o){
+    var shResults = [];
+    items.slice(0,n).forEach(function(o){
+      if (mosaicBatch && mosaicBatchMapTitle(o._primaryTitle||'')) return;
       var imgId = o._primaryImageId||'';
-      return {
+      shResults.push({
         title: o._primaryTitle||'Untitled',
         artist: (o._primaryMaker&&o._primaryMaker.name)||'Unknown',
         date: o._primaryDate||'',
@@ -1918,12 +2006,15 @@ async function fetchScienceHistory(term, n) {
         downloadUrl: 'https://framemark.vam.ac.uk/collections/'+imgId+'/full/max/0/default.jpg',
         thumbnailUrl: 'https://framemark.vam.ac.uk/collections/'+imgId+'/full/!1200,1200/0/default.jpg',
         sourceUrl: 'https://collections.vam.ac.uk/item/'+o.systemNumber
-      };
+      });
     });
+    return shResults;
   } catch(e){console.warn("fetchScienceHistory error:",e.message||e);return [];}
 }
 
-async function fetchPolona(term, n) {
+async function fetchPolona(term, n, opts) {
+  opts = opts || {};
+  var mosaicBatch = !!opts.mosaicBatch;
   // Polona - National Digital Library of Poland - manuscripts, prints, maps
   // polona.pl/api was retired; use polona2.pl/api which has the same content.
   try {
@@ -1962,6 +2053,7 @@ async function fetchPolona(term, n) {
       var slug = h.slug ? String(h.slug).trim() : '';
       var id = h.id ? String(h.id).trim() : '';
       var itemUrl = (slug && id) ? ('https://polona.pl/item/' + encodeURIComponent(slug) + ',' + encodeURIComponent(id) + '/') : ('https://polona.pl/');
+      if (mosaicBatch && mosaicBatchMapTitle(h.title||'')) return null;
       return {
         title: h.title||'Untitled',
         artist: (h.creator_name&&h.creator_name[0])||'Unknown',
@@ -1976,7 +2068,9 @@ async function fetchPolona(term, n) {
   } catch(e){console.warn("fetchPolona error:",e.message||e);return [];}
 }
 
-async function fetchBSB(term, n) {
+async function fetchBSB(term, n, opts) {
+  opts = opts || {};
+  var mosaicBatch = !!opts.mosaicBatch;
   // BSB search API was retired (404). Use Europeana filtered to German-speaking
   // institutions, which indexes Bayerische Staatsbibliothek, German museums, etc.
   // Post-filter: COUNTRY:germany still surfaces mis-tagged Nordic items — drop obvious non-German providers.
@@ -2006,8 +2100,10 @@ async function fetchBSB(term, n) {
     items.slice(0,n).forEach(function(item){
       var yr = String((item.year&&item.year[0])||'').match(/(19[5-9]\d|20\d\d)/);
       if (yr && !_bulkDesperateRelax) return;
+      var bsbTit = String((item.title&&item.title[0])||'');
+      if (mosaicBatch && mosaicBatchMapTitle(bsbTit)) return;
       results.push({
-        title: (item.title&&item.title[0])||'Untitled',
+        title: bsbTit||'Untitled',
         artist: (item.dcCreator&&item.dcCreator[0])||'Unknown',
         date: (item.year&&item.year[0])||'',
         source: 'German Collections (BSB)',
@@ -2022,7 +2118,9 @@ async function fetchBSB(term, n) {
 }
 
 
-async function fetchFinna(term, n) {
+async function fetchFinna(term, n, opts) {
+  opts = opts || {};
+  var mosaicBatch = !!opts.mosaicBatch;
   // Finna - Finnish archives, libraries and museums aggregator
   // 9M records, CORS open, no key required
   try {
@@ -2058,9 +2156,11 @@ async function fetchFinna(term, n) {
       // Use hi-res URL if available; fall back to cover (skip if neither)
       var imgUrl = hiResUrl || coverUrl;
       if (!imgUrl) return null;
+      var finnaTit = (Array.isArray(r.title)?r.title[0]:r.title)||'Untitled';
+      if (mosaicBatch && mosaicBatchMapTitle(finnaTit)) return null;
       var author = r.authors && r.authors.main ? Object.keys(r.authors.main)[0] : 'Unknown';
       return {
-        title: (Array.isArray(r.title)?r.title[0]:r.title)||'Untitled',
+        title: finnaTit,
         artist: author,
         date: r.year||'',
         source: 'Finna (Finnish Heritage)',
@@ -2074,7 +2174,9 @@ async function fetchFinna(term, n) {
 }
 
 
-async function fetchRISD(term, n) {
+async function fetchRISD(term, n, opts) {
+  opts = opts || {};
+  var mosaicBatch = !!opts.mosaicBatch;
   // RISD Museum API is broken (PHP/Drupal server error as of 2026).
   // Replaced with Europeana Czech Republic / Hungary / Poland / Slovakia —
   // Central European heritage that complements the Western/Nordic sources.
@@ -2115,8 +2217,10 @@ async function fetchRISD(term, n) {
     items.slice(0,n).forEach(function(item){
       var yr = String((item.year&&item.year[0])||'').match(/(19[5-9]\d|20\d\d)/);
       if (yr && !_bulkDesperateRelax) return;
+      var risdTit = String((item.title&&item.title[0])||'');
+      if (mosaicBatch && mosaicBatchMapTitle(risdTit)) return;
       results.push({
-        title: (item.title&&item.title[0])||'Untitled',
+        title: risdTit||'Untitled',
         artist: (item.dcCreator&&item.dcCreator[0])||'Unknown',
         date: (item.year&&item.year[0])||'',
         source: 'Europeana (Central European Heritage)',
@@ -2131,7 +2235,9 @@ async function fetchRISD(term, n) {
 }
 
 
-async function fetchOpenverse(term, n) {
+async function fetchOpenverse(term, n, opts) {
+  opts = opts || {};
+  var mosaicBatch = !!opts.mosaicBatch;
   // Openverse API is behind Cloudflare bot protection (403). Replaced with
   // Europeana broad search — returns diverse European cultural heritage images.
   try {
@@ -2171,8 +2277,10 @@ async function fetchOpenverse(term, n) {
     items.slice(0,n).forEach(function(item){
       var yr = String((item.year&&item.year[0])||'').match(/(19[5-9]\d|20\d\d)/);
       if (yr && !_bulkDesperateRelax) return;
+      var ovTit = String((item.title&&item.title[0])||'');
+      if (mosaicBatch && mosaicBatchMapTitle(ovTit)) return;
       results.push({
-        title: (item.title&&item.title[0])||'Untitled',
+        title: ovTit||'Untitled',
         artist: (item.dcCreator&&item.dcCreator[0])||'Unknown',
         date: (item.year&&item.year[0])||'',
         source: 'Europeana ('+(item.dataProvider&&item.dataProvider[0]||country)+')',
@@ -2332,7 +2440,9 @@ function historypinIsApiaEveryDay(pin) {
  * Historypin — geotagged historical photos (read-only listing API; no key required).
  * https://historypin.github.io/api-docs/ — search uses comma-separated key:value pairs.
  */
-async function fetchHistorypin(term, n) {
+async function fetchHistorypin(term, n, opts) {
+  opts = opts || {};
+  var mosaicBatch = !!opts.mosaicBatch;
   try {
     var kw = String(term || '').trim().replace(/:/g, ' ').replace(/\s+/g, ' ').slice(0, 120);
     if (!kw.length) return [];
@@ -2360,6 +2470,7 @@ async function fetchHistorypin(term, n) {
       var urls = historypinPhotoUrls(pin.image);
       if (!urls) continue;
       var cap = pin.caption || pin.desc || '';
+      if (mosaicBatch && mosaicBatchMapTitle(cap)) continue;
       var uname = (pin.user && pin.user.name) ? pin.user.name : 'Unknown';
       results.push({
         title: cap.slice(0, 300) || 'Untitled',
@@ -2452,7 +2563,9 @@ function brooklynFlattenItems(items) {
  * ask for an OpenCollection API key for programmatic access. Set `OPENCOLLECTION_API_KEY` or `BROOKLYN_MUSEUM_API_KEY`
  * when you have a key.
  */
-async function fetchBrooklyn(term, n) {
+async function fetchBrooklyn(term, n, opts) {
+  opts = opts || {};
+  var mosaicBatch = !!opts.mosaicBatch;
   try {
     var key = brooklynApiKey();
     if (!key) {
@@ -2498,6 +2611,7 @@ async function fetchBrooklyn(term, n) {
         artist = o.artists[0].name || o.artists[0].display_name || '';
       }
       if (!artist) artist = 'Unknown';
+      if (mosaicBatch && mosaicBatchMapTitle(o.title||'')) continue;
       var uri = o.uri || '';
       if (uri && uri.indexOf('http') !== 0) uri = 'https://www.brooklynmuseum.org' + uri;
       results.push({
@@ -2523,7 +2637,9 @@ async function fetchBrooklyn(term, n) {
  * https://api.repo.nypl.org/sign_up — set env NYPL_REPO_API_TOKEN (Authorization: Token token=…).
  * Deprecation: API scheduled to end Aug 2026 per NYPL; no public replacement announced.
  */
-async function fetchNypl(term, n) {
+async function fetchNypl(term, n, opts) {
+  opts = opts || {};
+  var mosaicBatch = !!opts.mosaicBatch;
   try {
     var token = (typeof process !== 'undefined' && process.env && process.env.NYPL_REPO_API_TOKEN) || '';
     if (!token) {
@@ -2583,6 +2699,7 @@ async function fetchNypl(term, n) {
         thumbnailUrl = pick('r') || pick('w') || downloadUrl;
       }
       if (!downloadUrl) continue;
+      if (mosaicBatch && mosaicBatchMapTitle(nyplCaptureTitle(cap))) continue;
       var itemLink = cap.itemLink || cap.item_link || '';
       if (itemLink && itemLink.indexOf('http') !== 0) itemLink = 'https://digitalcollections.nypl.org' + itemLink;
       results.push({
@@ -2605,7 +2722,9 @@ async function fetchNypl(term, n) {
  * No public JSON API; we parse HTML from the keyword search results page.
  * Images are served over HTTP; use same-origin /proxy for the UI.
  */
-async function fetchVatican(term, n) {
+async function fetchVatican(term, n, opts) {
+  opts = opts || {};
+  var mosaicBatch = !!opts.mosaicBatch;
   var VATICAN_ORIGIN = 'https://catalogo.museivaticani.va';
   try {
     var q = String(term || '').trim();
@@ -2627,6 +2746,7 @@ async function fetchVatican(term, n) {
       var imgRaw = m[2];
       var title = (m[3] || '').replace(/\s+/g, ' ').trim();
       if (!imgRaw || !title) continue;
+      if (mosaicBatch && mosaicBatchMapTitle(title)) continue;
       var absImg = /^https?:\/\//i.test(imgRaw) ? imgRaw : VATICAN_ORIGIN + imgRaw;
       var proxied = proxyImageUrl(absImg);
       acc.push({
@@ -2656,7 +2776,9 @@ var digitalBodleianClient = require('./sources/digital-bodleian/client');
  */
 var PRINCETON_API = 'https://data.artmuseum.princeton.edu';
 
-async function fetchPrinceton(term, n) {
+async function fetchPrinceton(term, n, opts) {
+  opts = opts || {};
+  var mosaicBatch = !!opts.mosaicBatch;
   try {
     var want = Math.max(1, Math.min(96, parseInt(n, 10) || 24));
     var q = String(term || '').replace(/[\x00-\x1f]+/g, ' ').trim();
@@ -2689,6 +2811,7 @@ async function fetchPrinceton(term, n) {
       var base = Array.isArray(imgArr) && imgArr.length ? String(imgArr[0]).trim() : '';
       if (!pid || !base || base.indexOf('http') !== 0) continue;
       if (base.indexOf('iiif') === -1) continue;
+      if (mosaicBatch && mosaicBatchMapTitle(src.displaytitle||'')) continue;
       var downloadUrl = base.replace(/\/*$/, '') + '/full/max/0/default.jpg';
       var thumbnailUrl = base.replace(/\/*$/, '') + '/full/!800,800/0/default.jpg';
       results.push({
@@ -3188,7 +3311,9 @@ async function fetchGettySparqlObjectUris(term, limit, opts) {
   return out;
 }
 
-async function fetchGetty(term, n) {
+async function fetchGetty(term, n, opts) {
+  opts = opts || {};
+  var mosaicBatch = !!opts.mosaicBatch;
   try {
     var want = Math.max(1, Math.min(96, parseInt(n, 10) || 24));
     var q = String(term || '').trim();
@@ -3226,6 +3351,7 @@ async function fetchGetty(term, n) {
       var uuid = gettyUuidFromObjectUri(j.id || objUrl);
       var title = (j._label && String(j._label).replace(/\s*\([^)]*\)\s*$/, '').trim()) || 'Untitled';
       if (title.length > 200) title = title.slice(0, 200) + '…';
+      if (mosaicBatch && mosaicBatchMapTitle(title)) continue;
       results.push({
         title: title,
         artist: gettyExtractArtist(j),
@@ -3251,7 +3377,9 @@ async function fetchGetty(term, n) {
  * SPARQL restricts to objects whose acquisition provenance or title references the British Museum.
  * @see https://www.getty.edu/art/collection/group/104QQ2
  */
-async function fetchBritishMuseumGetty(term, n) {
+async function fetchBritishMuseumGetty(term, n, opts) {
+  opts = opts || {};
+  var mosaicBatch = !!opts.mosaicBatch;
   try {
     var want = Math.max(1, Math.min(96, parseInt(n, 10) || 24));
     var q = String(term || '').trim();
@@ -3285,6 +3413,7 @@ async function fetchBritishMuseumGetty(term, n) {
       var uuid = gettyUuidFromObjectUri(j.id || objUrl);
       var title = (j._label && String(j._label).replace(/\s*\([^)]*\)\s*$/, '').trim()) || 'Untitled';
       if (title.length > 200) title = title.slice(0, 200) + '…';
+      if (mosaicBatch && mosaicBatchMapTitle(title)) continue;
       results.push({
         title: title,
         artist: gettyExtractArtist(j),
@@ -3867,6 +3996,11 @@ async function fetchHeidelberg(term, n) {
   try {
     var want = Math.max(1, Math.min(48, parseInt(n, 10) || 12));
     var q = String(term || '').replace(/[\x00-\x1f]+/g, ' ').replace(/['"]/g, '').toLowerCase().trim();
+    // Mesoamerican discovery terms ("maya codex", "aztec calendar") tag-match or fall back to random
+    // Palatina folios including Codex Manesse — never useful for pre-Columbian Americas themes.
+    if (/\b(maya|mayan|aztec|olmec|zapotec|mixtec|teotihuacan|toltec|mesoamerican|tenochtitlan|quetzalcoatl|mendoza|nuttall|borgia|fejervary)\b/i.test(q)) {
+      return [];
+    }
     var words = q.split(/[\s,;:+|]+/).filter(function(w) { return w.length > 2; });
 
     // Score each manifest by tag overlap with query words

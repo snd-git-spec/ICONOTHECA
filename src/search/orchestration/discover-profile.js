@@ -41,11 +41,15 @@ function applyDiscoverProfile(cfg, ctx) {
   var grid = getGridBand(count);
   var liftoff = poolLiftoffThreshold(count);
 
+  var keys = ctx.keys || [];
+  var mesoamericanSingle =
+    keys.length === 1 && (keys[0] === 'mesoamerican' || keys[0] === 'mesoamerican_expanded');
+
   var profile = {
     themeBand: band,
     gridBand: grid,
     poolLiftoffThreshold: liftoff,
-    fastWaveSkipRel: band === 'A',
+    fastWaveSkipRel: band === 'A' && !mesoamericanSingle,
     /** Band A: fast wave alone is not enough — always run anchor bootstrap unless pool already assembles rows. */
     skipBootstrapIfPoolAtLiftoff: !singleArchive && band !== 'E' && band !== 'A',
     bootstrapEnabledOverride: null,

@@ -33,6 +33,7 @@ const {
   monstersNoiseReject,
   antiqueMapsNoiseReject,
   northAmericanIndigenousNoiseReject,
+  mesoamericanPreColumbianNoiseReject,
   waterMaritimeNoiseReject,
   loveCourtshipNoiseReject,
   gamesSportsNoiseReject,
@@ -100,6 +101,8 @@ var LEAKY_ANATOMY_ANCHOR = new Set(['engraving', 'medical', 'diagram']);
 var ANATOMY_MUST_WORD_BOUNDARY = new Set([
   'muscle', 'surgical', 'circulatory', 'skull', 'embryo', 'obstetric', 'dissect',
 ]);
+/** "codex" from anchor phrases matches European manuscripts (Codex Manesse) during skipRelevance bridge. */
+var LEAKY_MESOAMERICAN_ANCHOR = new Set(['codex']);
 
 function getMustMatchRe(themeKey) {
   if (_mustMatchCache[themeKey] !== undefined) return _mustMatchCache[themeKey];
@@ -214,6 +217,8 @@ function getAnchorRe(themeKey) {
       if (themeKey === 'botanical' && LEAKY_BOTANICAL_ANCHOR.has(w)) return;
       if (themeKey === 'zoological' && LEAKY_ZOOLOGICAL_ANCHOR.has(w)) return;
       if (themeKey === 'anatomy' && LEAKY_ANATOMY_ANCHOR.has(w)) return;
+      if ((themeKey === 'mesoamerican' || themeKey === 'mesoamerican_expanded') &&
+          LEAKY_MESOAMERICAN_ANCHOR.has(w)) return;
       words.push(esc(w));
     });
   });
@@ -284,6 +289,8 @@ function isRelevant(w, themeKey) {
     if (themeKey === 'spanish_golden_age' && invokeNoiseGuard('spanishGoldenAgeNoiseReject', spanishGoldenAgeNoiseReject, text)) return false;
     if (themeKey === 'maps' && invokeNoiseGuard('antiqueMapsNoiseReject', antiqueMapsNoiseReject, text)) return false;
     if (themeKey === 'north_american' && invokeNoiseGuard('northAmericanIndigenousNoiseReject', northAmericanIndigenousNoiseReject, text)) return false;
+    if ((themeKey === 'mesoamerican' || themeKey === 'mesoamerican_expanded') &&
+        invokeNoiseGuard('mesoamericanPreColumbianNoiseReject', mesoamericanPreColumbianNoiseReject, text)) return false;
     if (themeKey === 'musical_instruments' && invokeNoiseGuard('musicalInstrumentsNoiseReject', musicalInstrumentsNoiseReject, text)) return false;
     if (themeKey === 'water_maritime' && invokeNoiseGuard('waterMaritimeNoiseReject', waterMaritimeNoiseReject, text)) return false;
     if (themeKey === 'love_courtship' && invokeNoiseGuard('loveCourtshipNoiseReject', loveCourtshipNoiseReject, text)) return false;
@@ -471,6 +478,8 @@ function isRelevant(w, themeKey) {
         if (themeKey === 'spanish_golden_age' && invokeNoiseGuard('spanishGoldenAgeNoiseReject', spanishGoldenAgeNoiseReject, text)) return false;
     if (themeKey === 'maps' && invokeNoiseGuard('antiqueMapsNoiseReject', antiqueMapsNoiseReject, text)) return false;
         if (themeKey === 'north_american' && invokeNoiseGuard('northAmericanIndigenousNoiseReject', northAmericanIndigenousNoiseReject, text)) return false;
+    if ((themeKey === 'mesoamerican' || themeKey === 'mesoamerican_expanded') &&
+        invokeNoiseGuard('mesoamericanPreColumbianNoiseReject', mesoamericanPreColumbianNoiseReject, text)) return false;
         if (themeKey === 'musical_instruments' && invokeNoiseGuard('musicalInstrumentsNoiseReject', musicalInstrumentsNoiseReject, text)) return false;
     if (themeKey === 'water_maritime' && invokeNoiseGuard('waterMaritimeNoiseReject', waterMaritimeNoiseReject, text)) return false;
     if (themeKey === 'love_courtship' && invokeNoiseGuard('loveCourtshipNoiseReject', loveCourtshipNoiseReject, text)) return false;
@@ -532,6 +541,8 @@ function isRelevant(w, themeKey) {
     if (themeKey === 'spanish_golden_age' && invokeNoiseGuard('spanishGoldenAgeNoiseReject', spanishGoldenAgeNoiseReject, text)) return false;
     if (themeKey === 'maps' && invokeNoiseGuard('antiqueMapsNoiseReject', antiqueMapsNoiseReject, text)) return false;
     if (themeKey === 'north_american' && invokeNoiseGuard('northAmericanIndigenousNoiseReject', northAmericanIndigenousNoiseReject, text)) return false;
+    if ((themeKey === 'mesoamerican' || themeKey === 'mesoamerican_expanded') &&
+        invokeNoiseGuard('mesoamericanPreColumbianNoiseReject', mesoamericanPreColumbianNoiseReject, text)) return false;
     if (themeKey === 'musical_instruments' && invokeNoiseGuard('musicalInstrumentsNoiseReject', musicalInstrumentsNoiseReject, text)) return false;
     if (themeKey === 'water_maritime' && invokeNoiseGuard('waterMaritimeNoiseReject', waterMaritimeNoiseReject, text)) return false;
     if (themeKey === 'love_courtship' && invokeNoiseGuard('loveCourtshipNoiseReject', loveCourtshipNoiseReject, text)) return false;
@@ -568,6 +579,8 @@ function skipRelGlossaryBridgeRescue(themeKey, term, textBlobLower, weakMetaText
   var tq = String(term).trim().toLowerCase();
   if (tq.length < 6) return false;
   if (universalWeakMetadataReject(weakMetaText, themeKey)) return false;
+  if ((themeKey === 'mesoamerican' || themeKey === 'mesoamerican_expanded') &&
+      mesoamericanPreColumbianNoiseReject(weakMetaText)) return false;
 
   var mustRe = getMustMatchRe(themeKey);
   var anchorRe = getAnchorRe(themeKey);
@@ -624,6 +637,7 @@ module.exports = {
   monstersNoiseReject,
   engravingNoiseReject,
   northAmericanIndigenousNoiseReject,
+  mesoamericanPreColumbianNoiseReject,
   koreanArtNoiseReject,
   mughalArtNoiseReject,
   centralAsianNoiseReject,

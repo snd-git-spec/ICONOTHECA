@@ -1361,6 +1361,71 @@ var _northAmericanPositiveRe = new RegExp(
   'i'
 );
 
+// ── Mesoamerican / pre-Columbian Americas noise guard ─────────────────────────
+// "codex" in search terms matches European medieval manuscripts (Codex Manesse, cpg848).
+// Word-bounded tokens avoid Iximaya / Mexican R.R. substring false positives.
+var _mesoamericanBoundedPositiveRe = new RegExp(
+  '\\baztec\\b|\\bmaya\\b|\\bmayan\\b|\\bolmec\\b|\\bzapotec\\b|\\bmixtec\\b|\\bteotihuacan\\b|\\btoltec\\b' +
+  '|\\bmesoamerica\\b|\\bmesoamerican\\b|\\bpre[- ]?columbian\\b|\\binca\\b' +
+  '|huitzilopochtli|quetzalcoatl|tlaloc|coatlicue|xipe\\s+totec' +
+  '|chichen\\s+itza|\\btikal\\b|\\bpalenque\\b|\\btenochtitlan\\b|templo\\s+mayor|feather\\s+mosaic' +
+  '|turquoise\\s+mosaic|ball\\s*game|ballgame|codex\\s+mendoza|mendoza\\s+codex' +
+  '|dresden\\s+codex|borgia\\s+codex|nuttall\\s+codex|mixtec\\s+codex|aztec\\s+codex|maya\\s+codex' +
+  '|central\\s+america|\\bmexico\\b|\\bguatemala\\b|yucat[aá]n|\\bobsidian\\b|jade\\s+mesoamerican' +
+  '|zapotec\\s+funerary|olmec\\s+colossal|colossal\\s+head',
+  'i'
+);
+
+var _mesoamericanPseudohistoryHardRe =
+  /\biximaya\b|mayaboon|lilliputian|pagan\s+temple|worship\s+of\s+the\s+aztecz|mexitli\s+hieroglyphics/i;
+
+var _europeanMedievalManuscriptHardRe =
+  /\b(codex\s+manesse|liederhandschrift|minnesang|minnesänger|rolandslied|sachsenspiegel|cod\.\s*pal\.\s*germ|palatina\s+digital|heidelberger\s+lieder|gro[eß]e\s+heidelberger)\b/i;
+
+var _europeanMedievalCodexHardRe =
+  /codex\s+manesse|gro[eß]e\s+heidelberger\s+liederhandschrift|liederhandschrift|cpg\s*848|cpg848|bibliotheca\s+palatina|digi\.ub\.uni-heidelberg\.de\/diglit\/cpg848/i;
+
+function mesoamericanHasBoundedPositive(text) {
+  if (!text) return false;
+  return _mesoamericanBoundedPositiveRe.test(String(text).toLowerCase());
+}
+
+function mesoamericanPreColumbianNoiseReject(text) {
+  if (!text) return true;
+  var t = String(text).toLowerCase();
+
+  if (_europeanMedievalCodexHardRe.test(t)) return true;
+  if (/\bdigi\.ub\.uni-heidelberg\.de\b/i.test(text) && /\b(cpg\s*848|cpg848|manesse|liederhandschrift)\b/i.test(t)) return true;
+  if (/\/cpg848\b|\/diglit\/cpg848/i.test(t)) return true;
+  if (_mesoamericanPseudohistoryHardRe.test(t)) return true;
+  if (_europeanMedievalManuscriptHardRe.test(t)) return true;
+
+  var hasPositive = mesoamericanHasBoundedPositive(text);
+
+  if (/\bclassical\s+statue\b/i.test(t) || /\bnude\s+male\s+in\s+landscape\b/i.test(t)) {
+    if (!hasPositive) return true;
+  }
+
+  if (/\b(figurin|skulptur)\b/i.test(t) && /\bfigur\b/i.test(t) && /\bfigure\b/i.test(t) && !hasPositive) return true;
+
+  if (/\bcodex\b/i.test(text)) {
+    if (!hasPositive) return true;
+    if (/\b(manesse|heidelberg|vaticanus|ottonian|tr[eè]s\s+riches|lindisfarne|book\s+of\s+kells|gospels?\s+of\s+saint)\b/i.test(t) &&
+        !/\b(mendoza|dresden|borgia|nuttall|fej[eé]rv[aá]ry|aztec|maya|mixtec|zapotec)\b/i.test(t)) {
+      return true;
+    }
+  }
+
+  if (/\b(psalter|book\s+of\s+hours|gospel\s+book|missal|breviary|gradual|antiphonary|evangeliary|romanesque\s+manuscript|gothic\s+manuscript)\b/i.test(t) &&
+      !hasPositive) {
+    return true;
+  }
+
+  if (/\b(zoomorphic\s+initial|historiated\s+initial|miniature\s+from\s+the)\b/i.test(t) && !hasPositive) return true;
+
+  return false;
+}
+
 function northAmericanIndigenousNoiseReject(text) {
   if (!text) return true;
   var t = text.toLowerCase();
@@ -2215,6 +2280,8 @@ module.exports = {
   spanishGoldenAgeNoiseReject,
   antiqueMapsNoiseReject,
   northAmericanIndigenousNoiseReject,
+  mesoamericanPreColumbianNoiseReject,
+  mesoamericanHasBoundedPositive,
   waterMaritimeNoiseReject,
   loveCourtshipNoiseReject,
   gamesSportsNoiseReject,

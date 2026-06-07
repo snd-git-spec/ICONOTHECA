@@ -2,6 +2,14 @@
 
 const { imageUrlFingerprint } = require('../../sources');
 const { normalizeAggregatorTitleKey } = require('./bucket-pool');
+const { mesoamericanPreColumbianNoiseReject } = require('../relevance/noise-guards');
+
+function mesoamericanAssemblyRowOk(w) {
+  if (!w) return false;
+  var comb = ((w.title || '') + ' ' + (w.description || '') + ' ' + (w.artist || '') + ' ' +
+    (w.source || '') + ' ' + [w.downloadUrl, w.thumbnailUrl, w.archiveUrl].filter(Boolean).join(' '));
+  return !mesoamericanPreColumbianNoiseReject(comb);
+}
 
 /**
  * Grid assembly, diversity/satisfaction rules, and assembly-cache snapshots for doSearch.
@@ -676,6 +684,10 @@ class PoolAssembler {
         if (na !== nb) return na < nb ? -1 : na > nb ? 1 : 0;
         return fk(a).localeCompare(fk(b));
       });
+    }
+    if (N === 1 && keys.length === 1 &&
+        (keys[0] === 'mesoamerican' || keys[0] === 'mesoamerican_expanded')) {
+      out = out.filter(mesoamericanAssemblyRowOk);
     }
     return out.slice(0, n);
   }

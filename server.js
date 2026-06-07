@@ -494,6 +494,8 @@ async function handleMosaicBatch(req, res) {
     if (!Number.isFinite(n) || n < 1) n = 36;
     if (n > 64) n = 64;
     const fresh = qs.fresh === '1' || qs.fresh === 'true';
+    const mosaicClear = qs.clear === '1' || qs.clear === 'true';
+    const debug = qs.debug === '1' || qs.debug === 'true';
     let excludeSet = null;
     const rawEx = qs.exclude;
     if (rawEx != null && rawEx !== '') {
@@ -505,7 +507,7 @@ async function handleMosaicBatch(req, res) {
     }
     let slot = parseInt(qs.slot, 10);
     if (!Number.isFinite(slot)) slot = 0;
-    slot = Math.max(0, Math.min(2, slot));
+    slot = Math.max(0, Math.min(7, slot));
     const themeSession =
       qs.themeSession != null && String(qs.themeSession).trim()
         ? String(qs.themeSession).trim().slice(0, 128)
@@ -516,6 +518,8 @@ async function handleMosaicBatch(req, res) {
       n,
       exclude: excludeSet,
       fresh,
+      mosaicClear,
+      debug,
       slot,
       themeSession,
       themeProgressOut: themeProgress,
@@ -570,9 +574,11 @@ async function handleMosaicStream(req, res) {
   if (!Number.isFinite(n) || n < 1) n = 24;
   if (n > 64) n = 64;
   const fresh = qs.fresh === '1' || qs.fresh === 'true';
+  const mosaicClear = qs.clear === '1' || qs.clear === 'true';
+  const debug = qs.debug === '1' || qs.debug === 'true';
   let slot = parseInt(qs.slot, 10);
   if (!Number.isFinite(slot)) slot = 0;
-  slot = Math.max(0, Math.min(2, slot));
+  slot = Math.max(0, Math.min(7, slot));
   const excludeSet = parseExcludeFingerprints(qs);
   const themeSession =
     qs.themeSession != null && String(qs.themeSession).trim()
@@ -617,6 +623,7 @@ async function handleMosaicStream(req, res) {
     try {
       const slideshow = require('./src/slideshow-random');
       if (slideshow.mosaicRowLikelyDocumentScan && slideshow.mosaicRowLikelyDocumentScan(w)) return;
+      if (slideshow.mosaicRowLikelyMap && slideshow.mosaicRowLikelyMap(w)) return;
     } catch (eDoc) {}
     const a = sapi.imageUrlFingerprint(w.downloadUrl || '');
     const b = sapi.imageUrlFingerprint(w.thumbnailUrl || '');
@@ -633,16 +640,15 @@ async function handleMosaicStream(req, res) {
       n,
       exclude: excludeSet,
       fresh,
+      mosaicClear,
+      debug,
       slot,
       themeSession,
       themeProgressOut: themeProgress,
       onStreamWork: emitWork,
     });
-    let wi;
-    for (wi = 0; wi < works.length; wi++) {
-      emitWork(works[wi]);
-    }
     const dist = {};
+    let wi;
     for (wi = 0; wi < works.length; wi++) {
       const df = works[wi]._slideshowFetcher || '?';
       dist[df] = (dist[df] || 0) + 1;

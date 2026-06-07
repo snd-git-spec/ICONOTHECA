@@ -35,6 +35,7 @@ const {
   engravingNoiseReject,
   antiqueMapsNoiseReject,
   northAmericanIndigenousNoiseReject,
+  mesoamericanPreColumbianNoiseReject,
   waterMaritimeNoiseReject,
   loveCourtshipNoiseReject,
   gamesSportsNoiseReject,
@@ -52,7 +53,10 @@ const {
   himalayanNoiseReject,
   southeastAsianArtNoiseReject,
 } = require('../relevance');
-const { pacificOceaniaGeographyNoiseReject } = require('../relevance/noise-guards');
+const {
+  pacificOceaniaGeographyNoiseReject,
+  mesoamericanHasBoundedPositive,
+} = require('../relevance/noise-guards');
 
 /**
  * Astrology-only supplement: proper-name / niche sampler terms often miss MUST_MATCH and anchors
@@ -132,6 +136,19 @@ function occultBypassMustMatchOk(w, themeKey) {
   if (themeKey === 'witchcraft' && witchcraftNoiseReject(comb)) return false;
   if (themeKey === 'divination' && divinationNoiseReject(comb)) return false;
   return true;
+}
+
+function mesoamericanRowUrlBlob(w) {
+  return [w.downloadUrl, w.thumbnailUrl, w.archiveUrl].filter(Boolean).join(' ');
+}
+
+function mesoamericanBypassAccept(w, themeKey) {
+  var comb = rowCombinedText(w) + ' ' + mesoamericanRowUrlBlob(w);
+  if (mesoamericanPreColumbianNoiseReject(comb)) return false;
+  var mustRe = getMustMatchRe(themeKey);
+  if (mustRe && mustRe.test(comb.toLowerCase())) return true;
+  if (mesoamericanHasBoundedPositive(comb)) return true;
+  return false;
 }
 
 function isPacificOceaniaGroupTheme(themeKey) {
@@ -294,11 +311,19 @@ function passesMultiArchiveRelevance(w, themeKey, term, skipRelevance, bulkRecal
   if (!themeKey) return true;
   // Curated Commons category fetches are keyed by theme in WIKIMEDIA_CATEGORIES — do not re-filter with
   // isRelevant when skipRelevance+null term would otherwise force a strict match (drops entire category merge).
-  if (w && w._fromCommonsCategoryTheme) return true;
+  if (w && w._fromCommonsCategoryTheme) {
+    if (themeKey === 'mesoamerican' || themeKey === 'mesoamerican_expanded') {
+      return mesoamericanBypassAccept(w, themeKey);
+    }
+    return true;
+  }
 
   // Section-wide cold start: P1 uses skipRelevance but bridges often miss — do not starve the pool on
   // isRelevant() alone while common filters already ran (see getRelaxFlags.zeroPoolRelevanceBypass).
   if (relaxFlags && relaxFlags.zeroPoolRelevanceBypass && skipRelevance) {
+    if (themeKey === 'mesoamerican' || themeKey === 'mesoamerican_expanded') {
+      return mesoamericanBypassAccept(w, themeKey);
+    }
     // Pacific/Oceanic themes have specific-enough MUST_MATCH vocabularies that we should always
     // apply them — even during zero-pool cold-start bypass — to prevent completely unrelated
     // results (e.g. Chinese missionary records appearing for Micronesian Art searches).
@@ -370,6 +395,7 @@ function passesMultiArchiveRelevance(w, themeKey, term, skipRelevance, bulkRecal
     // Short or common words like "cook", "islands", "rock" match unrelated museum records
     // (e.g. "cook islands" → "Eliza Cook"; "kimberley rock art" → South Africa mine photos).
     var tokens = tq.split(/[\s,;\-]+/).filter(function(p) {
+      if ((themeKey === 'mesoamerican' || themeKey === 'mesoamerican_expanded') && p === 'codex') return false;
       return p.length >= 5 && !BYPASS_SKIP_TOKENS.has(p);
     });
     for (var ti = 0; ti < tokens.length; ti++) {
@@ -385,6 +411,8 @@ function passesMultiArchiveRelevance(w, themeKey, term, skipRelevance, bulkRecal
         // North American Indigenous: reject anything lacking a genuine Indigenous cultural signal
         // before accepting on a token hit (prevents Wellcome anatomy/Muybridge matches).
         if (themeKey === 'north_american' && northAmericanIndigenousNoiseReject(combPlain)) break;
+        if ((themeKey === 'mesoamerican' || themeKey === 'mesoamerican_expanded') &&
+            mesoamericanPreColumbianNoiseReject(combPlain)) break;
         // Asian cultural themes: enforce positive signal requirement on every token hit to
         // prevent generic Met "Drawings"/"Paintings"/"Prints" results leaking in via broad terms.
         if (themeKey === 'korean' && koreanArtNoiseReject(combPlain)) break;
@@ -412,6 +440,13 @@ function passesMultiArchiveRelevance(w, themeKey, term, skipRelevance, bulkRecal
         return true;
       }
     }
+  }
+  if ((themeKey === 'mesoamerican' || themeKey === 'mesoamerican_expanded') &&
+      mesoamericanPreColumbianNoiseReject(combPlain)) {
+    return false;
+  }
+  if (themeKey === 'mesoamerican' || themeKey === 'mesoamerican_expanded') {
+    return mesoamericanBypassAccept(w, themeKey);
   }
   if (skipRelGlossaryBridgeRescue(themeKey, term, textBlob, combPlain)) return true;
   if (astrologySkipRelStemRescue(themeKey, term, combPlain)) return true;
@@ -725,6 +760,20 @@ class BucketPool {
       if (calimaNoiseReject(calimaTxt)) return 'theme_calima_noiseReject';
     }
 
+    if (themeKey === 'mesoamerican' || themeKey === 'mesoamerican_expanded') {
+      var mesoSrc = String(w.source || '');
+      if (/bibliotheca\s+palatina|heidelberg\s+university\s+library/i.test(mesoSrc)) {
+        return 'theme_mesoamerican_heidelbergSource';
+      }
+      var mesoUrls = mesoamericanRowUrlBlob(w).toLowerCase();
+      if (/digi\.ub\.uni-heidelberg\.de/i.test(mesoUrls)) {
+        return 'theme_mesoamerican_heidelbergHost';
+      }
+      if (/\/cpg848\b|\/diglit\/cpg848/i.test(mesoUrls) || /\bcpg848\b/i.test(mesoUrls)) {
+        return 'theme_mesoamerican_cpg848';
+      }
+    }
+
     var comb = rowCombinedText(w);
     if (themeKey === 'astrology' && astrologyNoiseReject(comb)) {
       recordBucketEarly('astrology', 'astrologyNoiseReject');
@@ -749,6 +798,11 @@ class BucketPool {
     if (themeKey === 'hermetic' && hermeticNoiseReject(comb)) {
       recordBucketEarly('hermetic', 'hermeticNoiseReject');
       return 'theme_hermetic_noiseReject';
+    }
+    if ((themeKey === 'mesoamerican' || themeKey === 'mesoamerican_expanded') &&
+        mesoamericanPreColumbianNoiseReject(comb + ' ' + mesoamericanRowUrlBlob(w))) {
+      recordBucketEarly(themeKey, 'mesoamericanPreColumbianNoiseReject');
+      return 'theme_mesoamerican_noiseReject';
     }
     if (themeKey === 'ancient_egypt' && ancientEgyptNoiseReject(comb)) {
       recordBucketEarly('ancient_egypt', 'ancientEgyptNoiseReject');

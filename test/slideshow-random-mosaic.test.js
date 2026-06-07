@@ -20,14 +20,34 @@ const {
   mosaicThemeSessionTake,
   mosaicThemeSessionTakeUnlocked,
   mosaicThemeSessionStatus,
+  mosaicThemeSessionAdvance,
   mosaicMaxTilesPerTheme,
   mosaicDistinctThemeCount,
   mosaicWaveShouldAbort,
   mosaicStreamCapForFetcher,
   mosaicFetcherRingSortKey,
+  fillWorksFromPool,
+  mosaicBatchEarlyReturnOk,
+  mosaicSrcShareCap,
+  mosaicDiversityTrim,
+  mosaicDistinctThemeCountForFetcher,
+  mosaicDeepMixCap,
+  pickMuseumForSlot,
+  pickMuseumRingSliceForSpread,
+  mosaicMicroSpreadReady,
+  worksDistinctFetcherCount,
+  mosaicBatchMinWant,
+  mosaicBatchMinSources,
   MOSAIC_THEME_COUNT,
+  MOSAIC_ACTIVE_THEME_COUNT,
   MOSAIC_BROAD_VISUAL_TERMS,
   MOSAIC_BROAD_DOCUMENTARY_TERMS,
+  mosaicTermLooksMapHeavy,
+  mosaicRowLikelyMap,
+  mosaicAvoidAdjacentDupes,
+  mosaicQueryVariant,
+  mosaicFinalizeWorksOrder,
+  MOSAIC_THEME_COOLDOWN_PCT,
 } = require('../src/slideshow-random');
 
 describe('slideshow-random mosaic helpers', () => {
@@ -160,23 +180,82 @@ describe('slideshow-random mosaic helpers', () => {
     assert.ok(used[q.toLowerCase()]);
   });
 
-  it('mosaicPickBatchTerm uses catalog for Wikimedia', () => {
-    var s = require('../src/sources');
+  it('mosaicPickBatchTerm uses theme slot terms for Wikimedia and museums', () => {
+    var src = require('../src/sources');
     var used = Object.create(null);
-    var q = mosaicPickBatchTerm(s.fetchWikimedia, 'alchemy', used);
+    var q = mosaicPickBatchTerm(src.fetchWikimedia, 'alchemy', used, true);
     assert.ok(typeof q === 'string' && q.length > 0);
     assert.ok(used[q.toLowerCase()]);
+    var used2 = Object.create(null);
+    var museumQ = mosaicPickBatchTerm(src.fetchCleveland, 'medicine', used2, true);
+    assert.ok(typeof museumQ === 'string' && museumQ.length > 0);
+    assert.ok(used2[museumQ.toLowerCase()]);
   });
 
-  it('mosaicPickBatchTerm uses catalog for museums (not theme pool)', () => {
-    var s = require('../src/sources');
+  it('mosaicPickBatchTerm returns a non-map term for Europeana', () => {
+    var src = require('../src/sources');
+    var { mosaicTermLooksMapHeavy } = require('../src/mosaic-content-filter');
     var used = Object.create(null);
-    var q = mosaicPickBatchTerm(s.fetchChicago, 'medicine', used);
-    assert.ok(typeof q === 'string' && q.length > 0);
-    assert.ok(used[q.toLowerCase()]);
-    var q2 = mosaicPickBatchTerm(s.fetchMet, 'medicine', used);
-    assert.ok(typeof q2 === 'string' && q2.length > 0);
-    assert.notStrictEqual(q2.toLowerCase(), q.toLowerCase());
+    // Europeana picks broad visual terms 60% of the time and theme terms 40% — both are valid.
+    for (var i = 0; i < 20; i++) {
+      var q = mosaicPickBatchTerm(src.fetchEuropeana, 'baroque', used, true);
+      assert.ok(typeof q === 'string' && q.length > 0, 'term must be a non-empty string');
+      assert.ok(!mosaicTermLooksMapHeavy(q), 'term must not be map-heavy, got: ' + q);
+    }
+  });
+
+  it('pickMuseumRingSliceForSpread excludes Chicago and Met', () => {
+    var slice = pickMuseumRingSliceForSpread(6, 1);
+    assert.strictEqual(slice.length, 6);
+    var i;
+    for (i = 0; i < slice.length; i++) {
+      assert.ok(slice[i] && slice[i].name);
+      assert.notStrictEqual(slice[i].name, 'fetchChicago');
+      assert.notStrictEqual(slice[i].name, 'fetchMet');
+    }
+  });
+
+  it('mosaicMicroSpreadReady stops micro phase when pool is diverse', () => {
+    var pool = [
+      { _slideshowFetcher: 'fetchWikimedia' },
+      { _slideshowFetcher: 'fetchEuropeana' },
+      { _slideshowFetcher: 'fetchCleveland' },
+    ];
+    assert.strictEqual(mosaicMicroSpreadReady(pool, 0, 10), true);
+    assert.strictEqual(mosaicMicroSpreadReady(pool.slice(0, 1), 0, 10), false);
+    assert.strictEqual(mosaicMicroSpreadReady([], 4, 10), true);
+    assert.strictEqual(mosaicMicroSpreadReady([], 2, 10), true);
+    assert.strictEqual(mosaicMicroSpreadReady([{ _slideshowFetcher: 'fetchWikimedia' }, { _slideshowFetcher: 'fetchEuropeana' }], 0, 10), true);
+  });
+
+  it('mosaicStreamCapForFetcher limits Wiki to 3 on micro batches', () => {
+    assert.strictEqual(mosaicStreamCapForFetcher('fetchWikimedia', 10), 3);
+    assert.strictEqual(mosaicStreamCapForFetcher('fetchEuropeana', 10), 3);
+    assert.ok(mosaicStreamCapForFetcher('fetchWikimedia', 24) > 3);
+  });
+
+  it('mosaicDiversityTrim allows deep theme mix from one fetcher', () => {
+    var works = [
+      { _slideshowFetcher: 'fetchWikimedia', _theme: 'alchemy', downloadUrl: 'https://example.com/a.jpg' },
+      { _slideshowFetcher: 'fetchWikimedia', _theme: 'byzantine', downloadUrl: 'https://example.com/b.jpg' },
+      { _slideshowFetcher: 'fetchWikimedia', _theme: 'celtic', downloadUrl: 'https://example.com/c.jpg' },
+      { _slideshowFetcher: 'fetchWikimedia', _theme: 'maps', downloadUrl: 'https://example.com/d.jpg' },
+    ];
+    assert.strictEqual(mosaicDistinctThemeCountForFetcher(works, 'fetchWikimedia'), 4);
+    var trimmed = mosaicDiversityTrim(works, 10);
+    assert.ok(trimmed.length >= 3, 'deep mix keeps multiple themes, got ' + trimmed.length);
+    var oneTheme = [
+      { _slideshowFetcher: 'fetchCleveland', _theme: 'alchemy', downloadUrl: 'https://example.com/e1.jpg' },
+      { _slideshowFetcher: 'fetchCleveland', _theme: 'alchemy', downloadUrl: 'https://example.com/e2.jpg' },
+      { _slideshowFetcher: 'fetchCleveland', _theme: 'alchemy', downloadUrl: 'https://example.com/e3.jpg' },
+    ];
+    var trimmed2 = mosaicDiversityTrim(oneTheme, 3);
+    assert.strictEqual(trimmed2.length, 1);
+  });
+
+  it('mosaicDeepMixCap scales with want', () => {
+    assert.strictEqual(mosaicDeepMixCap(10), 3);
+    assert.strictEqual(mosaicDeepMixCap(8), 2);
   });
 
   it('mosaicThemeDeckPop returns unique keys until refill', () => {
@@ -202,9 +281,25 @@ describe('slideshow-random mosaic helpers', () => {
     assert.ok(MOSAIC_BROAD_VISUAL_TERMS.indexOf(q) >= 0 || !mosaicTermLooksDocumentary(q));
   });
 
+  it('mosaicBatchTermForTheme avoids map-heavy terms when visualOnly', () => {
+    var sid = 'map-term-test-' + Date.now();
+    var used = Object.create(null);
+    var i;
+    var q;
+    for (i = 0; i < 20; i++) {
+      q = mosaicBatchTermForTheme('bon_expanded', used, true, {
+        themeSession: sid,
+        segmentIdx: i,
+        segmentCount: 4,
+      });
+      assert.ok(typeof q === 'string' && q.length > 0);
+      assert.ok(!mosaicTermLooksMapHeavy(q), 'expected non-map term, got: ' + q);
+    }
+  });
+
   it('mosaicThemeSessionTake exhausts and refills lap', () => {
     var sid = 'test-session-' + Date.now();
-    var total = MOSAIC_THEME_COUNT;
+    var total = MOSAIC_ACTIVE_THEME_COUNT;
     var first = mosaicThemeSessionTakeUnlocked(sid, total);
     assert.strictEqual(first.length, total);
     var st = mosaicThemeSessionStatus(sid);
@@ -255,12 +350,154 @@ describe('slideshow-random mosaic helpers', () => {
   });
 
   it('mosaicStreamCapForFetcher limits AIC more than default museums', () => {
-    assert.ok(mosaicStreamCapForFetcher('fetchChicago', 12) < mosaicStreamCapForFetcher('fetchCleveland', 12));
-    assert.strictEqual(mosaicStreamCapForFetcher('fetchChicago', 12), 2);
+    assert.ok(mosaicStreamCapForFetcher('fetchChicago', 20) < mosaicStreamCapForFetcher('fetchCleveland', 20));
+    assert.strictEqual(mosaicStreamCapForFetcher('fetchChicago', 14), 1);
+    assert.strictEqual(mosaicStreamCapForFetcher('fetchChicago', 10, Object.create(null)), 0);
+    assert.strictEqual(mosaicStreamCapForFetcher('fetchChicago', 10, { fetchWikimedia: 1 }), 1);
+    assert.strictEqual(mosaicStreamCapForFetcher('fetchChicago', 24), 2);
   });
 
   it('mosaicFetcherRingSortKey penalises Chicago/Met for museum ring order', () => {
     assert.ok(mosaicFetcherRingSortKey('fetchChicago') > mosaicFetcherRingSortKey('fetchCleveland'));
     assert.ok(mosaicFetcherRingSortKey('fetchMet') > mosaicFetcherRingSortKey('fetchRijks'));
+  });
+
+  it('mosaicBatchEarlyReturnOk requires minimum tiles and distinct fetchers', () => {
+    var oneSrc = [
+      { _slideshowFetcher: 'fetchChicago', downloadUrl: 'https://example.com/a.jpg' },
+      { _slideshowFetcher: 'fetchChicago', downloadUrl: 'https://example.com/b.jpg' },
+      { _slideshowFetcher: 'fetchChicago', downloadUrl: 'https://example.com/c.jpg' },
+    ];
+    assert.strictEqual(mosaicBatchEarlyReturnOk(oneSrc, 14), false);
+    assert.strictEqual(worksDistinctFetcherCount(oneSrc), 1);
+    var mixed = oneSrc.concat([
+      { _slideshowFetcher: 'fetchWikimedia', downloadUrl: 'https://example.com/d.jpg' },
+      { _slideshowFetcher: 'fetchEuropeana', downloadUrl: 'https://example.com/e.jpg' },
+      { _slideshowFetcher: 'fetchCleveland', downloadUrl: 'https://example.com/f.jpg' },
+      { _slideshowFetcher: 'fetchMet', downloadUrl: 'https://example.com/g.jpg' },
+    ]);
+    assert.strictEqual(mosaicBatchMinWant(14), 5);
+    assert.strictEqual(mosaicBatchMinSources(14), 3);
+    assert.strictEqual(mosaicBatchEarlyReturnOk(mixed, 14), true);
+  });
+
+  it('fillWorksFromPool caps single-fetcher pool below share limit', () => {
+    var pool = [];
+    var i;
+    for (i = 0; i < 20; i++) {
+      pool.push({
+        title: 'Work ' + i,
+        description: 'oil',
+        downloadUrl: 'https://example.com/chicago/' + i + '.jpg',
+        _slideshowFetcher: 'fetchChicago',
+        _theme: 'mesoamerican',
+      });
+    }
+    var seenFp = Object.create(null);
+    var works = fillWorksFromPool(pool, 14, new Set(), seenFp, false, false);
+    assert.ok(works.length <= 1, 'expected at most 1 Chicago row for want=14, got ' + works.length);
+    assert.ok(works.length >= 1);
+  });
+
+  it('fillWorksFromPool stratifies distinct fetchers when pool is mixed', () => {
+    var fetchers = ['fetchCleveland', 'fetchRijks', 'fetchHarvard', 'fetchSmithsonian', 'fetchWikimedia'];
+    var themes = ['byzantine', 'alchemy', 'korean', 'maps', 'celtic'];
+    var pool = [];
+    var j;
+    var fi;
+    for (fi = 0; fi < fetchers.length; fi++) {
+      for (j = 0; j < 4; j++) {
+        pool.push({
+          title: fetchers[fi] + ' ' + j,
+          downloadUrl: 'https://example.com/' + fetchers[fi] + '/' + j + '.jpg',
+          _slideshowFetcher: fetchers[fi],
+          _theme: themes[fi],
+        });
+      }
+    }
+    var works = fillWorksFromPool(pool, 10, new Set(), Object.create(null), false, false);
+    assert.ok(worksDistinctFetcherCount(works) >= 4);
+    assert.strictEqual(works.length, 10);
+  });
+
+  it('mosaicDiversityTrim keeps at most one Chicago when sources are thin', () => {
+    var works = [
+      { _slideshowFetcher: 'fetchChicago', downloadUrl: 'https://example.com/a.jpg' },
+      { _slideshowFetcher: 'fetchChicago', downloadUrl: 'https://example.com/b.jpg' },
+      { _slideshowFetcher: 'fetchChicago', downloadUrl: 'https://example.com/c.jpg' },
+    ];
+    var trimmed = mosaicDiversityTrim(works, 3);
+    assert.strictEqual(trimmed.length, 1);
+    assert.strictEqual(trimmed[0]._slideshowFetcher, 'fetchChicago');
+  });
+
+  it('pickMuseumForSlot returns distinct museums for slots 0 and 1', () => {
+    var a = pickMuseumForSlot(0);
+    var b = pickMuseumForSlot(1);
+    assert.ok(a && a.name);
+    assert.ok(b && b.name);
+    assert.notStrictEqual(a.name, b.name);
+  });
+
+  it('mosaicAvoidAdjacentDupes breaks adjacent same fetcher', () => {
+    var works = [
+      { _slideshowFetcher: 'fetchCleveland', _theme: 'alchemy' },
+      { _slideshowFetcher: 'fetchCleveland', _theme: 'alchemy' },
+      { _slideshowFetcher: 'fetchWikimedia', _theme: 'byzantine' },
+    ];
+    var out = mosaicAvoidAdjacentDupes(works);
+    assert.notStrictEqual(out[0]._slideshowFetcher, out[1]._slideshowFetcher);
+  });
+
+  it('mosaicQueryVariant leaves Wiki/Europeana terms unchanged', () => {
+    assert.strictEqual(mosaicQueryVariant('astrology', 'fetchWikimedia'), 'astrology');
+    assert.strictEqual(mosaicQueryVariant('portrait', 'fetchEuropeana'), 'portrait');
+  });
+
+  it('mosaicThemeSessionAdvance moves queue forward', () => {
+    var sid = 'adv-test-' + Date.now();
+    var before = mosaicThemeSessionStatus(sid);
+    mosaicThemeSessionAdvance(sid, 2);
+    var after = mosaicThemeSessionStatus(sid);
+    assert.strictEqual(after.themesRemaining, before.themesRemaining - 2);
+  });
+
+  it('mosaicBatchTermForTheme walks terms systematically per themeSession', () => {
+    var sid = 'term-sampler-' + Date.now();
+    var used = Object.create(null);
+    var seen = Object.create(null);
+    var i;
+    var q;
+    for (i = 0; i < 12; i++) {
+      q = mosaicBatchTermForTheme('alchemy', used, false, {
+        themeSession: sid,
+        segmentIdx: i,
+        segmentCount: 4,
+      });
+      assert.ok(typeof q === 'string' && q.length > 0);
+      seen[q.toLowerCase()] = true;
+    }
+    assert.ok(Object.keys(seen).length >= 4, 'expected diverse terms from systematic walk');
+  });
+
+  it('mosaicFinalizeWorksOrder interleaves then avoids adjacent dupes', () => {
+    var works = [
+      { _slideshowFetcher: 'fetchA', _theme: 'x' },
+      { _slideshowFetcher: 'fetchA', _theme: 'x' },
+      { _slideshowFetcher: 'fetchB', _theme: 'y' },
+      { _slideshowFetcher: 'fetchB', _theme: 'y' },
+    ];
+    var out = mosaicFinalizeWorksOrder(works);
+    assert.ok(out.length === 4);
+    var j;
+    for (j = 0; j < out.length - 1; j++) {
+      var sameSrc = out[j]._slideshowFetcher === out[j + 1]._slideshowFetcher;
+      var sameTheme = out[j]._theme && out[j + 1]._theme && out[j]._theme === out[j + 1]._theme;
+      assert.ok(!(sameSrc && sameTheme), 'adjacent dup at ' + j);
+    }
+  });
+
+  it('MOSAIC_THEME_COOLDOWN_PCT is 35', () => {
+    assert.strictEqual(MOSAIC_THEME_COOLDOWN_PCT, 35);
   });
 });

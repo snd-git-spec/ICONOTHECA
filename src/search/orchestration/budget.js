@@ -339,6 +339,10 @@ class SearchBudget {
     // Bulk catalog (57+ themes) used to bail here — stagnation then fired on ultra-thin tiers while APIs warmed.
     if (!ctx.wideMultiTightOrchestration && !ctx.bulkRecallMode) return false;
     if (!snap || count == null) return false;
+    if (ctx.mesoamericanUltraFocus && snap.tb > 0 && snap.tb < Math.max(12, Math.floor(count * 0.15)) &&
+        elapsedMs >= 32000) {
+      return false;
+    }
     var uxMs = this._uxHardEnd - this._searchT0;
     var asmFloor = Math.max(12, Math.ceil(count * 0.45));
     // Critically thin pool (≤28% of target) beyond the first-wave grace period: stop deferring so
