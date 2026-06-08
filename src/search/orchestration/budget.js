@@ -485,14 +485,14 @@ class SearchBudget {
     if (!inLateFuse && this._sectionQuickPartialEnough(ctx, snap0, count, elapsed)) {
       return false;
     }
-    if (!inLateFuse && this._diversityChaseTimeExceeded(snap0, count, !!(ctx.sectionQuick && !ctx.bulkRecallMode))) {
+    if (!inLateFuse && this._diversityChaseTimeExceeded(snap0, count, !!((ctx.sectionQuick || ctx.fewMultiWide) && !ctx.bulkRecallMode))) {
       return false;
     }
     // If we're diversity-short but there is no remaining source that could introduce a new record-source bucket,
     // stop chasing diversity — more queries will not improve satisfaction.
     if (!inLateFuse && !ctx.singleArchive && snap0 && snap0.len >= count && snap0.tb >= count && !snap0.sat) {
       var hps = typeof ctx.hasPotentialNewSource === 'function' ? ctx.hasPotentialNewSource : null;
-      var noSrcCap = ctx.sectionQuick && !ctx.bulkRecallMode ? 32000 : 60000;
+      var noSrcCap = (ctx.sectionQuick || ctx.fewMultiWide) && !ctx.bulkRecallMode ? 32000 : 60000;
       if (hps && hps() === false && elapsed >= noSrcCap) {
         this._stoppedAtNoPotentialNewSource = true;
         return false;
@@ -637,10 +637,10 @@ class SearchBudget {
       var tightFewMulti = !ctx.bulkRecallMode && !ctx.singleArchive && this._N <= 3;
       if ((ctx.singleArchive || tightFewMulti) && snapDiv && !snapDiv.sat && nowAb >= fuseEndAb) return true;
       if (!inLateFuseAb && this._sectionQuickPartialEnough(ctx, snapDiv, count, elapsedAb)) return true;
-      if (!inLateFuseAb && this._diversityChaseTimeExceeded(snapDiv, count, !!(ctx.sectionQuick && !ctx.bulkRecallMode))) return true;
+      if (!inLateFuseAb && this._diversityChaseTimeExceeded(snapDiv, count, !!((ctx.sectionQuick || ctx.fewMultiWide) && !ctx.bulkRecallMode))) return true;
       if (!inLateFuseAb && !ctx.singleArchive && snapDiv && snapDiv.len >= count && snapDiv.tb >= count && !snapDiv.sat) {
         var hps = typeof ctx.hasPotentialNewSource === 'function' ? ctx.hasPotentialNewSource : null;
-        var noSrcCapAb = ctx.sectionQuick && !ctx.bulkRecallMode ? 32000 : 60000;
+        var noSrcCapAb = (ctx.sectionQuick || ctx.fewMultiWide) && !ctx.bulkRecallMode ? 32000 : 60000;
         if (hps && hps() === false && (Date.now() - this._searchT0) >= noSrcCapAb) {
           this._stoppedAtNoPotentialNewSource = true;
           return true;

@@ -74,9 +74,9 @@ function applyDiscoverProfile(cfg, ctx) {
     } else if (band === 'B' && grid === 'G1' && !continuation) {
       cfg.uxSearchWallMs = Math.max(cfg.uxSearchWallMs, 60000);
     } else if (band === 'C' && grid === 'G1' && !continuation) {
-      cfg.uxSearchWallMs = Math.min(cfg.uxSearchWallMs, 88000);
+      cfg.uxSearchWallMs = Math.min(cfg.uxSearchWallMs, 65000);
     } else if (band === 'D' && grid === 'G1' && !continuation) {
-      cfg.uxSearchWallMs = Math.min(cfg.uxSearchWallMs, 100000);
+      cfg.uxSearchWallMs = Math.min(cfg.uxSearchWallMs, 75000);
     }
 
     if (continuation && (grid === 'G2' || grid === 'G3')) {
